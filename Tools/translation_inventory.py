@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Inventory Fluent messages and candidate human-readable prototype strings."""
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    sys.exit('PyYAML is required: python -m pip install PyYAML')
+
+ENTRY = re.compile(r'^(-?[A-Za-z][\w-]*)\s*=')
+ATTRIBUTE = re.compile(r'^\s+\.([A-Za-z][\w-]*)\s*=')
+HUMAN_FIELDS = {'name', 'description', 'desc', 'title', 'text', 'message', 'caption', 'label', 'examineText', 'greeting', 'summary', 'content', 'spawnMenuRoleName', 'overwatchRoleName', 'actionName', 'actionDesc', 'displayName', 'currentLabel', 'mapName', 'mapNameTemplate'}
+REVIEW_FIELDS = {'suffix', 'flavor', 'flavour', 'prefix'}
+XAML_ATTR = re.compile(r'\b(Text|Header|HeaderText|Title|ToolTip|Watermark|Placeholder|Caption)\s*=\s*"([^"\n]*)"')
+CODE_UI = re.compile(r'\b(?:Popup\w*|Announce\w*|Notify\w*|SendMessage|AddMessage)\s*\(\s*\$?"((?:\\.|[^"\\])*)"|\b(?:Text|Title|Message|Placeholder|PlaceHolder)\s*=\s*\$?"((?:\\.|[^"\\])*)"')
+TECH_FIELDS = {'id', 'type', 'parent', 'sprite', 'state', 'path', 'texture', 'icon', 'sound', 'shader', 'font', 'color', 'layer', 'map', 'prototype', 'entity', 'category', 'key', 'locId', 'locKey', 'localizationId'}
+ID_LIKE = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$')
+
+
+def ftl_entries(path):
+    lines = path.read_text(encoding='utf-8-sig').splitlines(keepends=True)
+    starts = [(i, m.group(1)) for i, line in enumerate(lines) if (m := ENTRY.match(line))]
+    for j, (start, name) in enumerate(starts):
+        end = starts[j + 1][0] if j + 1 < len(starts) else len(lines)
+        # Comments before the following message are not part of this entry.
+        while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith('#')):
+            end -= 1
+        body = ''.join(lines[start:end]).rstrip('\n')
+        attributes = [m.group(1) for line in lines[start + 1:end] if (m := ATTRIBUTE.match(line))]
+        value_lines = []
+        for line in lines[start + 1:end]:
+            if ATTRIBUTE.match(line):
+                break
+            value_lines.append(line)
+        has_value = bool(lines[start].split('=', 1)[1].strip()) or any(
+            line.strip() and not line.lstrip().startswith('#') for line in value_lines)
+        yield name, body, attributes, has_value, start + 1
+
+
+def scalar(node):
+    return node.value if isinstance(node, yaml.ScalarNode) else None
+
+
+def mapping(node):
+    if not isinstance(node, yaml.MappingNode):
+        return {}
+    return {scalar(k): v for k, v in node.value if scalar(k) is not None}
+
+
+def traverse(node, path=(), active=None):
+    active = set() if active is None else active
+    if id(node) in active:
+        return
+    if isinstance(node, yaml.ScalarNode):
+        if node.tag == 'tag:yaml.org,2002:str':
+            yield path, node
+        return
+    active.add(id(node))
+    try:
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                if (name := scalar(key)) is not None:
+                    yield from traverse(value, path + (name,), active)
+        elif isinstance(node, yaml.SequenceNode):
+            for index, value in enumerate(node.value):
+                yield from traverse(value, path + (index,), active)
+    finally:
+        active.remove(id(node))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--source', default='en-US')
+    parser.add_argument('--target', default='ru-RU')
+    parser.add_argument('--batch-size', type=int, default=100, help='records per JSONL batch (default: 100)')
+    args = parser.parse_args()
+    root = args.root.resolve()
+    loc = root / 'Resources/Locale'
+    protos = root / 'Resources/Prototypes'
+    source = loc / args.source
+    target = loc / args.target
+    if args.batch_size < 1:
+        parser.error('--batch-size must be positive')
+    if not source.is_dir() or not protos.is_dir():
+        parser.error('source locale or Resources/Prototypes missing')
+    args.output.mkdir(parents=True, exist_ok=True)
+    source_files = sorted(source.rglob('*.ftl'))
+    target_files = sorted(target.rglob('*.ftl')) if target.exists() else []
+    target_ids = {}
+    for path in target_files:
+        for name, _, attrs, value, _ in ftl_entries(path):
+            existing = target_ids.setdefault(name, {'attributes': set(), 'value': False})
+            existing['attributes'].update(attrs)
+            existing['value'] |= value
+    all_source_ids = set()
+    all_entries = []
+    for path in source_files:
+        for name, body, attrs, value, line in ftl_entries(path):
+            all_source_ids.add(name)
+            all_entries.append((path, name, body, attrs, value, line))
+    records = []
+    for path, name, body, attrs, value, line in all_entries:
+        translated = target_ids.get(name, {'attributes': set(), 'value': False})
+        missing = (['value'] if value and not translated['value'] else []) + ['.' + a for a in attrs if a not in translated['attributes']]
+        if missing:
+            records.append({'kind': 'ftl', 'path': path.relative_to(root).as_posix(), 'line': line, 'id': name, 'missing': missing, 'source': body})
+    issues = []
+    proto_files = sorted((*protos.rglob('*.yml'), *protos.rglob('*.yaml')))
+    for path in proto_files:
+        try:
+            documents = list(yaml.compose_all(path.read_text(encoding='utf-8-sig'), Loader=yaml.BaseLoader))
+        except (UnicodeError, yaml.YAMLError) as exc:
+            issues.append({'path': path.relative_to(root).as_posix(), 'error': str(exc)})
+            continue
+        for doc in documents:
+            nodes = doc.value if isinstance(doc, yaml.SequenceNode) else [doc]
+            for node in nodes:
+                data = mapping(node)
+                ptype = scalar(data.get('type'))
+                pid = scalar(data.get('id'))
+                if not ptype:
+                    continue
+                for field, item in traverse(node):
+                    if not field:
+                        continue
+                    key = next((x for x in reversed(field) if isinstance(x, str)), '')
+                    text = item.value.strip()
+                    if not text or key in TECH_FIELDS or text in all_source_ids or not re.search('[A-Za-z]', text):
+                        continue
+                    if ptype == 'localizedDataset' and key == 'prefix':
+                        continue
+                    if ptype == 'dataset' and field[0] == 'values':
+                        confidence = 'likely'
+                    elif isinstance(field[-1], int):
+                        if key not in HUMAN_FIELDS and len(text.split()) < 2:
+                            continue
+                        confidence = 'review'
+                    elif key in REVIEW_FIELDS:
+                        confidence = 'review'
+                    elif key in HUMAN_FIELDS:
+                        confidence = 'review' if ID_LIKE.fullmatch(text) else 'likely'
+                    elif len(text.split()) > 1 and not re.search(r'[/\\]|\.(?:rsi|ogg|png|yml|yaml|ftl)\b', text, re.I):
+                        confidence = 'review'
+                    else:
+                        continue
+                    records.append({'kind': 'prototype', 'confidence': confidence, 'path': path.relative_to(root).as_posix(), 'line': item.start_mark.line + 1, 'prototype_type': ptype, 'prototype_id': pid, 'field': list(field), 'text': item.value})
+    for path in sorted((root / 'Resources/ServerInfo').rglob('*')):
+        if path.is_file() and path.suffix.lower() in {'.xml', '.txt', '.md'}:
+            records.append({'kind': 'document', 'path': path.relative_to(root).as_posix(), 'source': path.read_text(encoding='utf-8-sig')})
+    for path in sorted((root / 'Content.Client').rglob('*.xaml')):
+        for line_number, line in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1):
+            for match in XAML_ATTR.finditer(line):
+                text = match.group(2).strip()
+                if text and not text.startswith('{') and re.search('[A-Za-z]', text):
+                    records.append({'kind': 'xaml', 'confidence': 'review', 'path': path.relative_to(root).as_posix(), 'line': line_number, 'field': match.group(1), 'text': match.group(2)})
+    map_files = sorted((* (root / 'Resources/Maps').rglob('*.yml'), * (root / 'Resources/Maps').rglob('*.yaml')))
+    map_field = re.compile(r'^\s*(?:-\s+)?(name|description|desc|text|content|message|title):\s*(.*?)\s*$')
+    for path in map_files:
+        with path.open(encoding='utf-8-sig') as stream:
+            for line_number, line in enumerate(stream, 1):
+                if not (match := map_field.match(line)):
+                    continue
+                raw = match.group(2)
+                if re.search('[A-Za-z]', raw) and raw not in all_source_ids:
+                    records.append({'kind': 'map', 'confidence': 'review', 'path': path.relative_to(root).as_posix(), 'line': line_number, 'field': match.group(1), 'source_line': line.rstrip()})
+    (args.output / 'map-files.txt').write_text(''.join(path.relative_to(root).as_posix() + '\n' for path in map_files), encoding='utf-8')
+    code_files = []
+    for directory in ('Content.Client', 'Content.Server', 'Content.Shared'):
+        for path in sorted((root / directory).rglob('*.cs')):
+            code_files.append(path.relative_to(root).as_posix())
+            for line_number, line in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1):
+                if line.lstrip().startswith('//'):
+                    continue
+                for match in CODE_UI.finditer(line):
+                    text = match.group(1) or match.group(2)
+                    if text and re.search('[A-Za-z]', text):
+                        records.append({'kind': 'code', 'confidence': 'review', 'path': path.relative_to(root).as_posix(), 'line': line_number, 'text': text, 'source_line': line.strip()})
+    (args.output / 'code-files.txt').write_text(''.join(p + '\n' for p in code_files), encoding='utf-8')
+    output = args.output / 'inventory.jsonl'
+    with output.open('w', encoding='utf-8', newline='\n') as stream:
+        for record in records:
+            stream.write(json.dumps(record, ensure_ascii=False) + '\n')
+    batches = args.output / 'batches'
+    batches.mkdir(exist_ok=True)
+    for old in batches.glob('*.jsonl'):
+        if re.fullmatch(r'(?:ftl|prototype-likely|prototype-review|document|xaml|code|map)-\d{5}\.jsonl', old.name):
+            old.unlink()
+    groups = {}
+    for record in records:
+        group = record['kind'] + ('-' + record['confidence'] if record['kind'] == 'prototype' else '')
+        groups.setdefault(group, []).append(record)
+    for group, entries in groups.items():
+        for start in range(0, len(entries), args.batch_size):
+            path = batches / f'{group}-{start // args.batch_size + 1:05}.jsonl'
+            with path.open('w', encoding='utf-8', newline='\n') as stream:
+                for record in entries[start:start + args.batch_size]:
+                    stream.write(json.dumps(record, ensure_ascii=False) + '\n')
+    counts = Counter(record['kind'] + (':' + record['confidence'] if record['kind'] == 'prototype' else '') for record in records)
+    try:
+        revision = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        revision = None
+    missing_dirs = [p for p in ('Resources/ServerInfo', 'Resources/Maps', 'Content.Client', 'Content.Server', 'Content.Shared') if not (root / p).is_dir()]
+    summary = {'source_revision': revision, 'source_locale': args.source, 'target_locale': args.target, 'source_ftl_files': len(source_files), 'target_ftl_files': len(target_files), 'prototype_files': len(proto_files), 'map_files': len(map_files), 'code_files': len(code_files), 'missing_directories': missing_dirs, 'counts': dict(sorted(counts.items())), 'errors': issues}
+    (args.output / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if issues:
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
