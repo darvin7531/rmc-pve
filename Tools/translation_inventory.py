@@ -200,7 +200,7 @@ def main():
         if path.is_file() and path.suffix.lower() in {'.xml', '.txt', '.md'}:
             records.append({'kind': 'document', 'path': path.relative_to(root).as_posix(), 'source': path.read_text(encoding='utf-8-sig')})
     for path in sorted((root / 'Content.Client').rglob('*.xaml')):
-        data = path.read_text(encoding='utf-8-sig')
+        data = re.sub(r'<!--[\s\S]*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group()), path.read_text(encoding='utf-8-sig'))
         for match in XAML_ATTR.finditer(data):
             text = html.unescape(match.group(3))
             if text.strip() and not text.strip().startswith('{') and re.search('[A-Za-z]', text):
@@ -275,10 +275,10 @@ def main():
                         status = 'translated'
                 references.append({'kind': 'ftl_ref', 'locale_role': locale_role, 'path': display_path(path), 'line': line + body.count('\n', 0, match.start()), 'message_id': name, 'id': ident, 'attribute': attribute, 'status': status})
     loc_xaml = re.compile(r'''\{Loc\s+([^}]+)\}''')
-    loc_csharp = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*"([A-Za-z][\w-]*)"')
-    loc_interpolated = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*\$"([^"\n]*)"')
+    loc_csharp = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*"([A-Za-z][\w-]*)"')
+    loc_interpolated = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*\$"([^"\n]*)"')
     for path in sorted((root / 'Content.Client').rglob('*.xaml')):
-        text = path.read_text(encoding='utf-8-sig')
+        text = re.sub(r'<!--[\s\S]*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group()), path.read_text(encoding='utf-8-sig'))
         for m in loc_xaml.finditer(text):
             expression = m.group(1).strip()
             match = re.fullmatch(r'''(?:'([A-Za-z][\w-]*)'|"([A-Za-z][\w-]*)"|([A-Za-z][\w-]*))''', expression)
@@ -344,7 +344,7 @@ def main():
             for line_number, line in enumerate(stream, 1):
                 if match := missing_log.search(line):
                     culture, ident = match.groups()
-                    references.append({'kind': 'client_log', 'path': str(log), 'line': line_number, 'id': ident, 'culture': culture, 'status': reference_status(ident)})
+                    references.append({'kind': 'client_log', 'path': str(log), 'line': line_number, 'id': ident, 'culture': culture, 'status': 'observed_missing', 'static_status': reference_status(ident)})
     with (args.output / 'references.jsonl').open('w', encoding='utf-8') as stream:
         for record in references:
             stream.write(json.dumps(record, ensure_ascii=False) + '\n')
