@@ -23,3 +23,4 @@ rmc-construction-name = construction
 rmc-construction-non-anchorable =  It cannot be anchored nor unanchored.
 
 rmc-construction-vehicle = You can't build inside a vehicle!
+rmc-construction-structure-blocked = You can't build right now.

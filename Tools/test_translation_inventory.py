@@ -58,6 +58,69 @@ class InventoryTest(unittest.TestCase):
             self.assertEqual(len(batches[0].read_text(encoding='utf-8').splitlines()), 2)
 
 
+    def test_ui_references_and_dynamic_keybinds_include_engine_ftl(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'Resources/Locale/en-US/game.ftl'
+            target = root / 'Resources/Locale/ru-RU/game.ftl'
+            engine = root / 'RobustToolbox/Resources/Locale/en-US/engine.ftl'
+            protos = root / 'Resources/Prototypes/test.yml'
+            xaml = root / 'Content.Client/UI/Main.xaml'
+            code = root / 'Content.Client/UI/Test.cs'
+            key_ui = root / 'Content.Client/Options/UI/Tabs/KeyRebindTab.xaml.cs'
+            key_decl = root / 'Content.Shared/Input/ContentKeyFunctions.cs'
+            for f in (source, target, engine, protos, xaml, code, key_ui, key_decl):
+                f.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('ui-title = Title { missing-ftl-ref }\n', encoding='utf-8')
+            target.write_text('ui-title = Заголовок { target-only-ref } { target-extra }\ntarget-extra = Есть\nengine-only =\n    .desc = Частичное\n', encoding='utf-8')
+            engine.write_text('engine-only = Engine label\nui-options-function-open-window = Open window\nui-options-function-hotbar1 = Hotbar one\n', encoding='utf-8')
+            protos.write_text('[]\n', encoding='utf-8')
+            xaml.write_text('<Label Text="{Loc \'engine-only\'}" /><Label Text="{Loc \'not-found\'}" /><Label Text="{Loc Broken Key}" />\n<Label Text=\n\'Literal &amp; text\'/><LineEdit PlaceHolder="Search for a camera"/><ui:LabelledContentBox LabelText="Chamber" ButtonText="Eject"/>', encoding='utf-8')
+            code.write_text('var a = Loc.GetString(\n  "missing-code");\nvar b = Loc.GetString("prefix-" + value);\nvar c = Loc.TryGetString("optional-key", out var result);\nvar d = Loc.GetString($"{value}");\nvar label = "Blood:";\ntemperatureMsg.AddText("None");\n', encoding='utf-8')
+            key_decl.write_text('public static readonly BoundKeyFunction Open = "OpenWindow";\npublic static readonly BoundKeyFunction Hotbar1 = "Hotbar1";\npublic static BoundKeyFunction[] GetHotbarBoundKeys() => new[] { Hotbar1 };\n', encoding='utf-8')
+            key_ui.write_text('AddHeader("ui-options-header-missing");\nAddButton(ContentKeyFunctions.Open);\nforeach (var boundKey in ContentKeyFunctions.GetHotbarBoundKeys()) { AddButton(boundKey); }\n', encoding='utf-8')
+            output = root / 'out'
+            client_log = root / 'client.log'
+            client_log.write_text('[DBG] Unknown messageId (en-US): runtime-missing\n', encoding='utf-8')
+            result = subprocess.run([sys.executable, str(SCRIPT), '--root', str(root), '--output', str(output), '--client-log', str(client_log)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = [json.loads(line) for line in (output / 'inventory.jsonl').read_text().splitlines()]
+            self.assertIn('engine-only', {r['id'] for r in rows if r['kind'] == 'ftl'})
+            self.assertEqual([r['text'] for r in rows if r['kind'] == 'xaml'], ['Literal & text', 'Search for a camera', 'Chamber', 'Eject'])
+            self.assertIn('Blood:', [r['text'] for r in rows if r['kind'] == 'code_review'])
+            self.assertIn('None', [r['text'] for r in rows if r['kind'] == 'code'])
+            refs = [json.loads(line) for line in (output / 'references.jsonl').read_text().splitlines()]
+            states = {(r['id'], r['status']) for r in refs}
+            self.assertIn(('engine-only', 'missing_target'), states)
+            self.assertIn(('not-found', 'missing_source'), states)
+            self.assertIn(('missing-code', 'missing_source'), states)
+            self.assertIn(('prefix-', 'dynamic'), states)
+            self.assertIn(('{value}', 'dynamic'), states)
+            self.assertIn(('Broken Key', 'dynamic'), states)
+            self.assertIn(('ui-options-header-missing', 'missing_source'), states)
+            self.assertIn(('ui-options-function-open-window', 'missing_target'), states)
+            self.assertIn(('ui-options-function-hotbar1', 'missing_target'), states)
+            self.assertIn(('runtime-missing', 'missing_source'), states)
+            self.assertIn(('missing-ftl-ref', 'missing_source'), states)
+            self.assertIn(('target-only-ref', 'missing_source'), states)
+            self.assertIn(('target-extra', 'translated'), states)
+            self.assertEqual(next(r['kind'] for r in refs if r['id'] == 'optional-key'), 'csharp_try_loc')
+
+    def test_rmc_missing_runtime_locids_are_defined(self):
+        from Tools.translation_inventory import ftl_entries
+        root = SCRIPT.parent.parent
+        ids = {name for path in (root / 'Resources/Locale/en-US').rglob('*.ftl') for name, *_ in ftl_entries(path)}
+        self.assertTrue({'rmc-construction-structure-blocked', 'rmc-laser-designator-not-skilled', 'identity-unknown-name', 'cargo-pallet-menu-no-goods-text', 'portable-generator-ui-switch', 'atmos-monitor-enable', 'atmos-monitor-enabled', 'grinder-menu-reagent-quantity'} <= ids)
+        grinder = (root / 'Content.Client/Kitchen/UI/GrinderMenu.xaml.cs').read_text(encoding='utf-8-sig')
+        self.assertNotIn('Loc.GetString($"{quantity} {proto.LocalizedName}")', grinder)
+        for name in ('PumpControl.xaml.cs', 'ScrubberControl.xaml.cs'):
+            text = (root / 'Content.Client/Atmos/Monitor/UI/Widgets' / name).read_text(encoding='utf-8-sig')
+            self.assertNotIn('Loc.GetString($"{value}")', text)
+        self.assertTrue({'air-alarm-ui-vent-direction-value', 'air-alarm-ui-vent-bound-value', 'air-alarm-ui-scrubber-direction-value', 'air-alarm-ui-gas-value'} <= ids)
+        vehicle = (root / 'Content.Shared/_RMC14/Vehicle/Core/VehicleDeploySystem.cs').read_text(encoding='utf-8-sig')
+        self.assertNotIn('Loc.GetString("entity-unknown-name")', vehicle)
+        self.assertIn('Loc.GetString("identity-unknown-name")', vehicle)
+
     def test_output_directory_and_missing_target_are_safe(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

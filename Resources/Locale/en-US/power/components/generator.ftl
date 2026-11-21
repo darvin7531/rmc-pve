@@ -15,6 +15,7 @@ portable-generator-ui-status-running = Running:
 portable-generator-ui-start = Start
 portable-generator-ui-stop = Stop
 portable-generator-ui-target-power-label = Target Power (kW):
+portable-generator-ui-switch = Power output:
 portable-generator-ui-efficiency-label = Efficiency:
 portable-generator-ui-fuel-use-label = Fuel use:
 portable-generator-ui-fuel-left-label = Fuel left:

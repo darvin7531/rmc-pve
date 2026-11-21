@@ -9,6 +9,7 @@ grinder-menu-grind-button = Grind
 grinder-menu-juice-button = Juice
 grinder-menu-auto-label = Auto mode
 grinder-menu-auto-button-off = Off
+grinder-menu-reagent-quantity = { $quantity } { $reagent }
 grinder-menu-manual-label = Manual mode
 grinder-menu-chamber-content-box-label = Chamber
 grinder-menu-chamber-content-box-button = Eject Contents

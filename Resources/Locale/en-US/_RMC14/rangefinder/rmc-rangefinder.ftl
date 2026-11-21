@@ -10,6 +10,7 @@ rmc-laser-designator-out-of-range = You can't see that far!
 rmc-laser-designator-already-targeting = You're already targeting something!
 rmc-laser-designator-not-surface = INVALID TARGET: target must be on the surface.
 rmc-laser-designator-not-cas = INVALID TARGET: target must be visible from high altitude.
+rmc-laser-designator-not-skilled = You don't have the training to fire this weapon!
 rmc-laser-designator-start = INITIATING LASER TARGETING. Stand still.
 rmc-laser-designator-acquired = TARGET ACQUIRED. LASER TARGETING IS ONLINE. DON'T MOVE.
 rmc-laser-designator-target-name-squad = {$squad}-{$id} laser

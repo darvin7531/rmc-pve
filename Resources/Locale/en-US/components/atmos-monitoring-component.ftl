@@ -1,4 +1,6 @@
 atmos-monitoring-window-title = Atmospheric Network Monitor
+atmos-monitor-enable = Enable
+atmos-monitor-enabled = Enabled
 atmos-monitoring-window-station-name = [color=white][font size=14]{$stationName}[/font][/color]
 atmos-monitoring-window-unknown-location = Unknown location
 atmos-monitoring-window-label-gas-opening = Network opening 
