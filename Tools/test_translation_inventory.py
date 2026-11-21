@@ -31,7 +31,7 @@ class InventoryTest(unittest.TestCase):
             code.write_text('_popup.PopupClient("There is a fire!", uid);\nvar id = "not-a-message";\n', encoding='utf-8')
             game_map = root / 'Resources/Maps/test.yml'
             game_map.parent.mkdir(parents=True)
-            game_map.write_text('entities:\n  - name: The map name\n    sprite: foo.rsi\n', encoding='utf-8')
+            game_map.write_text('entities:\n  - name: The map name\n    sprite: foo.rsi\n    content: >+\n      Long message\n      second line\n    next: value\n', encoding='utf-8')
             output = root / 'out'
             result = subprocess.run([sys.executable, str(SCRIPT), '--root', str(root), '--output', str(output)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -47,12 +47,37 @@ class InventoryTest(unittest.TestCase):
             self.assertTrue(all(e['path'] == 'Resources/Prototypes/test.yml' for e in yaml))
             self.assertEqual([e['text'] for e in entries if e['kind'] == 'xaml'], ['Hello there'])
             self.assertEqual([e['text'] for e in entries if e['kind'] == 'code'], ['There is a fire!'])
-            self.assertEqual([e['path'] for e in entries if e['kind'] == 'map'], ['Resources/Maps/test.yml'])
+            maps = [e for e in entries if e['kind'] == 'map']
+            self.assertEqual(len(maps), 2)
+            self.assertEqual(maps[1]['path'], 'Resources/Maps/test.yml')
+            self.assertIn('Long message\n      second line', maps[1]['source_line'])
+            self.assertNotIn('next: value', maps[1]['source_line'])
             self.assertEqual([e['path'] for e in entries if e['kind'] == 'document'], ['Resources/ServerInfo/Guidebook/a.xml'])
             batches = list((output / 'batches').glob('ftl-*.jsonl'))
             self.assertEqual(len(batches), 1)
             self.assertEqual(len(batches[0].read_text(encoding='utf-8').splitlines()), 2)
 
+
+    def test_output_directory_and_missing_target_are_safe(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'Resources/Locale/en-US').mkdir(parents=True)
+            (root / 'Resources/Prototypes').mkdir(parents=True)
+            output = root / 'out'
+            output.mkdir()
+            marker = output / 'inventory.jsonl'
+            marker.write_text('do not overwrite', encoding='utf-8')
+            command = [sys.executable, str(SCRIPT), '--root', str(root), '--output', str(output)]
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(marker.read_text(), 'do not overwrite')
+            marker.unlink()
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('--allow-missing-target', result.stderr)
+            result = subprocess.run(command + ['--allow-missing-target'], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(json.loads((output / 'summary.json').read_text())['target_missing'])
 
     def test_entity_overrides_and_unresolved_reagent_locids(self):
         with tempfile.TemporaryDirectory() as temp:

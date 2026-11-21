@@ -80,6 +80,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--source', default='en-US')
     parser.add_argument('--target', default='ru-RU')
+    parser.add_argument('--allow-missing-target', action='store_true', help='treat an absent target locale as new and empty')
     parser.add_argument('--batch-size', type=int, default=100, help='records per JSONL batch (default: 100)')
     args = parser.parse_args()
     root = args.root.resolve()
@@ -91,6 +92,10 @@ def main():
         parser.error('--batch-size must be positive')
     if not source.is_dir() or not protos.is_dir():
         parser.error('source locale or Resources/Prototypes missing')
+    if args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
+        parser.error('output must be a new or empty directory; existing files will not be overwritten')
+    if not target.is_dir() and not args.allow_missing_target:
+        parser.error('target locale does not exist; use --allow-missing-target only for a new locale')
     args.output.mkdir(parents=True, exist_ok=True)
     source_files = sorted(source.rglob('*.ftl'))
     target_files = sorted(target.rglob('*.ftl')) if target.exists() else []
@@ -187,13 +192,30 @@ def main():
     map_files = sorted((* (root / 'Resources/Maps').rglob('*.yml'), * (root / 'Resources/Maps').rglob('*.yaml')))
     map_field = re.compile(r'^\s*(?:-\s+)?(name|description|desc|text|content|message|title):\s*(.*?)\s*$')
     for path in map_files:
+        block = None
         with path.open(encoding='utf-8-sig') as stream:
             for line_number, line in enumerate(stream, 1):
+                if block is not None:
+                    indent = len(line) - len(line.lstrip(' '))
+                    if not line.strip() or indent > block['indent']:
+                        block['source_line'] += line
+                        continue
+                    block.pop('indent')
+                    records.append(block)
+                    block = None
                 if not (match := map_field.match(line)):
                     continue
                 raw = match.group(2)
-                if re.search('[A-Za-z]', raw) and raw not in all_source_ids:
-                    records.append({'kind': 'map', 'confidence': 'review', 'path': path.relative_to(root).as_posix(), 'line': line_number, 'field': match.group(1), 'source_line': line.rstrip()})
+                record = {'kind': 'map', 'confidence': 'review', 'path': path.relative_to(root).as_posix(), 'line': line_number, 'field': match.group(1), 'source_line': line.rstrip()}
+                if re.fullmatch(r'[>|][1-9+\-]*(?:\s*#.*)?', raw):
+                    record['source_line'] = line
+                    record['indent'] = len(line) - len(line.lstrip(' '))
+                    block = record
+                elif re.search('[A-Za-z]', raw) and raw not in all_source_ids:
+                    records.append(record)
+        if block is not None:
+            block.pop('indent')
+            records.append(block)
     (args.output / 'map-files.txt').write_text(''.join(path.relative_to(root).as_posix() + '\n' for path in map_files), encoding='utf-8')
     code_files = []
     for directory in ('Content.Client', 'Content.Server', 'Content.Shared'):
@@ -212,10 +234,7 @@ def main():
         for record in records:
             stream.write(json.dumps(record, ensure_ascii=False) + '\n')
     batches = args.output / 'batches'
-    batches.mkdir(exist_ok=True)
-    for old in batches.glob('*.jsonl'):
-        if re.fullmatch(r'(?:ftl|prototype-likely|prototype-review|missing_locid|document|xaml|code|map)-\d{5}\.jsonl', old.name):
-            old.unlink()
+    batches.mkdir()
     groups = {}
     for record in records:
         group = record['kind'] + ('-' + record['confidence'] if record['kind'] == 'prototype' else '')
@@ -232,7 +251,7 @@ def main():
     except (OSError, subprocess.CalledProcessError):
         revision = None
     missing_dirs = [p for p in ('Resources/ServerInfo', 'Resources/Maps', 'Content.Client', 'Content.Server', 'Content.Shared') if not (root / p).is_dir()]
-    summary = {'source_revision': revision, 'source_locale': args.source, 'target_locale': args.target, 'source_ftl_files': len(source_files), 'target_ftl_files': len(target_files), 'prototype_files': len(proto_files), 'map_files': len(map_files), 'code_files': len(code_files), 'missing_directories': missing_dirs, 'counts': dict(sorted(counts.items())), 'errors': issues}
+    summary = {'source_revision': revision, 'source_locale': args.source, 'target_locale': args.target, 'target_missing': not target.is_dir(), 'source_ftl_files': len(source_files), 'target_ftl_files': len(target_files), 'prototype_files': len(proto_files), 'map_files': len(map_files), 'code_files': len(code_files), 'missing_directories': missing_dirs, 'counts': dict(sorted(counts.items())), 'errors': issues}
     (args.output / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if issues:
