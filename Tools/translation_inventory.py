@@ -277,6 +277,8 @@ def main():
     loc_xaml = re.compile(r'''\{Loc\s+([^}]+)\}''')
     loc_csharp = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*"([A-Za-z][\w-]*)"')
     loc_interpolated = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*\$"([^"\n]*)"')
+    loc_id = re.compile(r'\bLocId\??\s+(\w+)\s*(?:\{[^{}]*\}\s*)?=\s*(?:new\s+LocId\s*\(\s*)?"([A-Za-z][\w-]*)"')
+    loc_variable = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*([A-Za-z_]\w*(?:\.\w+)*)')
     for path in sorted((root / 'Content.Client').rglob('*.xaml')):
         text = re.sub(r'<!--[\s\S]*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group()), path.read_text(encoding='utf-8-sig'))
         for m in loc_xaml.finditer(text):
@@ -289,6 +291,21 @@ def main():
     for directory in ('Content.Client', 'Content.Server', 'Content.Shared'):
         for path in sorted((root / directory).rglob('*.cs')):
             text = path.read_text(encoding='utf-8-sig')
+            # ponytail: lexical candidates only; semantic dataflow needs a C# parser.
+            loc_candidates = {}
+            for m in loc_id.finditer(text):
+                line_start = text.rfind('\n', 0, m.start()) + 1
+                if not text[line_start:m.start()].lstrip().startswith('//'):
+                    add_reference(path, text, m.start(), m.group(2), 'csharp_locid')
+                    loc_candidates.setdefault(m.group(1), set()).add(m.group(2))
+            for m in loc_variable.finditer(text):
+                line_start = text.rfind('\n', 0, m.start()) + 1
+                if not text[line_start:m.start()].lstrip().startswith('//'):
+                    add_reference(path, text, m.start(), m.group(2), 'csharp_dynamic')
+                    references[-1]['status'] = 'dynamic'
+                    candidates = loc_candidates.get(m.group(2).removeprefix('this.'))
+                    if candidates:
+                        references[-1]['candidate_ids'] = sorted(candidates)
             for m in loc_interpolated.finditer(text):
                 line_start = text.rfind('\n', 0, m.start()) + 1
                 if text[line_start:m.start()].lstrip().startswith('//'):

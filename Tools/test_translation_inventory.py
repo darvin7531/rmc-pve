@@ -76,7 +76,7 @@ class InventoryTest(unittest.TestCase):
             engine.write_text('engine-only = Engine label\nui-options-function-open-window = Open window\nui-options-function-hotbar1 = Hotbar one\n', encoding='utf-8')
             protos.write_text('[]\n', encoding='utf-8')
             xaml.write_text('<!-- <Label Text="commented text" /><Label Text="{Loc commented-key}" /> -->\n<Label Text="{Loc \'engine-only\'}" /><Label Text="{Loc \'not-found\'}" /><Label Text="{Loc Broken Key}" />\n<Label Text=\n\'Literal &amp; text\'/><LineEdit PlaceHolder="Search for a camera"/><ui:LabelledContentBox LabelText="Chamber" ButtonText="Eject"/>', encoding='utf-8')
-            code.write_text('var a = Loc.GetString(\n  "missing-code");\nvar b = Loc.GetString("prefix-" + value);\nvar c = Loc.TryGetString("optional-key", out var result);\nvar d = Loc.GetString($"{value}");\nvar e = _localizationManager.GetString("manager-key");\nvar label = "Blood:";\ntemperatureMsg.AddText("None");\n', encoding='utf-8')
+            code.write_text('private static readonly LocId Unknown = "department-Unknown";\npublic LocId Popup = new LocId("popup-key");\nvar indirect = Loc.GetString(Unknown);\nvar a = Loc.GetString(\n  "missing-code");\nvar b = Loc.GetString("prefix-" + value);\nvar c = Loc.TryGetString("optional-key", out var result);\nvar d = Loc.GetString($"{value}");\nvar e = _localizationManager.GetString("manager-key");\nvar label = "Blood:";\ntemperatureMsg.AddText("None");\n', encoding='utf-8')
             key_decl.write_text('public static readonly BoundKeyFunction Open = "OpenWindow";\npublic static readonly BoundKeyFunction Hotbar1 = "Hotbar1";\npublic static BoundKeyFunction[] GetHotbarBoundKeys() => new[] { Hotbar1 };\n', encoding='utf-8')
             key_ui.write_text('AddHeader("ui-options-header-missing");\nAddButton(ContentKeyFunctions.Open);\nforeach (var boundKey in ContentKeyFunctions.GetHotbarBoundKeys()) { AddButton(boundKey); }\n', encoding='utf-8')
             output = root / 'out'
@@ -96,6 +96,9 @@ class InventoryTest(unittest.TestCase):
             self.assertIn(('not-found', 'missing_source'), states)
             self.assertIn(('missing-code', 'missing_source'), states)
             self.assertIn(('manager-key', 'missing_source'), states)
+            self.assertIn(('department-Unknown', 'missing_source'), states)
+            self.assertTrue(any(r['kind'] == 'csharp_dynamic' and r['id'] == 'Unknown' and 'department-Unknown' in r.get('candidate_ids', []) for r in refs))
+            self.assertIn(('popup-key', 'missing_source'), states)
             self.assertIn(('prefix-', 'dynamic'), states)
             self.assertIn(('{value}', 'dynamic'), states)
             self.assertIn(('Broken Key', 'dynamic'), states)
