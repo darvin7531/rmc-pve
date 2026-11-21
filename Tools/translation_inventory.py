@@ -101,10 +101,14 @@ def main():
             existing['attributes'].update(attrs)
             existing['value'] |= value
     all_source_ids = set()
+    source_parts = {}
     all_entries = []
     for path in source_files:
         for name, body, attrs, value, line in ftl_entries(path):
             all_source_ids.add(name)
+            parts = source_parts.setdefault(name, {'attributes': set(), 'value': False})
+            parts['attributes'].update(attrs)
+            parts['value'] |= value
             all_entries.append((path, name, body, attrs, value, line))
     records = []
     for path, name, body, attrs, value, line in all_entries:
@@ -133,7 +137,23 @@ def main():
                         continue
                     key = next((x for x in reversed(field) if isinstance(x, str)), '')
                     text = item.value.strip()
-                    if not text or key in TECH_FIELDS or text in all_source_ids or not re.search('[A-Za-z]', text):
+                    if not text or key in TECH_FIELDS or not re.search('[A-Za-z]', text):
+                        continue
+                    if ptype == 'reagent' and len(field) == 1 and key == 'flavor':
+                        continue  # ProtoId<FlavorPrototype>, not display text.
+                    if len(field) == 1 and ((ptype == 'reagent' and key in {'name', 'desc', 'physicalDesc'}) or (ptype == 'accessLevel' and key == 'name')):
+                        if text not in all_source_ids:
+                            records.append({'kind': 'missing_locid', 'confidence': 'review', 'path': path.relative_to(root).as_posix(), 'line': item.start_mark.line + 1, 'prototype_type': ptype, 'prototype_id': pid, 'field': list(field), 'text': item.value})
+                        continue
+                    entity_loc = None
+                    part = None
+                    if ptype == 'entity' and pid and len(field) == 1 and key in {'name', 'description', 'suffix'}:
+                        entity_loc = scalar(data.get('localizationId')) or 'ent-' + pid
+                        part = {'name': 'value', 'description': '.desc', 'suffix': '.suffix'}[key]
+                        attr = part.lstrip('.')
+                        if any((d.get(entity_loc, {}).get('value', False) if part == 'value' else attr in d.get(entity_loc, {}).get('attributes', set())) for d in (source_parts, target_ids)):
+                            continue
+                    if text in all_source_ids:
                         continue
                     if ptype == 'localizedDataset' and key == 'prefix':
                         continue
@@ -151,7 +171,10 @@ def main():
                         confidence = 'review'
                     else:
                         continue
-                    records.append({'kind': 'prototype', 'confidence': confidence, 'path': path.relative_to(root).as_posix(), 'line': item.start_mark.line + 1, 'prototype_type': ptype, 'prototype_id': pid, 'field': list(field), 'text': item.value})
+                    record = {'kind': 'prototype', 'confidence': confidence, 'path': path.relative_to(root).as_posix(), 'line': item.start_mark.line + 1, 'prototype_type': ptype, 'prototype_id': pid, 'field': list(field), 'text': item.value}
+                    if entity_loc:
+                        record.update(localization_id=entity_loc, localization_part=part)
+                    records.append(record)
     for path in sorted((root / 'Resources/ServerInfo').rglob('*')):
         if path.is_file() and path.suffix.lower() in {'.xml', '.txt', '.md'}:
             records.append({'kind': 'document', 'path': path.relative_to(root).as_posix(), 'source': path.read_text(encoding='utf-8-sig')})
@@ -191,7 +214,7 @@ def main():
     batches = args.output / 'batches'
     batches.mkdir(exist_ok=True)
     for old in batches.glob('*.jsonl'):
-        if re.fullmatch(r'(?:ftl|prototype-likely|prototype-review|document|xaml|code|map)-\d{5}\.jsonl', old.name):
+        if re.fullmatch(r'(?:ftl|prototype-likely|prototype-review|missing_locid|document|xaml|code|map)-\d{5}\.jsonl', old.name):
             old.unlink()
     groups = {}
     for record in records:

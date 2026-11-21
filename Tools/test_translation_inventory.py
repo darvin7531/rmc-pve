@@ -54,5 +54,25 @@ class InventoryTest(unittest.TestCase):
             self.assertEqual(len(batches[0].read_text(encoding='utf-8').splitlines()), 2)
 
 
+    def test_entity_overrides_and_unresolved_reagent_locids(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'Resources/Locale/en-US/base.ftl'
+            target = root / 'Resources/Locale/ru-RU/base.ftl'
+            proto = root / 'Resources/Prototypes/test.yml'
+            for path in (source, target, proto):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('known-name = Name\n', encoding='utf-8')
+            target.write_text('custom-entity = Название\n    .desc = Описание\n', encoding='utf-8')
+            proto.write_text('- type: entity\n  id: Thing\n  localizationId: custom-entity\n  name: Thing\n  description: A thing\n  suffix: Admin\n- type: reagent\n  id: Reagent\n  name: missing-name\n  desc: known-name\n  physicalDesc: missing-desc\n  flavor: beef\n', encoding='utf-8')
+            result = subprocess.run([sys.executable, str(SCRIPT), '--root', str(root), '--output', str(root / 'out')], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            entries = [json.loads(line) for line in (root / 'out/inventory.jsonl').read_text().splitlines()]
+            candidates = [e for e in entries if e['kind'] == 'prototype']
+            self.assertEqual([(e['text'], e['localization_id'], e['localization_part']) for e in candidates], [('Admin', 'custom-entity', '.suffix')])
+            references = [e for e in entries if e['kind'] == 'missing_locid']
+            self.assertEqual({e['text'] for e in references}, {'missing-name', 'missing-desc'})
+
+
 if __name__ == '__main__':
     unittest.main()
