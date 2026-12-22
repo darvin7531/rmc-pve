@@ -5,6 +5,36 @@
 air-alarm-ui-access-denied = Insufficient access!
 
 air-alarm-ui-window-pressure-label = Pressure
+
+air-alarm-ui-vent-direction-value = { $value ->
+    [Siphoning] Siphoning
+    [Releasing] Releasing
+   *[other] { $value }
+}
+air-alarm-ui-vent-bound-value = { $value ->
+    [NoBound] No bound
+    [InternalBound] Internal bound
+    [ExternalBound] External bound
+    [Both] Both
+   *[other] { $value }
+}
+air-alarm-ui-scrubber-direction-value = { $value ->
+    [Siphoning] Siphoning
+    [Scrubbing] Scrubbing
+   *[other] { $value }
+}
+air-alarm-ui-gas-value = { $value ->
+    [Oxygen] { gases-oxygen }
+    [Nitrogen] { gases-nitrogen }
+    [CarbonDioxide] { gases-co2 }
+    [Plasma] { gases-plasma }
+    [Tritium] { gases-tritium }
+    [WaterVapor] { gases-water-vapor }
+    [Ammonia] { gases-ammonia }
+    [NitrousOxide] { gases-n2o }
+    [Frezon] { gases-frezon }
+   *[other] { $value }
+}
 air-alarm-ui-window-temperature-label = Temperature
 air-alarm-ui-window-alarm-state-label = Status
 

@@ -648,7 +648,7 @@ public sealed class VehicleDeploySystem : EntitySystem
 
         var name = TryComp(vehicle, out MetaDataComponent? meta)
             ? meta.EntityName
-            : Loc.GetString("entity-unknown-name");
+            : Loc.GetString("identity-unknown-name");
         name = FormattedMessage.EscapeText(name);
         var wrappedMessage = Loc.GetString("chat-manager-entity-say-wrap-message",
             ("entityName", name),
