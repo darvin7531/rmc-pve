@@ -252,6 +252,8 @@ def main():
     (args.output / 'code-files.txt').write_text(''.join(p + '\n' for p in code_files), encoding='utf-8')
     references = []
     def reference_status(ident, attribute=None):
+        if attribute is None and '.' in ident:
+            ident, attribute = ident.split('.', 1)
         def exists(parts):
             entry = parts.get(ident, {})
             return attribute in entry.get('attributes', set()) if attribute else entry.get('value', False)
@@ -275,9 +277,10 @@ def main():
                         status = 'translated'
                 references.append({'kind': 'ftl_ref', 'locale_role': locale_role, 'path': display_path(path), 'line': line + body.count('\n', 0, match.start()), 'message_id': name, 'id': ident, 'attribute': attribute, 'status': status})
     loc_xaml = re.compile(r'''\{Loc\s+([^}]+)\}''')
-    loc_csharp = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*"([A-Za-z][\w-]*)"')
+    loc_csharp = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*"([A-Za-z][\w-]*(?:\.[A-Za-z][\w-]*)?)"')
     loc_interpolated = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*\$"([^"\n]*)"')
-    loc_id = re.compile(r'\bLocId\??\s+(\w+)\s*(?:\{[^{}]*\}\s*)?=\s*(?:new\s+LocId\s*\(\s*)?"([A-Za-z][\w-]*)"')
+    loc_id = re.compile(r'\bLocId\??\s+(\w+)\s*(?:\{[^{}]*\}\s*)?=\s*(?:new\s+LocId\s*\(\s*)?"([A-Za-z][\w-]*(?:\.[A-Za-z][\w-]*)?)"')
+    assignment = re.compile(r'(?<![.\w])(\w+)\s*=\s*"([A-Za-z][\w-]*(?:\.[A-Za-z][\w-]*)?)"\s*;')
     loc_variable = re.compile(r'\b(?:Loc|_loc|locMan|localizationMan|_localization|_localizationManager)\.(GetString|GetStringOrNull|TryGetString)\s*\(\s*([A-Za-z_]\w*(?:\.\w+)*)')
     for path in sorted((root / 'Content.Client').rglob('*.xaml')):
         text = re.sub(r'<!--[\s\S]*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group()), path.read_text(encoding='utf-8-sig'))
@@ -298,14 +301,23 @@ def main():
                 if not text[line_start:m.start()].lstrip().startswith('//'):
                     add_reference(path, text, m.start(), m.group(2), 'csharp_locid')
                     loc_candidates.setdefault(m.group(1), set()).add(m.group(2))
+            assignments = {}
+            for m in assignment.finditer(text):
+                if '//' not in text[text.rfind('\n', 0, m.start()) + 1:m.start()]:
+                    assignments.setdefault(m[1], []).append((m.start(), m[2]))
             for m in loc_variable.finditer(text):
                 line_start = text.rfind('\n', 0, m.start()) + 1
                 if not text[line_start:m.start()].lstrip().startswith('//'):
                     add_reference(path, text, m.start(), m.group(2), 'csharp_dynamic')
                     references[-1]['status'] = 'dynamic'
-                    candidates = loc_candidates.get(m.group(2).removeprefix('this.'))
+                    variable = m[2].removeprefix('this.')
+                    candidates = set(loc_candidates.get(variable, ()))
+                    for pos, key in assignments.get(m[2], ()):
+                        if pos < m.start() and (variable.startswith('_') or '}' not in text[pos:m.start()]):
+                            candidates.add(key)
                     if candidates:
                         references[-1]['candidate_ids'] = sorted(candidates)
+                        references[-1]['candidate_status'] = {key: reference_status(key) for key in sorted(candidates)}
             for m in loc_interpolated.finditer(text):
                 line_start = text.rfind('\n', 0, m.start()) + 1
                 if text[line_start:m.start()].lstrip().startswith('//'):

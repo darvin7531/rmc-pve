@@ -77,6 +77,8 @@ class InventoryTest(unittest.TestCase):
             protos.write_text('[]\n', encoding='utf-8')
             xaml.write_text('<!-- <Label Text="commented text" /><Label Text="{Loc commented-key}" /> -->\n<Label Text="{Loc \'engine-only\'}" /><Label Text="{Loc \'not-found\'}" /><Label Text="{Loc Broken Key}" />\n<Label Text=\n\'Literal &amp; text\'/><LineEdit PlaceHolder="Search for a camera"/><ui:LabelledContentBox LabelText="Chamber" ButtonText="Eject"/>', encoding='utf-8')
             code.write_text('private static readonly LocId Unknown = "department-Unknown";\npublic LocId Popup = new LocId("popup-key");\nvar indirect = Loc.GetString(Unknown);\nvar a = Loc.GetString(\n  "missing-code");\nvar b = Loc.GetString("prefix-" + value);\nvar c = Loc.TryGetString("optional-key", out var result);\nvar d = Loc.GetString($"{value}");\nvar e = _localizationManager.GetString("manager-key");\nvar label = "Blood:";\ntemperatureMsg.AddText("None");\n', encoding='utf-8')
+            with code.open('a', encoding='utf-8') as f:
+                f.write('var key = "engine-only.desc";\nif (bad) key = "engine-only.bad";\nLoc.GetString(key);\nLoc.GetString("engine-only.desc");\n')
             key_decl.write_text('public static readonly BoundKeyFunction Open = "OpenWindow";\npublic static readonly BoundKeyFunction Hotbar1 = "Hotbar1";\npublic static BoundKeyFunction[] GetHotbarBoundKeys() => new[] { Hotbar1 };\n', encoding='utf-8')
             key_ui.write_text('AddHeader("ui-options-header-missing");\nAddButton(ContentKeyFunctions.Open);\nforeach (var boundKey in ContentKeyFunctions.GetHotbarBoundKeys()) { AddButton(boundKey); }\n', encoding='utf-8')
             output = root / 'out'
@@ -99,6 +101,8 @@ class InventoryTest(unittest.TestCase):
             self.assertIn(('department-Unknown', 'missing_source'), states)
             self.assertTrue(any(r['kind'] == 'csharp_dynamic' and r['id'] == 'Unknown' and 'department-Unknown' in r.get('candidate_ids', []) for r in refs))
             self.assertIn(('popup-key', 'missing_source'), states)
+            self.assertIn(('engine-only.desc', 'missing_source'), states)
+            self.assertEqual(next(r for r in refs if r['id'] == 'key')['candidate_ids'], ['engine-only.bad', 'engine-only.desc'])
             self.assertIn(('prefix-', 'dynamic'), states)
             self.assertIn(('{value}', 'dynamic'), states)
             self.assertIn(('Broken Key', 'dynamic'), states)
@@ -122,6 +126,10 @@ class InventoryTest(unittest.TestCase):
             text = (root / 'Content.Client/Atmos/Monitor/UI/Widgets' / name).read_text(encoding='utf-8-sig')
             self.assertNotIn('Loc.GetString($"{value}")', text)
         self.assertTrue({'air-alarm-ui-vent-direction-value', 'air-alarm-ui-vent-bound-value', 'air-alarm-ui-scrubber-direction-value', 'air-alarm-ui-gas-value'} <= ids)
+        self.assertIn('make-ghost-role-verb-get-data-text', (root / 'Content.Client/UserInterface/Systems/Ghost/Controls/Roles/MakeGhostRoleWindow.xaml').read_text())
+        ghost = (root / 'Content.Server/Ghost/Roles/Components/GhostRoleComponent.cs').read_text()
+        self.assertIn('ghost-role-component-unknown', ids)
+        self.assertEqual(ghost.count('"ghost-role-component-unknown"'), 2)
         vehicle = (root / 'Content.Shared/_RMC14/Vehicle/Core/VehicleDeploySystem.cs').read_text(encoding='utf-8-sig')
         self.assertNotIn('Loc.GetString("entity-unknown-name")', vehicle)
         self.assertIn('Loc.GetString("identity-unknown-name")', vehicle)
