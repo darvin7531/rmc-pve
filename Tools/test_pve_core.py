@@ -1,0 +1,30 @@
+"""Static M0 profile check. Run with Python 3.11+ and PyYAML."""
+from pathlib import Path
+import tomllib
+import yaml
+
+root = Path(__file__).resolve().parents[1]
+resources = root / 'Resources'
+config = tomllib.loads((root / 'pve.toml').read_text())
+game = config['game']
+assert config['net']['bindto'] == '127.0.0.1' and not config['hub']['advertise']
+assert game['lobbyenabled'] and not game['fallbackenabled'] and not game['map_rotation']
+assert not any(config['vote'].values()) and not config['events']['enabled']
+assert not any(config['shuttle'].values()) and not config['rmc']['planet_map_vote']
+protos = yaml.safe_load((resources / 'Prototypes/_RMCPvE/core.yml').read_text())
+index = {(p['type'], p['id']): p for p in protos}
+mode = index['gamePreset', game['defaultpreset']]
+assert not mode['rules'] and not mode['showInVote']
+assert mode['supportedMaps'] == game['map_pool']
+assert index['gameMapPool', game['map_pool']]['maps'] == [game['map']]
+hub = index['gameMap', game['map']]
+world = (resources / hub['mapPath'].lstrip('/')).read_text()
+assert '- proto: SpawnPointLatejoin\n' in world
+station = hub['stations']['Dev']
+assert 'type: BecomesStation\n      id: Dev' in world and '- proto: CMSpawnPointRifleman\n' in world
+assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']
+jobs = next(x for x in station['components'] if x['type'] == 'StationJobs')
+assert jobs['availableJobs'] == {'CMRifleman': [-1, -1]}
+ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
+assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
+print('PvE profile, isolated map pool, job spawn and locale: OK')

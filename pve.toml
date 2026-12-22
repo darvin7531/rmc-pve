@@ -1,0 +1,51 @@
+# From repository root: dotnet run --project Content.Server -- --config-file "$PWD/pve.toml"
+# M0 local staging only. Select Rifleman in the lobby. No extraction or persistent inventory yet.
+[net]
+bindto = "127.0.0.1"
+
+[hub]
+advertise = false
+
+[status]
+enabled = false
+
+[config]
+preset_development = false
+
+[game]
+lobbyenabled = true
+lobbyduration = 30
+defaultpreset = "RMCPvE"
+fallbackenabled = false
+map = "RMCPvEStaging"
+map_pool = "RMCPvEPool"
+map_rotation = false
+
+[rmc]
+planet_map_vote = false
+auto_balance = false
+
+[vote]
+enabled = false
+restart_enabled = false
+preset_enabled = false
+map_enabled = false
+
+[events]
+enabled = false
+
+[shuttle]
+arrivals = false
+arrivals_planet = false
+preload_grids = false
+emergency = false
+auto_call_time = 0
+
+[gateway]
+generator_enabled = false
+
+[procgen]
+preload = false
+
+[physics]
+grid_splitting = false

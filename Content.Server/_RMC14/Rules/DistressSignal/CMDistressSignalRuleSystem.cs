@@ -300,6 +300,9 @@ public sealed partial class CMDistressSignalRuleSystem : GameRuleSystem<CMDistre
 
     private void OnMapLoading(LoadingMapsEvent ev)
     {
+        if (GameTicker.CurrentPreset?.ID == "RMCPvE")
+            return;
+
         SelectRandomPlanet();
         GameTicker.UpdateInfoText();
     }

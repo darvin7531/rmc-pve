@@ -1,0 +1,36 @@
+- type: gamePreset
+  id: RMCPvE
+  name: rmc-pve-title
+  description: rmc-pve-description
+  showInVote: false
+  supportedMaps: RMCPvEPool
+  rules: []
+
+- type: gameMapPool
+  id: RMCPvEPool
+  maps: [RMCPvEStaging]
+
+# Reuse the development grid, not the warship's jobs, events or evacuation.
+- type: gameMap
+  id: RMCPvEStaging
+  mapName: PvE Staging
+  mapPath: /Maps/_RMC14/Test/dev_map.yml
+  minPlayers: 0
+  maxRandomOffset: 0
+  randomRotation: false
+  stations:
+    Dev:
+      stationProto: RMCPvEStation
+      components:
+      - type: StationNameSetup
+        mapNameTemplate: PvE Staging
+      - type: StationJobs
+        availableJobs:
+          CMRifleman: [-1, -1]
+
+- type: entity
+  id: RMCPvEStation
+  parent: [BaseStation, BaseStationJobsSpawning, BaseStationRecords]
+  categories: [HideSpawnMenu]
+  components:
+  - type: Transform
