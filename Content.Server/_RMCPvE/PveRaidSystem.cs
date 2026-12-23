@@ -24,7 +24,7 @@ namespace Content.Server._RMCPvE;
 [RegisterComponent]
 public sealed partial class PveRaidMapComponent : Component
 {
-    public EntityUid Marine;
+    public readonly Dictionary<EntityUid, EntityCoordinates> Homes = new();
     public EntityUid? Alamo;
     public EntityCoordinates Home;
     public EntityUid? Transit;
@@ -49,12 +49,13 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     public override void Initialize()
     {
+        InitializeSquads();
         SubscribeLocalEvent<ParaDroppableComponent, ParaDropFinishedEvent>(OnLanded);
     }
 
     private void OnLanded(Entity<ParaDroppableComponent> ent, ref ParaDropFinishedEvent args)
     {
-        if (TryComp(Transform(ent).MapUid, out PveRaidMapComponent? raid) && raid.Marine == ent.Owner)
+        if (TryComp(Transform(ent).MapUid, out PveRaidMapComponent? raid) && raid.Homes.ContainsKey(ent.Owner))
             RemCompDeferred<ParaDroppableComponent>(ent.Owner);
     }
 
@@ -66,23 +67,42 @@ public sealed partial class PveRaidSystem : EntitySystem
     public bool TryDeploy(EntityUid marine, out EntityUid raid)
     {
         raid = default;
-        if (!CanTravel(marine) || HasComp<ParaDroppableComponent>(marine) ||
-            Transform(marine).MapUid is not { } hub || !TryStart(hub, out var root))
+        if (Transform(marine).MapUid is not { } hub)
             return false;
 
-        // ponytail: one marine per fresh staging grid; groups need reserved landing tiles.
-        var landing = new EntityCoordinates(root, 8.5f, 8.5f);
-        if (!_turf.TryGetTileRef(landing, out var tile) || tile.Value.GridUid != root ||
-            _turf.IsSpace(tile.Value) || _turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask))
-        {
-            TryEnd(root);
+        _squads.TryGetValue(marine, out var squad);
+        if (squad != null && (squad.Members[0] != marine || !squad.Ready.SetEquals(squad.Members)))
             return false;
+
+        List<EntityUid> members = squad?.Members ?? [marine];
+        foreach (var member in members)
+        {
+            if (!CanTravel(member) || HasComp<ParaDroppableComponent>(member) || Transform(member).MapUid != hub)
+                return false;
         }
 
+        if (!TryStart(hub, out var root))
+            return false;
+
         var state = Comp<PveRaidMapComponent>(root);
-        state.Home = Transform(marine).Coordinates;
-        state.Marine = marine;
-        _drops.BeginDrop(marine, landing, AddComp<ParaDroppableComponent>(marine), scatter: false);
+        var landings = new EntityCoordinates[members.Count];
+        for (var i = 0; i < members.Count; i++)
+        {
+            landings[i] = new EntityCoordinates(root, 8.5f - 2 * (i % 2), 8.5f - 2 * (i / 2));
+            if (!_turf.TryGetTileRef(landings[i], out var tile) || tile.Value.GridUid != root ||
+                _turf.IsSpace(tile.Value) || _turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask))
+            {
+                TryEnd(root);
+                return false;
+            }
+            state.Homes.Add(members[i], Transform(members[i]).Coordinates);
+        }
+
+        state.Home = state.Homes[marine];
+        foreach (var member in members)
+            _squads.Remove(member);
+        for (var i = 0; i < members.Count; i++)
+            _drops.BeginDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]), scatter: false);
         raid = root;
         return true;
     }
@@ -91,7 +111,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     {
         var xform = Transform(marine);
         if (!CanTravel(marine) || xform.MapUid is not { } root || xform.ParentUid != root ||
-            !TryComp(root, out PveRaidMapComponent? raid) || raid.Marine != marine || Exists(raid.Alamo) ||
+            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) || Exists(raid.Alamo) ||
             Vector2.DistanceSquared(xform.LocalPosition, new Vector2(8.5f, 15.5f)) > 4)
             return false;
 
@@ -109,6 +129,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 continue;
 
             raid.Alamo = ship;
+            Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-board"));
             return true;
         }
 
@@ -122,11 +143,26 @@ public sealed partial class PveRaidSystem : EntitySystem
     public bool TryReturn(EntityUid marine)
     {
         if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
-            !TryComp(root, out PveRaidMapComponent? raid) || raid.Marine != marine ||
+            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
             raid.Transit != null || raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
             !InCabin(Transform(marine)) ||
             !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
             return false;
+
+        // Staging has one flight. Never strand a surviving teammate on the ground.
+        foreach (var member in raid.Homes.Keys)
+        {
+            if (!Exists(member))
+                continue;
+            var passenger = Transform(member);
+            if (passenger.GridUid == ship)
+            {
+                if (passenger.ParentUid != ship || !InCabin(passenger) || _buckle.IsBuckled(member))
+                    return false;
+            }
+            else if (!_mobs.IsDead(member))
+                return false;
+        }
 
         // Only record cargo roots. Contents of a carried bag travel with their parent.
         var children = Transform(ship).ChildEnumerator;
@@ -146,6 +182,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
         _transform.SetCoordinates(ship, new EntityCoordinates(transit, Vector2.Zero));
         _maps.SetPaused(transit, true);
+        Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-flight"));
         return true;
     }
 
@@ -170,8 +207,11 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _transform.SetCoordinates(item, raid.Home);
             }
 
-            if (Exists(raid.Marine) && Transform(raid.Marine).MapUid == transit)
-                _transform.SetCoordinates(raid.Marine, raid.Home);
+            foreach (var (member, home) in raid.Homes)
+            {
+                if (Exists(member) && Transform(member).MapUid == transit)
+                    _transform.SetCoordinates(member, home.IsValid(EntityManager) ? home : raid.Home);
+            }
 
             if (raid.Cargo.Exists(item => Exists(item) && Transform(item).MapUid == transit) || Occupied(transit))
                 continue;

@@ -12,25 +12,21 @@ public sealed class PveRaidCommand : IConsoleCommand
 
     public void Execute(IConsoleShell shell, string argStr, string[] args)
     {
-        if (shell.Player?.AttachedEntity is not { } marine || args.Length != 1)
+        if (shell.Player?.AttachedEntity is not { } marine || args.Length == 0)
         {
             shell.WriteError(Help);
             return;
         }
 
         var raids = IoCManager.Resolve<IEntityManager>().System<PveRaidSystem>();
-        var success = args[0] switch
+        var success = args switch
         {
-            "drop" => raids.TryDeploy(marine, out _),
-            "call" => raids.TryCall(marine),
-            "return" => raids.TryReturn(marine),
-            _ => false,
+            ["drop"] => raids.TryDeploy(marine, out _),
+            ["call"] => raids.TryCall(marine),
+            ["return"] => raids.TryReturn(marine),
+            _ => raids.SquadOrder(marine, args),
         };
         if (!success)
             shell.WriteError(Loc.GetString("cmd-pveraid-failed"));
-        else if (args[0] == "call")
-            shell.WriteLine(Loc.GetString("cmd-pveraid-board"));
-        else if (args[0] == "return")
-            shell.WriteLine(Loc.GetString("cmd-pveraid-flight"));
     }
 }
