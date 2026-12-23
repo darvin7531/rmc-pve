@@ -49,7 +49,8 @@ namespace Content.Server._RMC14.Mobs
             Actions.AddAction(uid, ref comp.ToggleMarineHudEntity, comp.ToggleMarineHud);
             Actions.AddAction(uid, ref comp.ToggleXenoHudEntity, comp.ToggleXenoHud);
             Actions.AddAction(uid, ref comp.ToggleDeadChatEntity, comp.ToggleDeadChat);
-            Actions.AddAction(uid, ref comp.FindParasiteEntity, comp.FindParasite);
+            if (Config.GetCVar(RMCCVars.RMCXenoJoinEnabled))
+                Actions.AddAction(uid, ref comp.FindParasiteEntity, comp.FindParasite);
 
             EnsureComp<ShowMarineIconsComponent>(uid);
             var bars = EnsureComp<ShowHealthBarsComponent>(uid);

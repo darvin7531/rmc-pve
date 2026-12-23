@@ -24,6 +24,7 @@ map_rotation = false
 [rmc]
 planet_map_vote = false
 auto_balance = false
+xeno_join_enabled = false
 
 [vote]
 enabled = false

@@ -11,6 +11,7 @@ assert config['net']['bindto'] == '127.0.0.1' and not config['hub']['advertise']
 assert game['lobbyenabled'] and not game['fallbackenabled'] and not game['map_rotation']
 assert not any(config['vote'].values()) and not config['events']['enabled']
 assert not any(config['shuttle'].values()) and not config['rmc']['planet_map_vote']
+assert not config['rmc']['xeno_join_enabled'] and not config['rmc']['auto_balance']
 protos = yaml.safe_load((resources / 'Prototypes/_RMCPvE/core.yml').read_text())
 index = {(p['type'], p['id']): p for p in protos}
 mode = index['gamePreset', game['defaultpreset']]

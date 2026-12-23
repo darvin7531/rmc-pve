@@ -78,7 +78,7 @@ public sealed class LarvaQueueSystem : EntitySystem
 
     private void OnXenoBurstPriority(ref XenoBurstPriorityEvent ev)
     {
-        if (_net.IsClient || ev.Hive == null)
+        if (_net.IsClient || ev.Hive == null || !_hive.XenoJoinEnabled)
             return;
 
         if (GetEntity(ev.Hive.Value) is not { Valid: true } hiveEntity
@@ -198,7 +198,7 @@ public sealed class LarvaQueueSystem : EntitySystem
 
     private void OnJoinLarvaQueue(Entity<JoinXenoComponent> ent, ref JoinLarvaQueueEvent args)
     {
-        if (_net.IsClient)
+        if (_net.IsClient || !_hive.XenoJoinEnabled)
             return;
 
         var denyQueuing = _config.GetCVar(RMCCVars.RMCLarvaQueueRoundstartDelaySeconds);
@@ -250,7 +250,7 @@ public sealed class LarvaQueueSystem : EntitySystem
 
     private void OnAcceptOffer(LarvaQueueAcceptOfferEvent _, EntitySessionEventArgs args)
     {
-        if (!_pendingOffers.TryGetValue(args.SenderSession.UserId, out var offer))
+        if (!_hive.XenoJoinEnabled || !_pendingOffers.TryGetValue(args.SenderSession.UserId, out var offer))
             return;
 
         _pendingOffers.Remove(args.SenderSession.UserId);
@@ -678,7 +678,7 @@ public sealed class LarvaQueueSystem : EntitySystem
 
     public void AddToLarvaQueueFront(Entity<HiveComponent> hive, NetUserId userId)
     {
-        if (_net.IsClient)
+        if (_net.IsClient || !_hive.XenoJoinEnabled)
             return;
 
         if (_pendingOffers.ContainsKey(userId))

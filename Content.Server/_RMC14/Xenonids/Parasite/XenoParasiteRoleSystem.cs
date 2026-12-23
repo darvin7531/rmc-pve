@@ -137,7 +137,7 @@ public sealed class XenoEggRoleSystem : EntitySystem
     /// <returns></returns>
     public bool UserCheck(EntityUid user)
     {
-        if (_net.IsClient)
+        if (_net.IsClient || !_config.GetCVar(RMCCVars.RMCXenoJoinEnabled))
             return false;
 
         if (!TryComp(user, out GhostComponent? ghostComp))

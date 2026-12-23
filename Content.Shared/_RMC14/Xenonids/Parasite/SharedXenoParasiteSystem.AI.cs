@@ -333,7 +333,7 @@ public abstract partial class SharedXenoParasiteSystem
         var uid = args.User;
 
         // if it doesn't have an actor and we can't reach it then don't add the verb
-        if (!HasComp<ActorComponent>(uid) || !HasComp<GhostComponent>(uid))
+        if (!_hive.XenoJoinEnabled || !HasComp<ActorComponent>(uid) || !HasComp<GhostComponent>(uid))
             return;
 
         if (!_mobState.IsAlive(ent) || _container.IsEntityInContainer(ent) ||

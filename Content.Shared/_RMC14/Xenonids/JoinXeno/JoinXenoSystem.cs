@@ -65,12 +65,13 @@ public sealed class JoinXenoSystem : EntitySystem
 
     private void OnJoinXenoMapInit(Entity<JoinXenoComponent> ent, ref MapInitEvent args)
     {
-        _actions.AddAction(ent, ref ent.Comp.Action, ent.Comp.ActionId);
+        if (_hive.XenoJoinEnabled)
+            _actions.AddAction(ent, ref ent.Comp.Action, ent.Comp.ActionId);
     }
 
     private void OnJoinXenoAction(Entity<JoinXenoComponent> ent, ref JoinXenoActionEvent args)
     {
-        if (_net.IsClient)
+        if (_net.IsClient || !_hive.XenoJoinEnabled)
             return;
 
         var denyQueuing = _config.GetCVar(RMCCVars.RMCLarvaQueueRoundstartDelaySeconds);
@@ -116,7 +117,7 @@ public sealed class JoinXenoSystem : EntitySystem
 
     public bool CanJoinXeno(EntityUid user)
     {
-        if (!TryComp<GhostComponent>(user, out var ghostComp))
+        if (!_hive.XenoJoinEnabled || !TryComp<GhostComponent>(user, out var ghostComp))
             return false;
 
         if (HasComp<JoinXenoCooldownIgnoreComponent>(user))

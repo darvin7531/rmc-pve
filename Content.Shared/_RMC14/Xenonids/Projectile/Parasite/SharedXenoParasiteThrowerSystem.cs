@@ -1,4 +1,5 @@
 using Content.Shared._RMC14.Xenonids.Egg;
+using Content.Shared._RMC14.Xenonids.Hive;
 using Content.Shared.Database;
 using Content.Shared.Examine;
 using Content.Shared.Ghost;
@@ -13,6 +14,7 @@ namespace Content.Shared._RMC14.Xenonids.Projectile.Parasite;
 public abstract class SharedXenoParasiteThrowerSystem : EntitySystem
 {
     [Dependency] protected readonly SharedAppearanceSystem _appearance = default!;
+    [Dependency] private readonly SharedXenoHiveSystem _hive = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly SharedUserInterfaceSystem _ui = default!;
     [Dependency] protected readonly IRobustRandom _random = default!;
@@ -76,7 +78,7 @@ public abstract class SharedXenoParasiteThrowerSystem : EntitySystem
     {
         var uid = args.User;
 
-        if (!HasComp<ActorComponent>(uid) || !HasComp<GhostComponent>(uid))
+        if (!_hive.XenoJoinEnabled || !HasComp<ActorComponent>(uid) || !HasComp<GhostComponent>(uid))
             return;
 
         if (xeno.Comp.CurParasites == 0 || xeno.Comp.ReservedParasites >= xeno.Comp.CurParasites)

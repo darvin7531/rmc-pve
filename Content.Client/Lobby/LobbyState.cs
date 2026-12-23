@@ -8,6 +8,7 @@ using Content.Client.Message;
 using Content.Client.Playtime;
 using Content.Client.UserInterface.Systems.Chat;
 using Content.Client.Voting;
+using Content.Shared._RMC14.CCVar;
 using Content.Shared.CCVar;
 using Robust.Client;
 using Robust.Client.Console;
@@ -203,9 +204,11 @@ namespace Content.Client.Lobby
                 Lobby!.ReadyButton.Pressed = false;
                 Lobby!.ObserveButton.Disabled = false;
 
-                // RMC14
-                Lobby.ReadyButton.AddStyleClass("OpenLeft");
-                Lobby.JoinXenoButton.Visible = true;
+                Lobby.JoinXenoButton.Visible = _cfg.GetCVar(RMCCVars.RMCXenoJoinEnabled);
+                if (Lobby.JoinXenoButton.Visible)
+                    Lobby.ReadyButton.AddStyleClass("OpenLeft");
+                else
+                    Lobby.ReadyButton.RemoveStyleClass("OpenLeft");
             }
             else
             {

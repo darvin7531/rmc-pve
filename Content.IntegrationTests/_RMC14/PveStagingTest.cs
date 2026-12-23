@@ -7,13 +7,18 @@ using Content.Server.Maps;
 using Content.Server.Mind;
 using Content.Server.Roles.Jobs;
 using Content.Server.Station.Systems;
+using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.Rules;
+using Content.Shared._RMC14.Xenonids.Hive;
+using Content.Shared._RMC14.Xenonids.JoinXeno;
 using Content.Shared.CCVar;
 using Content.Shared.Preferences;
 using Content.Shared.Roles;
 using Robust.Shared.Configuration;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
+using Robust.UnitTesting;
 
 namespace Content.IntegrationTests._RMC14;
 
@@ -28,7 +33,10 @@ public sealed class PveStagingTest
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings
         {
-            Dirty = true, DummyTicker = false, InLobby = true, Connected = true,
+            Destructive = true,
+            InLobby = true,
+            // Clear the pool's command-line override (Empty) before loading the profile.
+            Map = string.Empty,
         });
         var server = pair.Server;
         var ticker = server.System<GameTicker>();
@@ -38,10 +46,10 @@ public sealed class PveStagingTest
         await pair.SetJobPriority(Rifleman, JobPriority.High);
         await server.WaitPost(() =>
         {
-            using var file = File.OpenRead(Environment.GetEnvironmentVariable("PVE_CONFIG") ?? "pve.toml");
+            using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
-            maps.ClearSelectedMap();
+
             ticker.ToggleReady(pair.Player!, !late);
             ticker.StartRound();
         });
@@ -53,8 +61,18 @@ public sealed class PveStagingTest
             Assert.That(maps.GetSelectedMap()?.ID, Is.EqualTo("RMCPvEStaging"));
             Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
             Assert.That(server.EntMan.Count<CMDistressSignalRuleComponent>(), Is.Zero);
+            Assert.That(server.EntMan.Count<RMCPlanetComponent>(), Is.Zero);
+            Assert.That(cfg.GetCVar(RMCCVars.RMCXenoJoinEnabled), Is.False);
             if (late)
+            {
                 Assert.That(pair.Player!.AttachedEntity, Is.Null);
+                var hive = server.EntMan.SpawnEntity("CMXenoHive", MapCoordinates.Nullspace);
+                var queue = server.System<LarvaQueueSystem>();
+                var user = pair.Player!.UserId;
+                queue.AddToLarvaQueueFront((hive, server.EntMan.GetComponent<HiveComponent>(hive)), user);
+                Assert.That(queue.IsAlreadyQueued(user, hive), Is.False);
+                server.EntMan.DeleteEntity(hive);
+            }
         });
         if (late)
         {
@@ -74,7 +92,12 @@ public sealed class PveStagingTest
         });
         await server.WaitPost(() => ticker.RestartRound());
         await pair.RunTicksSync(5);
-        await server.WaitAssertion(() => Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby)));
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));
+            Assert.That(ticker.CurrentPreset?.ID, Is.EqualTo("RMCPvE"));
+            Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
+        });
         await pair.CleanReturnAsync();
     }
 }

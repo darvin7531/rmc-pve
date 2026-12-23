@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.Damage;
 using Content.Shared._RMC14.Dropship;
 using Content.Shared._RMC14.Marines;
@@ -17,6 +18,7 @@ using Content.Shared.Popups;
 using Content.Shared.Prototypes;
 using Content.Shared.Stunnable;
 using Content.Shared.Weapons.Ranged.Events;
+using Robust.Shared.Configuration;
 using Robust.Shared.Map;
 using Robust.Shared.Network;
 using Robust.Shared.Physics.Events;
@@ -34,6 +36,7 @@ public abstract class SharedXenoHiveSystem : EntitySystem
     [Dependency] private readonly ISharedAdminLogManager _adminLog = default!;
     [Dependency] private readonly SharedBroadphaseSystem _broadphase = default!;
     [Dependency] private readonly IComponentFactory _compFactory = default!;
+    [Dependency] private readonly IConfigurationManager _config = default!;
     [Dependency] private readonly SharedMindSystem _mind = default!;
     [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly INetManager _net = default!;
@@ -52,6 +55,8 @@ public abstract class SharedXenoHiveSystem : EntitySystem
     private EntityQuery<HiveMemberComponent> _memberQuery;
 
     private readonly HashSet<EntityUid> _contacting = new();
+
+    public bool XenoJoinEnabled => _config.GetCVar(RMCCVars.RMCXenoJoinEnabled);
 
     public override void Initialize()
     {
@@ -465,7 +470,7 @@ public abstract class SharedXenoHiveSystem : EntitySystem
         if (_net.IsClient)
             return false;
 
-        if (hive.Comp.BurrowedLarva <= 0)
+        if (!XenoJoinEnabled || hive.Comp.BurrowedLarva <= 0)
             return false;
 
         EntityUid? larva = null;

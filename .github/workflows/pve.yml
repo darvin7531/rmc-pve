@@ -28,8 +28,6 @@ jobs:
       - name: Build server, client and integration tests
         run: dotnet build Content.IntegrationTests -c DebugOpt -m:2 -clp:ErrorsOnly
       - name: Start round, join and restart
-        env:
-          PVE_CONFIG: ${{ github.workspace }}/pve.toml
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
           grep -q 'passed="2"' results/pve.trx
