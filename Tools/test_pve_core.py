@@ -1,4 +1,5 @@
 """Static M0 profile check. Run with Python 3.11+ and PyYAML."""
+from base64 import b64decode
 from pathlib import Path
 import tomllib
 import yaml
@@ -34,4 +35,11 @@ assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 assert 'rmc-pve-hub-personal-gear = ' in ftl
-print('PvE profile, isolated map pool, job spawn and locale: OK')
+raid = yaml.load((resources / 'Maps/_RMCPvE/raid.yml').read_text(), Loader=yaml.BaseLoader)
+assert raid['maps'] == raid['grids'] == ['1'] and raid['meta']['entityCount'] == '1'
+components = {c['type']: c for c in raid['entities'][0]['entities'][0]['components']}
+assert 'BecomesStation' not in components and components['MapAtmosphere']['space'].lower() == 'false'
+chunk = components['MapGrid']['chunks']['0,0']
+assert chunk['version'] == '7' and raid['tilemap']['2'] == 'CMFloorPlating'
+assert b64decode(chunk['tiles'], validate=True) == bytes([2, 0, 0, 0, 0, 0, 0]) * 256
+print('PvE profile, hub spawn, locale and standalone raid grid: OK')
