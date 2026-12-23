@@ -14,6 +14,7 @@ using Content.Server.Roles.Jobs;
 using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
 using Content.Server.Strip;
+using Content.Server.Voting.Managers;
 using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.Rules;
 using Content.Shared._RMC14.Stamina;
@@ -97,6 +98,13 @@ public sealed class PveStagingTest
             await pair.WaitClientCommand("toggleready False");
             Assert.That(lobby.AreWeReady, Is.False);
         }
+        // The pool starts the default lobby before pve.toml disables voting.
+        var votes = server.ResolveDependency<IVoteManager>();
+        await server.WaitPost(() =>
+        {
+            foreach (var vote in votes.ActiveVotes.ToArray())
+                vote.Cancel();
+        });
         var peers = await server.AddDummySessions(late ? 0 : 4);
         if (!late)
         {
@@ -272,6 +280,70 @@ public sealed class PveStagingTest
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
             await pair.WaitClientCommand($"pveraid invite {peers[0].Name}");
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            var leader = pair.Player!;
+            var team = peers.Take(3).Prepend(leader).Select(p => p.AttachedEntity!.Value).ToArray();
+            var raids = server.System<PveRaidSystem>();
+            var transform = server.System<SharedTransformSystem>();
+            var homes = team.Select(uid => server.EntMan.GetComponent<TransformComponent>(uid).Coordinates).ToArray();
+            void Order(int i, params string[] args) => host.AvailableCommands["pveraid"].Execute(
+                new ConsoleShell(host, peers[i], false), string.Join(" ", args), args);
+            await server.WaitPost(() =>
+            {
+                Order(0, "join", leader.Name);
+                Order(0, "ready");
+            });
+            for (var i = 1; i < 3; i++)
+            {
+                await pair.WaitClientCommand($"pveraid invite {peers[i].Name}");
+                await server.WaitPost(() =>
+                {
+                    Order(i, "join", leader.Name);
+                    Order(i, "ready");
+                });
+            }
+            await Reject("pveraid", "cmd-pveraid-failed", "invite", peers[3].Name);
+            await pair.WaitClientCommand("pveraid ready");
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            await server.WaitPost(() =>
+            {
+                Order(0, "ready");
+                Order(1, "ready");
+                var item = server.EntMan.SpawnEntity("CMGauze1", homes[1]);
+                Assert.That(server.System<SharedHandsSystem>().TryPickup(team[1], item), Is.True);
+            });
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            await server.WaitPost(() => Order(0, "ready"));
+            await pair.WaitClientCommand("pveraid drop");
+            var targets = team.Select(uid => server.EntMan.GetComponent<SkyFallingComponent>(uid).TargetCoordinates!.Value).ToArray();
+            var root = targets[0].EntityId;
+            Assert.That(targets.All(t => t.EntityId == root), Is.True);
+            Assert.That(targets.Distinct().Count(), Is.EqualTo(4));
+            await pair.RunSeconds(6);
+            await server.WaitPost(() =>
+            {
+                Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
+                transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
+                Assert.That(raids.TryCall(team[1]), Is.True);
+            });
+            await pair.RunSeconds(3);
+            await server.WaitPost(() =>
+            {
+                var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
+                for (var i = 0; i < team.Length; i++)
+                {
+                    if (i == 3)
+                        Assert.That(raids.TryReturn(team[0]), Is.False);
+                    transform.SetCoordinates(team[i], new EntityCoordinates(ship, i % 2 + 0.5f, -3.5f + i / 2));
+                }
+                Assert.That(raids.TryReturn(team[2]), Is.True);
+            });
+            await pair.RunSeconds(6);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(server.EntMan.EntityExists(root), Is.False);
+                foreach (var member in team)
+                    Assert.That(server.EntMan.GetComponent<TransformComponent>(member).MapID, Is.EqualTo(ticker.DefaultMap));
+            });
         }
         EntityUid? backpack = null;
         EntityUid loot = default;
