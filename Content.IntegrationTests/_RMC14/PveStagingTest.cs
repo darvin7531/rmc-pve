@@ -174,6 +174,8 @@ public sealed class PveStagingTest
                 var pack = server.EntMan.SpawnEntity("CMBackpackMarine", home);
                 var bag = server.EntMan.GetComponent<StorageComponent>(pack);
                 Assert.That(storage.CanInteract(other, (pack, bag)), Is.True);
+                // JobCMRifleman includes a mandatory satchel before starting gear.
+                Assert.That(inventory.TryUnequip(body, "back"), Is.True);
                 Assert.That(inventory.TryEquip(body, pack, "back"), Is.True);
                 Assert.That(storage.CanInteract(body, (pack, bag)), Is.True);
                 Assert.That(storage.CanInteract(other, (pack, bag)), Is.False);
