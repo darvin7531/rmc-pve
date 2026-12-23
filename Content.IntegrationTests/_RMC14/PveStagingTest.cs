@@ -331,6 +331,8 @@ public sealed class PveStagingTest
                     var wearer = pair.Player!.AttachedEntity!.Value;
                     Assert.That(server.System<InventorySystem>().TryUnequip(wearer, "back"), Is.True);
                     Assert.That(hands.TryPickup(wearer, backpack!.Value), Is.True);
+                    Assert.That(hands.CanDrop(wearer, backpack.Value), Is.True);
+                    Assert.That(server.EntMan.GetComponent<StackComponent>(loot).Count, Is.EqualTo(3));
                 });
                 await pair.WaitClientCommand("pvestash put");
                 await server.WaitAssertion(() =>

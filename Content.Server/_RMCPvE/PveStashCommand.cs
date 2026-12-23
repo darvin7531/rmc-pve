@@ -6,6 +6,7 @@ using Content.Shared.Mobs.Systems;
 using Content.Shared.ParaDrop;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
+using Robust.Shared.Audio.Components;
 using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.EntitySerialization;
@@ -47,6 +48,7 @@ public sealed partial class PveStashSystem : EntitySystem
     internal bool Execute(EntityUid user, string[] args, IConsoleShell shell)
     {
         if (!HasComp<PveHubMapComponent>(Transform(user).MapUid) || HasComp<ParaDroppingComponent>(user) ||
+            HasComp<SkyFallingComponent>(user) ||
             !_mobs.IsAlive(user) || !TryComp(user, out Robust.Shared.Player.ActorComponent? actor) ||
             actor.PlayerSession != shell.Player)
             return false;
@@ -95,16 +97,29 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
+    // Equip and pickup sounds can be parented to the item for their duration.
+    private int ItemChildren(EntityUid item)
+    {
+        var children = Transform(item).ChildEnumerator;
+        var count = 0;
+        while (children.MoveNext(out var child))
+        {
+            if (!HasComp<AudioComponent>(child))
+                count++;
+        }
+        return count;
+    }
+
     // Only the container trees covered by the staging round trip are eligible.
     private bool Supported(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
         if (proto is "CMGauze1" or "CMGauze10")
-            return Transform(item).ChildCount == 0 && TryComp(item, out StackComponent? stack) &&
+            return ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
                 stack.StackTypeId == "CMGauze" && stack.Count is > 0 and <= 10 && !stack.Unlimited;
 
         if (proto is not ("CMBackpackMarine" or "CMSatchelMarine") || !TryComp(item, out StorageComponent? bag) ||
-            Transform(item).ChildCount != bag.Container.ContainedEntities.Count || bag.StoredItems.Count != Transform(item).ChildCount)
+            ItemChildren(item) != bag.Container.ContainedEntities.Count || bag.StoredItems.Count != bag.Container.ContainedEntities.Count)
             return false;
 
         foreach (var child in bag.Container.ContainedEntities)
@@ -117,8 +132,14 @@ public sealed partial class PveStashSystem : EntitySystem
 
     private bool Store(EntityUid user, ResPath directory, Guid id)
     {
-        if (!_hands.TryGetActiveItem(user, out var item) || !_hands.CanDrop(user, item.Value) || !Supported(item.Value))
+        if (!_hands.TryGetActiveItem(user, out var item) || !_hands.CanDrop(user, item.Value))
             return false;
+
+        if (!Supported(item.Value))
+        {
+            Log.Debug($"Rejected stash item {ToPrettyString(item.Value)} with {ItemChildren(item.Value)} children");
+            return false;
+        }
 
         var pending = directory / $"{id:N}.tmp";
         try
