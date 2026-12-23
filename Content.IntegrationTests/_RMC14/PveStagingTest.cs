@@ -25,6 +25,8 @@ using Content.Shared.Damage;
 using Content.Shared.Explosion.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
+using Content.Shared.Movement.Components;
+using Content.Shared.Movement.Systems;
 using Content.Shared.ParaDrop;
 using Content.Shared.Preferences;
 using Content.Shared.Pulling.Events;
@@ -38,6 +40,7 @@ using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
 using Robust.Shared.Map;
+using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
 using Robust.UnitTesting;
@@ -306,12 +309,33 @@ public sealed class PveStagingTest
             await Reject("pvestash", "cmd-pvestash-failed", "list");
             await server.WaitAssertion(() => Assert.That(raids.TryReturn(marine), Is.False,
                 "A marine on the ground must board the Alamo before extraction."));
+            await Reject("pveraid", "cmd-pveraid-failed", "call");
+            var mover = server.System<SharedMoverController>();
+            void Walk(bool enabled) => mover.SetVelocityDirection(
+                (marine, server.EntMan.GetComponent<InputMoverComponent>(marine)), Direction.North, 0, enabled);
+            await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(marine,
+                new EntityCoordinates(destination, 8.5f, 14.5f)));
+            await pair.WaitClientCommand("pveraid call");
+            await Reject("pveraid", "cmd-pveraid-failed", "call");
+            await pair.RunSeconds(3);
+            await Reject("pveraid", "cmd-pveraid-failed", "return");
+            var alamo = server.EntMan.GetComponent<PveRaidMapComponent>(destination).Alamo!.Value;
+            await server.WaitPost(() => Walk(true));
+            await pair.RunSeconds(1);
+            await server.WaitPost(() => Walk(false));
+            await server.WaitAssertion(() =>
+            {
+                var aboard = server.EntMan.GetComponent<TransformComponent>(marine);
+                Assert.That(aboard.GridUid, Is.EqualTo(alamo), $"Failed to walk through the aft ramp: {aboard.Coordinates}");
+                Assert.That(aboard.LocalPosition.Y, Is.GreaterThan(-4));
+            });
             await pair.WaitClientCommand("pveraid return");
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.False);
                 Assert.That(server.EntMan.HasComponent<ParaDroppableComponent>(marine), Is.False);
                 Assert.That(server.EntMan.EntityExists(destination), Is.False);
+                Assert.That(server.EntMan.EntityExists(alamo), Is.False);
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapID, Is.EqualTo(ticker.DefaultMap));
                 Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(marine));
                 Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out var gear), Is.True);

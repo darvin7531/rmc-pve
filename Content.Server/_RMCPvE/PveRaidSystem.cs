@@ -1,4 +1,7 @@
+using System.Numerics;
+using Content.Server.Shuttles.Systems;
 using Content.Shared._RMCPvE;
+using Content.Shared.Doors.Systems;
 using Content.Shared.Buckle;
 using Content.Shared.Humanoid;
 using Content.Shared.Maps;
@@ -18,6 +21,7 @@ namespace Content.Server._RMCPvE;
 public sealed partial class PveRaidMapComponent : Component
 {
     public EntityUid Marine;
+    public EntityUid? Alamo;
     public EntityCoordinates Home;
 }
 
@@ -31,6 +35,8 @@ public sealed partial class PveRaidSystem : EntitySystem
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly SharedBuckleSystem _buckle = default!;
     [Dependency] private readonly MobStateSystem _mobs = default!;
+    [Dependency] private readonly ShuttleSystem _shuttles = default!;
+    [Dependency] private readonly SharedDoorSystem _doors = default!;
     [Dependency] private readonly TurfSystem _turf = default!;
 
     public override void Initialize()
@@ -73,10 +79,41 @@ public sealed partial class PveRaidSystem : EntitySystem
         return true;
     }
 
+    public bool TryCall(EntityUid marine)
+    {
+        var xform = Transform(marine);
+        if (!CanTravel(marine) || xform.MapUid is not { } root || xform.ParentUid != root ||
+            !TryComp(root, out PveRaidMapComponent? raid) || raid.Marine != marine || Exists(raid.Alamo) ||
+            Vector2.DistanceSquared(xform.LocalPosition, new Vector2(8.5f, 15.5f)) > 4)
+            return false;
+
+        // The aft door at (0.5, -4.5) meets the north edge of the staging pad at y=16.
+        if (!_loader.TryLoadGrid(xform.MapID, new ResPath("/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml"),
+                out var grid, offset: new Vector2(8, 21)))
+            return false;
+
+        var ship = grid.Value.Owner;
+        _shuttles.Disable(ship);
+        var children = Transform(ship).ChildEnumerator;
+        while (children.MoveNext(out var child))
+        {
+            if (MetaData(child).EntityPrototype?.ID != "CMAlamoDoorAft" || !_doors.TryOpenAndBolt(child))
+                continue;
+
+            raid.Alamo = ship;
+            return true;
+        }
+
+        Del(ship);
+        return false;
+    }
+
     public bool TryReturn(EntityUid marine)
     {
         if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
             !TryComp(root, out PveRaidMapComponent? raid) || raid.Marine != marine ||
+            raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
+            Transform(marine).LocalPosition is not { X: >= -1 and < 2, Y: >= -4 and < 4 } ||
             !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
             return false;
 

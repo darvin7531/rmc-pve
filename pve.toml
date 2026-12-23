@@ -1,5 +1,5 @@
 # From repository root: dotnet run --project Content.Server -- --config-file "$PWD/pve.toml"
-# M0 local staging: Rifleman, pveraid drop/return, pvestash put/list/take.
+# M0 local staging: Rifleman, pveraid drop/call/return, pvestash put/list/take.
 [net]
 bindto = "127.0.0.1"
 

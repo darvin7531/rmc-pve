@@ -22,10 +22,13 @@ public sealed class PveRaidCommand : IConsoleCommand
         var success = args[0] switch
         {
             "drop" => raids.TryDeploy(marine, out _),
+            "call" => raids.TryCall(marine),
             "return" => raids.TryReturn(marine),
             _ => false,
         };
         if (!success)
             shell.WriteError(Loc.GetString("cmd-pveraid-failed"));
+        else if (args[0] == "call")
+            shell.WriteLine(Loc.GetString("cmd-pveraid-board"));
     }
 }
