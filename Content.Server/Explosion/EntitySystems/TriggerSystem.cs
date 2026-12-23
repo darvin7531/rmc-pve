@@ -10,6 +10,7 @@ using Content.Server.Radio.EntitySystems;
 using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.Database;
+using Content.Shared._RMCPvE;
 using Content.Shared.Explosion.Components;
 using Content.Shared.Explosion.Components.OnTrigger;
 using Content.Shared.Implants.Components;
@@ -302,8 +303,15 @@ namespace Content.Server.Explosion.EntitySystems
             ent.Comp.NextTrigger = _timing.CurTime + ent.Comp.Delay;
         }
 
+        private bool IsBlockedExplosive(EntityUid uid) =>
+            HasComp<ExplosiveComponent>(uid) && HasComp<PveHubMapComponent>(Transform(uid).MapUid);
+
         public bool Trigger(EntityUid trigger, EntityUid? user = null)
         {
+            // An armed grenade can enter the hub before its timer expires.
+            if (IsBlockedExplosive(trigger))
+                return false;
+
             var beforeTriggerEvent = new BeforeTriggerEvent(trigger, user);
             RaiseLocalEvent(trigger, ref beforeTriggerEvent);
             if (beforeTriggerEvent.Cancelled)
@@ -336,6 +344,9 @@ namespace Content.Server.Explosion.EntitySystems
 
         public void HandleTimerTrigger(EntityUid uid, EntityUid? user, float delay, float beepInterval, float? initialBeepDelay, SoundSpecifier? beepSound)
         {
+            if (IsBlockedExplosive(uid))
+                return;
+
             if (delay <= 0)
             {
                 RemComp<ActiveTimerTriggerComponent>(uid);

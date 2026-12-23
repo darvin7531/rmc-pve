@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Content.Client.GameTicking.Managers;
 using Content.Server._RMC14.Rules.DistressSignal;
+using Content.Server.Explosion.EntitySystems;
 using Content.Server.GameTicking;
 using Content.Server.Ghost.Roles;
 using Content.Server.Ghost.Roles.Components;
@@ -19,6 +20,7 @@ using Content.Shared._RMC14.Xenonids.JoinXeno;
 using Content.Shared.Actions.Events;
 using Content.Shared.CCVar;
 using Content.Shared.Damage;
+using Content.Shared.Explosion.Components;
 using Content.Shared.Inventory;
 using Content.Shared.Preferences;
 using Content.Shared.Pulling.Events;
@@ -145,7 +147,22 @@ public sealed class PveStagingTest
                 server.EntMan.EventBus.RaiseLocalEvent(body, pull);
                 Assert.That(pull.Cancelled, Is.True);
 
+                var triggers = server.System<TriggerSystem>();
+                var grenade = server.EntMan.SpawnEntity("CMGrenadeHighExplosive", home);
+                triggers.StartTimer((grenade, null), body);
+                Assert.That(server.EntMan.HasComponent<ActiveTimerTriggerComponent>(grenade), Is.False);
+                Assert.That(triggers.Trigger(grenade, body), Is.False);
+                server.System<ExplosionSystem>().TriggerExplosive(grenade);
+                Assert.That(server.EntMan.IsQueuedForDeletion(grenade), Is.False);
+
                 var outside = mapSystem.CreateMap(out var mapId);
+                transform.SetCoordinates(grenade, new EntityCoordinates(outside, 0, 0));
+                triggers.StartTimer((grenade, null), body);
+                Assert.That(server.EntMan.HasComponent<ActiveTimerTriggerComponent>(grenade), Is.True);
+                transform.SetCoordinates(grenade, home);
+                Assert.That(triggers.Trigger(grenade, body), Is.False);
+                Assert.That(server.EntMan.IsQueuedForDeletion(grenade), Is.False);
+                server.EntMan.DeleteEntity(grenade);
                 transform.SetCoordinates(body, new EntityCoordinates(outside, 0, 0));
                 transform.SetCoordinates(other, new EntityCoordinates(outside, 0, 0));
                 pull = new BeingPulledAttemptEvent(other, body);

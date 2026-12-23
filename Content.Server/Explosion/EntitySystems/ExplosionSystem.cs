@@ -5,6 +5,7 @@ using Content.Server.Atmos.Components;
 using Content.Server.NodeContainer.EntitySystems;
 using Content.Server.NPC.Pathfinding;
 using Content.Shared._RMC14.Explosion;
+using Content.Shared._RMCPvE;
 using Content.Shared.Atmos.Components;
 using Content.Shared.Camera;
 using Content.Shared.CCVar;
@@ -149,7 +150,7 @@ public sealed partial class ExplosionSystem : SharedExplosionSystem
             return;
 
         // No reusable explosions here.
-        if (explosive.Exploded)
+        if (explosive.Exploded || HasComp<PveHubMapComponent>(Transform(uid).MapUid))
             return;
 
         explosive.Exploded = !explosive.Repeatable;
@@ -283,7 +284,7 @@ public sealed partial class ExplosionSystem : SharedExplosionSystem
         bool canCreateVacuum = true,
         bool addLog = true)
     {
-        if (totalIntensity <= 0 || slope <= 0)
+        if (totalIntensity <= 0 || slope <= 0 || HasComp<PveHubMapComponent>(_map.GetMapOrInvalid(epicenter.MapId)))
             return;
 
         if (!_prototypeManager.TryIndex<ExplosionPrototype>(typeId, out var type))
