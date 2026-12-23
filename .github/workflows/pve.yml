@@ -26,7 +26,7 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - name: Build server, client and integration tests
-        run: dotnet build Content.IntegrationTests -c DebugOpt -m:2 -clp:ErrorsOnly
+        run: dotnet build SpaceStation14.sln -c DebugOpt -m:4 -clp:ErrorsOnly
       - name: Start round, join and restart
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
