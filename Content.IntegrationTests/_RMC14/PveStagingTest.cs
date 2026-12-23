@@ -63,6 +63,7 @@ public sealed class PveStagingTest
         });
         var server = pair.Server;
         var ticker = server.System<GameTicker>();
+        var host = server.ResolveDependency<IConsoleHost>();
         var maps = server.ResolveDependency<IGameMapManager>();
         var cfg = server.ResolveDependency<IConfigurationManager>();
         var stations = server.System<StationSystem>();
@@ -71,7 +72,6 @@ public sealed class PveStagingTest
         {
             await server.WaitAssertion(() =>
             {
-                var host = server.ResolveDependency<IConsoleHost>();
                 var shell = new ConsoleShell(host, pair.Player!, false);
                 Assert.That(() => host.AvailableCommands[command].Execute(shell, string.Join(" ", args), args),
                     Throws.TypeOf<AssertionException>().With.Message.Contains(Loc.GetString(error)));
