@@ -1,0 +1,35 @@
+name: PvE staging
+on:
+  push:
+    branches: [feat/rmc-pve-core]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pve-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check profile and engine revision
+        run: |
+          git -C RobustToolbox rev-parse HEAD
+          test "$(git -C RobustToolbox rev-parse HEAD)" = "$(git rev-parse HEAD:RobustToolbox)"
+          /usr/bin/python3 Tools/test_pve_core.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Build server, client and integration tests
+        run: dotnet build Content.IntegrationTests -c DebugOpt -m:2 -clp:ErrorsOnly
+      - name: Start round, join and restart
+        env:
+          PVE_CONFIG: ${{ github.workspace }}/pve.toml
+        run: |
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
+          grep -q 'passed="2"' results/pve.trx
