@@ -1,6 +1,12 @@
 rmc-pve-title = RMC PvE
 rmc-pve-hub-personal-gear = Only the wearer can change their gear in the hub.
-rmc-pve-description = Choose Rifleman. Use pveraid drop for a solo test and pveraid return to come back. Gear is not saved across restarts.
+rmc-pve-description = Choose Rifleman. Use pveraid drop for a solo test and pveraid return to come back. In the hub, use pvestash put to save the item in your active hand.
+cmd-pvestash-desc = Store marine backpacks, satchels and gauze in your personal hub stash.
+cmd-pvestash-help = pvestash put | pvestash list | pvestash take <id>
+cmd-pvestash-failed = Use the stash in the hub. Hold gauze or a marine bag containing only gauze to store it. To retrieve an item, free your active hand and use an ID from pvestash list.
+cmd-pvestash-stored = Stored. To retrieve: pvestash take { $id }
+cmd-pvestash-empty = Your stash is empty.
+cmd-pvestash-taken = Retrieved from your stash.
 cmd-pveraid-desc = Test a solo paradrop or return to the PvE hub.
 cmd-pveraid-help = pveraid drop | pveraid return
 cmd-pveraid-failed = Drop from the PvE hub or return after landing. You must be alive, unbuckled and outside containers.

@@ -1,5 +1,5 @@
 # From repository root: dotnet run --project Content.Server -- --config-file "$PWD/pve.toml"
-# M0 local staging only. Select Rifleman in the lobby. No extraction or persistent inventory yet.
+# M0 local staging: Rifleman, pveraid drop/return, pvestash put/list/take.
 [net]
 bindto = "127.0.0.1"
 

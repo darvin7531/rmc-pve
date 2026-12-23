@@ -23,6 +23,7 @@ using Content.Shared.Actions.Events;
 using Content.Shared.CCVar;
 using Content.Shared.Damage;
 using Content.Shared.Explosion.Components;
+using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
 using Content.Shared.ParaDrop;
 using Content.Shared.Preferences;
@@ -34,8 +35,6 @@ using Content.Shared.Strip.Components;
 using Robust.Shared.Configuration;
 using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
-using Robust.Shared.EntitySerialization;
-using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
 using Robust.Shared.Map;
@@ -304,6 +303,7 @@ public sealed class PveStagingTest
                 Assert.That(storage.PlayerInsertEntityInWorld(bag, marine, loot), Is.True);
                 slot = server.EntMan.GetComponent<StorageComponent>(bag).StoredItems[loot];
             });
+            await Reject("pvestash", "cmd-pvestash-failed", "list");
             await pair.WaitClientCommand("pveraid return");
             await server.WaitAssertion(() =>
             {
@@ -318,33 +318,48 @@ public sealed class PveStagingTest
                     Is.EqualTo(new[] { loot }));
             });
         }
-        var path = new ResPath($"/pve-pack-{Guid.NewGuid():N}.yml");
         var files = server.ResolveDependency<IResourceManager>().UserData;
-        var loader = server.System<MapLoaderSystem>();
+        var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
+        var hands = server.System<SharedHandsSystem>();
+        Assert.That(files.IsDir(directory), Is.False);
         try
         {
-            await server.WaitPost(() =>
-            {
-                if (backpack is { } pack)
-                {
-                    var wearer = pair.Player!.AttachedEntity!.Value;
-                    Assert.That(server.System<InventorySystem>().TryUnequip(wearer, "back"), Is.True);
-                    Assert.That(loader.TrySaveEntity(pack, path, new SerializationOptions
-                    {
-                        MissingEntityBehaviour = MissingEntityBehaviour.Error,
-                    }), Is.True);
-                }
-                ticker.RestartRound();
-            });
-            await pair.RunTicksSync(5);
             if (late)
             {
                 await server.WaitPost(() =>
                 {
+                    var wearer = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(server.System<InventorySystem>().TryUnequip(wearer, "back"), Is.True);
+                    Assert.That(hands.TryPickup(wearer, backpack!.Value), Is.True);
+                });
+                await pair.WaitClientCommand("pvestash put");
+                await server.WaitAssertion(() =>
+                {
                     Assert.That(server.EntMan.EntityExists(backpack!.Value), Is.False);
                     Assert.That(server.EntMan.EntityExists(loot), Is.False);
-                    Assert.That(loader.TryLoadEntity(path, out var loaded), Is.True);
-                    var pack = loaded!.Value.Owner;
+                });
+            }
+            await server.WaitPost(() => ticker.RestartRound());
+            await pair.RunTicksSync(5);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));
+                Assert.That(ticker.CurrentPreset, Is.Null);
+                Assert.That(ticker.Preset?.ID, Is.EqualTo("RMCPvE"));
+                Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
+            });
+            if (late)
+            {
+                var entry = files.DirectoryEntries(directory).Single();
+                var id = Path.GetFileNameWithoutExtension(entry);
+                await pair.WaitClientCommand("toggleready True");
+                await pair.WaitCommand("startround");
+                await pair.WaitClientCommand("pvestash list");
+                await pair.WaitClientCommand($"pvestash take {id}");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var held), Is.True);
+                    var pack = held!.Value;
                     var bag = server.EntMan.GetComponent<StorageComponent>(pack);
                     var item = bag.Container.ContainedEntities.Single();
                     Assert.That(server.EntMan.GetComponent<MetaDataComponent>(pack).EntityPrototype?.ID, Is.EqualTo("CMBackpackMarine"));
@@ -352,22 +367,17 @@ public sealed class PveStagingTest
                     Assert.That(server.System<SharedStackSystem>().GetCount(item), Is.EqualTo(3));
                     Assert.That(bag.StoredItems.Keys, Is.EqualTo(new[] { item }));
                     Assert.That(bag.StoredItems[item], Is.EqualTo(slot));
-                    server.EntMan.DeleteEntity(pack);
+                    Assert.That(files.DirectoryEntries(directory), Is.Empty);
                 });
+                await server.WaitPost(() => Assert.That(hands.TryDrop(pair.Player!.AttachedEntity!.Value), Is.True));
+                await Reject("pvestash", "cmd-pvestash-failed", "take", id);
             }
         }
         finally
         {
-            if (files.Exists(path))
-                files.Delete(path);
+            if (files.IsDir(directory))
+                files.Delete(directory);
         }
-        await server.WaitAssertion(() =>
-        {
-            Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));
-            Assert.That(ticker.CurrentPreset, Is.Null);
-            Assert.That(ticker.Preset?.ID, Is.EqualTo("RMCPvE"));
-            Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
-        });
         await pair.CleanReturnAsync();
     }
 }
