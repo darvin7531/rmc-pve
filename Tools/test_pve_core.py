@@ -35,6 +35,7 @@ assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 assert 'rmc-pve-hub-personal-gear = ' in ftl
+assert all(f'cmd-pveraid-{key} = ' in ftl for key in ('desc', 'help', 'failed'))
 raid = yaml.load((resources / 'Maps/_RMCPvE/raid.yml').read_text(), Loader=yaml.BaseLoader)
 assert raid['maps'] == raid['grids'] == ['1'] and raid['meta']['entityCount'] == '1'
 components = {c['type']: c for c in raid['entities'][0]['entities'][0]['components']}

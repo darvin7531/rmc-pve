@@ -285,6 +285,13 @@ public abstract partial class SharedParaDropSystem : EntitySystem
             return false;
         }
 
+        BeginDrop(dropping, dropCoordinates, paraDroppable, scatter: true);
+        return true;
+    }
+
+    // A prepared raid landing must never be redirected to a global Distress Signal planet.
+    public void BeginDrop(EntityUid dropping, EntityCoordinates dropCoordinates, ParaDroppableComponent paraDroppable, bool scatter)
+    {
         paraDroppable.LastParaDrop = _timing.CurTime;
         Dirty(dropping, paraDroppable);
 
@@ -292,8 +299,7 @@ public abstract partial class SharedParaDropSystem : EntitySystem
         if (TryComp(dropping, out PhysicsComponent? physics))
             _physics.SetLinearVelocity(dropping, Vector2.Zero, body: physics);
 
-        // Paradrop near the target location.
-        if (TryGetParaDropLocation(dropCoordinates, paraDroppable.DropScatter, out var adjustedCoordinates))
+        if (scatter && TryGetParaDropLocation(dropCoordinates, paraDroppable.DropScatter, out var adjustedCoordinates))
             dropCoordinates = adjustedCoordinates;
 
         var skyFalling = EnsureComp<SkyFallingComponent>(dropping);
@@ -307,8 +313,6 @@ public abstract partial class SharedParaDropSystem : EntitySystem
         Dirty(dropping, droppingComp);
 
         Blocker.UpdateCanMove(dropping);
-
-        return true;
     }
 
     /// <summary>

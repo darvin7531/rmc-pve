@@ -24,6 +24,7 @@ using Content.Shared.CCVar;
 using Content.Shared.Damage;
 using Content.Shared.Explosion.Components;
 using Content.Shared.Inventory;
+using Content.Shared.ParaDrop;
 using Content.Shared.Preferences;
 using Content.Shared.Pulling.Events;
 using Content.Shared.Roles;
@@ -233,6 +234,43 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(uid);
             }
         });
+        if (late)
+        {
+            var raids = server.System<PveRaidSystem>();
+            EntityUid marine = default;
+            EntityUid destination = default;
+            EntityUid? backpack = null;
+            await pair.WaitClientCommand("pveraid drop");
+            await server.WaitPost(() =>
+            {
+                marine = pair.Player!.AttachedEntity!.Value;
+                Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out backpack), Is.True);
+                var fall = server.EntMan.GetComponent<SkyFallingComponent>(marine);
+                destination = fall.TargetCoordinates!.Value.EntityId;
+                Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(destination), Is.True);
+                Assert.That(raids.TryDeploy(marine, out _), Is.False);
+                Assert.That(raids.TryEnd(destination), Is.False);
+                Assert.That(raids.TryReturn(marine), Is.False);
+            });
+            await pair.RunSeconds(2);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapUid, Is.EqualTo(destination));
+                Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.True);
+            });
+            await pair.RunSeconds(4);
+            await pair.WaitClientCommand("pveraid return");
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.False);
+                Assert.That(server.EntMan.HasComponent<ParaDroppableComponent>(marine), Is.False);
+                Assert.That(server.EntMan.EntityExists(destination), Is.False);
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapID, Is.EqualTo(ticker.DefaultMap));
+                Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(marine));
+                Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out var gear), Is.True);
+                Assert.That(gear, Is.EqualTo(backpack));
+            });
+        }
         await server.WaitPost(() => ticker.RestartRound());
         await pair.RunTicksSync(5);
         await server.WaitAssertion(() =>
