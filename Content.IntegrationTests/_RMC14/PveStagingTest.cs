@@ -11,6 +11,7 @@ using Content.Server.Maps;
 using Content.Server.Mind;
 using Content.Server.Roles.Jobs;
 using Content.Server.Station.Systems;
+using Content.Server.Storage.EntitySystems;
 using Content.Server.Strip;
 using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.Rules;
@@ -25,6 +26,7 @@ using Content.Shared.Inventory;
 using Content.Shared.Preferences;
 using Content.Shared.Pulling.Events;
 using Content.Shared.Roles;
+using Content.Shared.Storage;
 using Content.Shared.Strip.Components;
 using Robust.Shared.Configuration;
 using Robust.Shared.GameObjects;
@@ -147,8 +149,18 @@ public sealed class PveStagingTest
                 server.EntMan.EventBus.RaiseLocalEvent(body, pull);
                 Assert.That(pull.Cancelled, Is.True);
 
+                var storage = server.System<StorageSystem>();
+                var pack = server.EntMan.SpawnEntity("CMBackpackMarine", home);
+                var bag = server.EntMan.GetComponent<StorageComponent>(pack);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.True);
+                Assert.That(inventory.TryEquip(body, pack, "back"), Is.True);
+                Assert.That(storage.CanInteract(body, (pack, bag)), Is.True);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.False);
+
                 var triggers = server.System<TriggerSystem>();
                 var grenade = server.EntMan.SpawnEntity("CMGrenadeHighExplosive", home);
+                Assert.That(storage.CanInsert(pack, grenade, other, out var denied), Is.False);
+                Assert.That(denied, Is.EqualTo("rmc-pve-hub-personal-gear"));
                 triggers.StartTimer((grenade, null), body);
                 Assert.That(server.EntMan.HasComponent<ActiveTimerTriggerComponent>(grenade), Is.False);
                 Assert.That(triggers.Trigger(grenade, body), Is.False);
@@ -165,6 +177,7 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(grenade);
                 transform.SetCoordinates(body, new EntityCoordinates(outside, 0, 0));
                 transform.SetCoordinates(other, new EntityCoordinates(outside, 0, 0));
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.True);
                 pull = new BeingPulledAttemptEvent(other, body);
                 server.EntMan.EventBus.RaiseLocalEvent(body, pull);
                 Assert.That(pull.Cancelled, Is.False);
@@ -176,6 +189,7 @@ public sealed class PveStagingTest
                 server.EntMan.EventBus.RaiseLocalEvent(body, ref disarm);
                 Assert.That(disarm.Cancelled, Is.False);
                 transform.SetCoordinates(body, home);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.False);
                 mapSystem.DeleteMap(mapId);
                 staminaSystem.DoStaminaDamage(body, -5, visual: false);
                 Assert.That(stamina.Current, Is.EqualTo(initialStamina));

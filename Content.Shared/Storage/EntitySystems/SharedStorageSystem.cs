@@ -4,6 +4,8 @@ using System.Linq;
 using Content.Shared._RMC14.Hands;
 using Content.Shared._RMC14.Inventory;
 using Content.Shared._RMC14.Storage;
+using Content.Shared._RMCPvE;
+using Content.Shared.Mobs.Components;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Administration.Logs;
 using Content.Shared.CCVar;
@@ -153,6 +155,7 @@ public abstract class SharedStorageSystem : EntitySystem
         SubscribeLocalEvent<StorageComponent, AfterInteractEvent>(AfterInteract);
         SubscribeLocalEvent<StorageComponent, DestructionEventArgs>(OnDestroy);
         SubscribeLocalEvent<StorageComponent, BoundUserInterfaceMessageAttempt>(OnBoundUIAttempt);
+        SubscribeLocalEvent<StorageComponent, BoundUserInterfaceCheckRangeEvent>(OnStorageRangeCheck);
         SubscribeLocalEvent<StorageComponent, BoundUIOpenedEvent>(OnBoundUIOpen);
         SubscribeLocalEvent<StorageComponent, LockToggledEvent>(OnLockToggled);
         SubscribeLocalEvent<StorageComponent, EntInsertedIntoContainerMessage>(OnEntInserted);
@@ -838,12 +841,38 @@ public abstract class SharedStorageSystem : EntitySystem
         UpdateAppearance((ent.Owner, ent.Comp, null));
     }
 
+    private bool IsPrivateGear(EntityUid storage, EntityUid user)
+    {
+        if (!HasComp<PveHubMapComponent>(Transform(storage).MapUid))
+            return false;
+
+        foreach (var container in ContainerSystem.GetContainingContainers(storage))
+        {
+            if (HasComp<MobStateComponent>(container.Owner))
+                return container.Owner != user;
+        }
+
+        return false;
+    }
+
+    private void OnStorageRangeCheck(Entity<StorageComponent> ent, ref BoundUserInterfaceCheckRangeEvent args)
+    {
+        if (args.UiKey is StorageComponent.StorageUiKey.Key && IsPrivateGear(ent.Owner, args.Actor.Owner))
+            args.Result = BoundUserInterfaceRangeResult.Fail;
+    }
+
     private void OnBoundUIAttempt(Entity<StorageComponent> ent, ref BoundUserInterfaceMessageAttempt args)
     {
-        if (args.UiKey is not StorageComponent.StorageUiKey.Key ||
-            _openStorageLimit == -1 ||
-            _nestedCheck ||
-            args.Message is not OpenBoundInterfaceMessage)
+        if (args.UiKey is not StorageComponent.StorageUiKey.Key || args.Message is not OpenBoundInterfaceMessage)
+            return;
+
+        if (IsPrivateGear(ent.Owner, args.Actor))
+        {
+            args.Cancel();
+            return;
+        }
+
+        if (_openStorageLimit == -1 || _nestedCheck)
             return;
 
         var uid = args.Target;
@@ -1062,6 +1091,12 @@ public abstract class SharedStorageSystem : EntitySystem
         if (!Resolve(uid, ref storageComp) || !Resolve(insertEnt, ref item, false))
         {
             reason = null;
+            return false;
+        }
+
+        if (user is { } actor && IsPrivateGear(uid, actor))
+        {
+            reason = "rmc-pve-hub-personal-gear";
             return false;
         }
 
@@ -1924,6 +1959,9 @@ public abstract class SharedStorageSystem : EntitySystem
 
     public bool CanInteract(EntityUid user, Entity<StorageComponent> storage, bool canInteract = true, bool silent = true)
     {
+        if (IsPrivateGear(storage.Owner, user))
+            return false;
+
         if (HasComp<BypassInteractionChecksComponent>(user))
             return true;
 
@@ -1969,7 +2007,7 @@ public abstract class SharedStorageSystem : EntitySystem
         if (!UI.IsUiOpen(storageUid.Value, StorageComponent.StorageUiKey.Key, playerUid))
             return false;
 
-        if (!ActionBlocker.CanInteract(playerUid, storageUid))
+        if (IsPrivateGear(storageUid.Value, playerUid) || !ActionBlocker.CanInteract(playerUid, storageUid))
             return false;
 
         player = new(playerUid, hands);
