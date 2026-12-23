@@ -1244,6 +1244,13 @@ public abstract class SharedStorageSystem : EntitySystem
         if (!Resolve(uid, ref storageComp))
             return false;
 
+        // Direct inserts may merge stacks before the container checks run.
+        if (user is { } actor && IsPrivateGear(uid, actor))
+        {
+            reason = "rmc-pve-hub-personal-gear";
+            return false;
+        }
+
         /*
          * 1. If the inserted thing is stackable then try to stack it to existing stacks
          * 2. If anything remains insert whatever is possible.

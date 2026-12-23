@@ -28,12 +28,17 @@ using Content.Shared.ParaDrop;
 using Content.Shared.Preferences;
 using Content.Shared.Pulling.Events;
 using Content.Shared.Roles;
+using Content.Shared.Stacks;
 using Content.Shared.Storage;
 using Content.Shared.Strip.Components;
 using Robust.Shared.Configuration;
+using Robust.Shared.ContentPack;
+using Robust.Shared.EntitySerialization;
+using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Utility;
 using Robust.UnitTesting;
 
 namespace Content.IntegrationTests._RMC14;
@@ -161,7 +166,9 @@ public sealed class PveStagingTest
 
                 var triggers = server.System<TriggerSystem>();
                 var grenade = server.EntMan.SpawnEntity("CMGrenadeHighExplosive", home);
-                Assert.That(storage.CanInsert(pack, grenade, other, out var denied), Is.False);
+                Assert.That(storage.Insert(pack, grenade, out _, out var denied, user: other), Is.False);
+                Assert.That(bag.Container.ContainedEntities, Is.Empty);
+                Assert.That(storage.CanInsert(pack, grenade, other, out denied), Is.False);
                 Assert.That(denied, Is.EqualTo("rmc-pve-hub-personal-gear"));
                 triggers.StartTimer((grenade, null), body);
                 Assert.That(server.EntMan.HasComponent<ActiveTimerTriggerComponent>(grenade), Is.False);
@@ -234,12 +241,14 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(uid);
             }
         });
+        EntityUid? backpack = null;
+        EntityUid loot = default;
+        ItemStorageLocation slot = default;
         if (late)
         {
             var raids = server.System<PveRaidSystem>();
             EntityUid marine = default;
             EntityUid destination = default;
-            EntityUid? backpack = null;
             await pair.WaitClientCommand("pveraid drop");
             await server.WaitPost(() =>
             {
@@ -259,6 +268,26 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.True);
             });
             await pair.RunSeconds(4);
+            await server.WaitPost(() =>
+            {
+                var items = server.EntMan.AllEntityQueryEnumerator<StackComponent, TransformComponent>();
+                while (items.MoveNext(out var uid, out var stack, out var xform))
+                {
+                    if (xform.MapUid != destination || stack.StackTypeId != "CMGauze")
+                        continue;
+
+                    Assert.That(loot, Is.EqualTo(default(EntityUid)));
+                    loot = uid;
+                }
+
+                var stacks = server.System<SharedStackSystem>();
+                Assert.That(stacks.GetCount(loot), Is.EqualTo(10));
+                stacks.SetCount(loot, 3);
+                var bag = backpack!.Value;
+                var storage = server.System<StorageSystem>();
+                Assert.That(storage.PlayerInsertEntityInWorld(bag, marine, loot), Is.True);
+                slot = server.EntMan.GetComponent<StorageComponent>(bag).StoredItems[loot];
+            });
             await pair.WaitClientCommand("pveraid return");
             await server.WaitAssertion(() =>
             {
@@ -269,10 +298,53 @@ public sealed class PveStagingTest
                 Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(marine));
                 Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out var gear), Is.True);
                 Assert.That(gear, Is.EqualTo(backpack));
+                Assert.That(server.EntMan.GetComponent<StorageComponent>(gear!.Value).Container.ContainedEntities,
+                    Is.EqualTo(new[] { loot }));
             });
         }
-        await server.WaitPost(() => ticker.RestartRound());
-        await pair.RunTicksSync(5);
+        var path = new ResPath($"/pve-pack-{Guid.NewGuid():N}.yml");
+        var files = server.ResolveDependency<IResourceManager>().UserData;
+        var loader = server.System<MapLoaderSystem>();
+        try
+        {
+            await server.WaitPost(() =>
+            {
+                if (backpack is { } pack)
+                {
+                    var wearer = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(server.System<InventorySystem>().TryUnequip(wearer, "back"), Is.True);
+                    Assert.That(loader.TrySaveEntity(pack, path, new SerializationOptions
+                    {
+                        MissingEntityBehaviour = MissingEntityBehaviour.Error,
+                    }), Is.True);
+                }
+                ticker.RestartRound();
+            });
+            await pair.RunTicksSync(5);
+            if (late)
+            {
+                await server.WaitPost(() =>
+                {
+                    Assert.That(server.EntMan.EntityExists(backpack!.Value), Is.False);
+                    Assert.That(server.EntMan.EntityExists(loot), Is.False);
+                    Assert.That(loader.TryLoadEntity(path, out var loaded), Is.True);
+                    var pack = loaded!.Value.Owner;
+                    var bag = server.EntMan.GetComponent<StorageComponent>(pack);
+                    var item = bag.Container.ContainedEntities.Single();
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(pack).EntityPrototype?.ID, Is.EqualTo("CMBackpackMarine"));
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID, Is.EqualTo("CMGauze10"));
+                    Assert.That(server.System<SharedStackSystem>().GetCount(item), Is.EqualTo(3));
+                    Assert.That(bag.StoredItems.Keys, Is.EqualTo(new[] { item }));
+                    Assert.That(bag.StoredItems[item], Is.EqualTo(slot));
+                    server.EntMan.DeleteEntity(pack);
+                });
+            }
+        }
+        finally
+        {
+            if (files.Exists(path))
+                files.Delete(path);
+        }
         await server.WaitAssertion(() =>
         {
             Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));

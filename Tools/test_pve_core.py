@@ -37,7 +37,16 @@ assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 assert 'rmc-pve-hub-personal-gear = ' in ftl
 assert all(f'cmd-pveraid-{key} = ' in ftl for key in ('desc', 'help', 'failed'))
 raid = yaml.load((resources / 'Maps/_RMCPvE/raid.yml').read_text(), Loader=yaml.BaseLoader)
-assert raid['maps'] == raid['grids'] == ['1'] and raid['meta']['entityCount'] == '1'
+assert raid['maps'] == raid['grids'] == ['1'] and raid['meta']['entityCount'] == '2'
+_, loot = raid['entities']
+assert loot['proto'] == 'CMGauze10'
+medical = resources / 'Prototypes/_RMC14/Entities/Objects/Medical/healing.yml'
+gauze, = (p for p in yaml.load(medical.read_text(), Loader=yaml.BaseLoader)
+          if p['type'] == 'entity' and p['id'] == loot['proto'])
+assert any(c['type'] == 'Stack' and c['count'] == '10' for c in gauze['components'])
+item, = loot['entities']
+position = next(c for c in item['components'] if c['type'] == 'Transform')
+assert position['parent'] == '1' and position['pos'] == '9.5,8.5'
 components = {c['type']: c for c in raid['entities'][0]['entities'][0]['components']}
 assert 'BecomesStation' not in components and components['MapAtmosphere']['space'].lower() == 'false'
 chunk = components['MapGrid']['chunks']['0,0']
