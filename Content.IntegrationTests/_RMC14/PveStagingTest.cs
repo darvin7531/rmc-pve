@@ -329,13 +329,43 @@ public sealed class PveStagingTest
                 Assert.That(aboard.GridUid, Is.EqualTo(alamo), $"Failed to walk through the aft ramp: {aboard.Coordinates}");
                 Assert.That(aboard.LocalPosition.Y, Is.GreaterThan(-4));
             });
+            EntityUid parcel = default;
+            EntityUid gauze = default;
+            EntityUid leftBehind = default;
+            await server.WaitPost(() =>
+            {
+                var bay = new EntityCoordinates(alamo, 0.5f, -3.5f);
+                parcel = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
+                gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
+                Assert.That(server.System<StorageSystem>().Insert(parcel, gauze, out _, out _), Is.True);
+                leftBehind = server.EntMan.SpawnEntity("CMGauze1", new EntityCoordinates(destination, 8.5f, 15.5f));
+            });
             await pair.WaitClientCommand("pveraid return");
+            EntityUid transit = default;
+            await server.WaitAssertion(() =>
+            {
+                var passenger = server.EntMan.GetComponent<TransformComponent>(marine);
+                Assert.That(passenger.GridUid, Is.EqualTo(alamo), "Stay aboard during the return flight");
+                transit = passenger.MapUid!.Value;
+                Assert.That(transit, Is.Not.EqualTo(destination));
+                Assert.That(passenger.MapID, Is.Not.EqualTo(ticker.DefaultMap));
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).GridUid, Is.EqualTo(alamo));
+                Assert.That(raids.TryEnd(destination), Is.False);
+            });
+            await Reject("pveraid", "cmd-pveraid-failed", "return");
+            await pair.RunSeconds(6);
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.False);
                 Assert.That(server.EntMan.HasComponent<ParaDroppableComponent>(marine), Is.False);
                 Assert.That(server.EntMan.EntityExists(destination), Is.False);
                 Assert.That(server.EntMan.EntityExists(alamo), Is.False);
+                Assert.That(server.EntMan.EntityExists(transit), Is.False);
+                Assert.That(server.EntMan.EntityExists(leftBehind), Is.False);
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).MapID, Is.EqualTo(ticker.DefaultMap));
+                Assert.That(server.EntMan.GetComponent<StorageComponent>(parcel).Container.ContainedEntities,
+                    Is.EqualTo(new[] { gauze }));
+                Assert.That(server.System<SharedStackSystem>().GetCount(gauze), Is.EqualTo(10));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapID, Is.EqualTo(ticker.DefaultMap));
                 Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(marine));
                 Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out var gear), Is.True);
