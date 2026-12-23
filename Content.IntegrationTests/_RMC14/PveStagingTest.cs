@@ -104,6 +104,7 @@ public sealed class PveStagingTest
         {
             foreach (var vote in votes.ActiveVotes.ToArray())
                 vote.Cancel();
+            votes.Update();
         });
         var peers = await server.AddDummySessions(late ? 0 : 4);
         if (!late)
