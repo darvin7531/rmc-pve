@@ -12,9 +12,12 @@ using Content.Server.Roles.Jobs;
 using Content.Server.Station.Systems;
 using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.Rules;
+using Content.Shared._RMC14.Stamina;
 using Content.Shared._RMC14.Xenonids.Hive;
 using Content.Shared._RMC14.Xenonids.JoinXeno;
+using Content.Shared.Actions.Events;
 using Content.Shared.CCVar;
+using Content.Shared.Damage;
 using Content.Shared.Preferences;
 using Content.Shared.Roles;
 using Robust.Shared.Configuration;
@@ -106,8 +109,44 @@ public sealed class PveStagingTest
             Assert.That(server.System<JobSystem>().MindTryGetJobId(mind, out var job), Is.True);
             Assert.That(job, Is.EqualTo(Rifleman));
 
+            var damage = server.System<DamageableSystem>();
+            var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } };
+            var health = server.EntMan.GetComponent<DamageableComponent>(body);
+            var initial = health.TotalDamage;
+            damage.TryChangeDamage(body, hit, ignoreResistances: true);
+            Assert.That(health.TotalDamage, Is.EqualTo(initial));
+            var staminaSystem = server.System<RMCStaminaSystem>();
+            var stamina = server.EntMan.GetComponent<RMCStaminaComponent>(body);
+            var initialStamina = stamina.Current;
+            staminaSystem.DoStaminaDamage(body, 5, visual: false);
+            Assert.That(stamina.Current, Is.EqualTo(initialStamina));
+            var disarm = new DisarmAttemptEvent(body, body);
+            server.EntMan.EventBus.RaiseLocalEvent(body, ref disarm);
+            Assert.That(disarm.Cancelled, Is.True);
+
             if (late)
+            {
+                var mapSystem = server.System<SharedMapSystem>();
+                var transform = server.System<SharedTransformSystem>();
+                var home = server.EntMan.GetComponent<TransformComponent>(body).Coordinates;
+                var outside = mapSystem.CreateMap(out var mapId);
+                transform.SetCoordinates(body, new EntityCoordinates(outside, 0, 0));
+                damage.TryChangeDamage(body, hit, ignoreResistances: true);
+                Assert.That(health.TotalDamage > initial, Is.True);
+                staminaSystem.DoStaminaDamage(body, 5, visual: false);
+                Assert.That(stamina.Current, Is.LessThan(initialStamina));
+                disarm = new DisarmAttemptEvent(body, body);
+                server.EntMan.EventBus.RaiseLocalEvent(body, ref disarm);
+                Assert.That(disarm.Cancelled, Is.False);
+                transform.SetCoordinates(body, home);
+                mapSystem.DeleteMap(mapId);
+                staminaSystem.DoStaminaDamage(body, -5, visual: false);
+                Assert.That(stamina.Current, Is.EqualTo(initialStamina));
+                var mixed = new DamageSpecifier { DamageDict = { ["Blunt"] = -5, ["Heat"] = 5 } };
+                damage.TryChangeDamage(body, mixed, ignoreResistances: true);
+                Assert.That(health.TotalDamage, Is.EqualTo(initial));
                 return;
+            }
 
             var roles = server.System<GhostRoleSystem>();
             var coords = server.EntMan.GetComponent<TransformComponent>(body).Coordinates;

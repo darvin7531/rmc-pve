@@ -1,6 +1,7 @@
 using Content.Shared._RMC14.BlurredVision;
 using Content.Shared._RMC14.Movement;
 using Content.Shared._RMC14.Stun;
+using Content.Shared._RMCPvE;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Alert;
 using Content.Shared.Database;
@@ -88,6 +89,9 @@ public sealed partial class RMCStaminaSystem : EntitySystem
     public void DoStaminaDamage(Entity<RMCStaminaComponent?> ent, double amount, bool visual = true)
     {
         if (!Resolve(ent, ref ent.Comp, false))
+            return;
+
+        if (amount > 0 && HasComp<PveHubMapComponent>(Transform(ent.Owner).MapUid))
             return;
 
         ent.Comp.Current = Math.Clamp(ent.Comp.Current - amount, 0, ent.Comp.Max);

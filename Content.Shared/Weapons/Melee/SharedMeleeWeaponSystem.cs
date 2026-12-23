@@ -1004,12 +1004,6 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             return false;
         }
 
-        // RMC14
-        var cmDisarmEvent = new CMDisarmEvent(user);
-        RaiseLocalEvent(target.Value, ref cmDisarmEvent);
-        if (cmDisarmEvent.Handled)
-            return true;
-
         EntityUid? inTargetHand = null;
 
         if (_hands.TryGetActiveItem(target.Value, out var activeHeldEntity))
@@ -1028,6 +1022,12 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
 
         if (attemptEvent.Cancelled)
             return false;
+
+        // RMC14
+        var cmDisarmEvent = new CMDisarmEvent(user);
+        RaiseLocalEvent(target.Value, ref cmDisarmEvent);
+        if (cmDisarmEvent.Handled)
+            return true;
 
         var chance = CalculateDisarmChance(user, target.Value, inTargetHand, combatMode);
 
