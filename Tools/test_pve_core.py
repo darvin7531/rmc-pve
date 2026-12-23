@@ -26,6 +26,11 @@ assert 'type: BecomesStation\n      id: Dev' in world and '- proto: CMSpawnPoint
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']
 jobs = next(x for x in station['components'] if x['type'] == 'StationJobs')
 assert jobs['availableJobs'] == {'CMRifleman': [-1, -1]}
+# The late-join menu only lists jobs from CM departments.
+roles = resources / 'Prototypes/_RMC14/Roles'
+squad, = yaml.safe_load((roles / 'Jobs/Departments/marine_department.yml').read_text())
+parents = {p['id']: p for p in yaml.safe_load((roles / 'cm_jobs_base.yml').read_text())}
+assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(squad['roles'])
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 print('PvE profile, isolated map pool, job spawn and locale: OK')

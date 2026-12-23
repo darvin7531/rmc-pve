@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Content.Client.GameTicking.Managers;
 using Content.Server._RMC14.Rules.DistressSignal;
 using Content.Server.GameTicking;
 using Content.Server.Maps;
@@ -49,11 +50,18 @@ public sealed class PveStagingTest
             using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
-
-            ticker.ToggleReady(pair.Player!, !late);
-            ticker.StartRound();
         });
-        await pair.RunTicksSync(5);
+        var lobby = pair.Client.System<ClientGameTicker>();
+        await pair.WaitClientCommand("toggleready True");
+        Assert.That(lobby.AreWeReady, Is.True);
+        if (late)
+        {
+            await pair.WaitClientCommand("toggleready invalid");
+            Assert.That(lobby.AreWeReady, Is.True);
+            await pair.WaitClientCommand("toggleready False");
+            Assert.That(lobby.AreWeReady, Is.False);
+        }
+        await pair.WaitCommand("startround");
         await server.WaitAssertion(() =>
         {
             Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
@@ -76,8 +84,14 @@ public sealed class PveStagingTest
         });
         if (late)
         {
-            await server.WaitPost(() => ticker.MakeJoinGame(pair.Player!, stations.GetStations().Single(), Rifleman.Id));
-            await pair.RunTicksSync(5);
+            Assert.That(lobby.DisallowedLateJoin, Is.False);
+            var station = lobby.StationNames.Keys.Single();
+            Assert.That(lobby.JobsAvailable[station].Keys, Is.EquivalentTo(new[] { Rifleman }));
+            await pair.WaitClientCommand($"joingame {Rifleman.Id} invalid");
+            await pair.WaitClientCommand($"joingame UnknownJob {station}");
+            await pair.WaitClientCommand($"joingame CMDoctor {station}");
+            await server.WaitAssertion(() => Assert.That(pair.Player!.AttachedEntity, Is.Null));
+            await pair.WaitClientCommand($"joingame {Rifleman.Id} {station}");
         }
         await server.WaitAssertion(() =>
         {

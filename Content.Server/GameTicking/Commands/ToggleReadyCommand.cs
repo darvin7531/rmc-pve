@@ -25,8 +25,13 @@ namespace Content.Server.GameTicking.Commands
                 return;
             }
 
-            var ticker = _e.System<GameTicker>();
-            ticker.ToggleReady(player, bool.Parse(args[0]));
+            if (!bool.TryParse(args[0], out var ready))
+            {
+                shell.WriteError(Loc.GetString("shell-argument-must-be-boolean"));
+                return;
+            }
+
+            _e.System<GameTicker>().ToggleReady(player, ready);
         }
     }
 }

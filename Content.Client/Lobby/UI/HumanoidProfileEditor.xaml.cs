@@ -936,6 +936,7 @@ namespace Content.Client.Lobby.UI
             UpdateCMarkingsFacialHair();
             UpdateNamedItems();
             UpdatePlaytimePerks();
+            XenoPrefixRow.Visible = XenoPostfixRow.Visible = _cfgManager.GetCVar(RMCCVars.RMCXenoJoinEnabled);
             UpdateXenoPrefix();
             UpdateXenoPostfix();
 
