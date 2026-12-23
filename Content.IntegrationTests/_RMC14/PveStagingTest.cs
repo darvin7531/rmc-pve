@@ -331,6 +331,7 @@ public sealed class PveStagingTest
             });
             EntityUid parcel = default;
             EntityUid gauze = default;
+            EntityUid stowed = default;
             EntityUid leftBehind = default;
             await server.WaitPost(() =>
             {
@@ -338,6 +339,17 @@ public sealed class PveStagingTest
                 parcel = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
                 gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
                 Assert.That(server.System<StorageSystem>().Insert(parcel, gauze, out _, out _), Is.True);
+                var lockers = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
+                while (lockers.MoveNext(out var uid, out _, out var transform))
+                {
+                    if (transform.GridUid != alamo || server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID != "RMCDropshipStorageCompartment")
+                        continue;
+
+                    stowed = server.EntMan.SpawnEntity("CMGauze1", bay);
+                    Assert.That(server.System<StorageSystem>().Insert(uid, stowed, out _, out _), Is.True);
+                    break;
+                }
+                Assert.That(stowed, Is.Not.EqualTo(default(EntityUid)));
                 leftBehind = server.EntMan.SpawnEntity("CMGauze1", new EntityCoordinates(destination, 8.5f, 15.5f));
             });
             await pair.WaitClientCommand("pveraid return");
@@ -362,6 +374,8 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(alamo), Is.False);
                 Assert.That(server.EntMan.EntityExists(transit), Is.False);
                 Assert.That(server.EntMan.EntityExists(leftBehind), Is.False);
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(stowed).MapID, Is.EqualTo(ticker.DefaultMap));
+                Assert.That(server.System<SharedStackSystem>().GetCount(stowed), Is.EqualTo(1));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).MapID, Is.EqualTo(ticker.DefaultMap));
                 Assert.That(server.EntMan.GetComponent<StorageComponent>(parcel).Container.ContainedEntities,
                     Is.EqualTo(new[] { gauze }));

@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using System.Numerics;
 using Content.Server.Shuttles.Systems;
 using Content.Shared._RMCPvE;
 using Content.Shared.Doors.Systems;
 using Content.Shared.Buckle;
 using Content.Shared.Humanoid;
+using Content.Shared.Item;
+using Content.Shared.Storage;
 using Content.Shared.Maps;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Systems;
@@ -13,6 +16,7 @@ using Robust.Shared.Containers;
 using Robust.Shared.Map;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Player;
+using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 
 namespace Content.Server._RMCPvE;
@@ -23,10 +27,14 @@ public sealed partial class PveRaidMapComponent : Component
     public EntityUid Marine;
     public EntityUid? Alamo;
     public EntityCoordinates Home;
+    public EntityUid? Transit;
+    public TimeSpan Arrival;
+    public readonly List<EntityUid> Cargo = new();
 }
 
 public sealed partial class PveRaidSystem : EntitySystem
 {
+    [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly MapLoaderSystem _loader = default!;
     [Dependency] private readonly SharedMapSystem _maps = default!;
 
@@ -108,21 +116,72 @@ public sealed partial class PveRaidSystem : EntitySystem
         return false;
     }
 
+    private static bool InCabin(TransformComponent xform) =>
+        xform.LocalPosition is { X: >= -1 and < 2, Y: >= -4 and < 4 };
+
     public bool TryReturn(EntityUid marine)
     {
         if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
             !TryComp(root, out PveRaidMapComponent? raid) || raid.Marine != marine ||
-            raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
-            Transform(marine).LocalPosition is not { X: >= -1 and < 2, Y: >= -4 and < 4 } ||
+            raid.Transit != null || raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
+            !InCabin(Transform(marine)) ||
             !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
             return false;
 
-        _transform.SetCoordinates(marine, raid.Home);
-        if (!HasComp<PveHubMapComponent>(Transform(marine).MapUid))
-            return false;
+        // Only record cargo roots. Contents of a carried bag travel with their parent.
+        var children = Transform(ship).ChildEnumerator;
+        while (children.MoveNext(out var child))
+        {
+            var xform = Transform(child);
+            if (MetaData(child).EntityPrototype?.ID == "RMCDropshipStorageCompartment" &&
+                TryComp(child, out StorageComponent? locker))
+                raid.Cargo.AddRange(locker.Container.ContainedEntities);
+            else if (!xform.Anchored && HasComp<ItemComponent>(child) && InCabin(xform))
+                raid.Cargo.Add(child);
+        }
 
-        TryEnd(root);
+        // Keep the actual ship and manifest together, isolated from other flights.
+        var transit = _maps.CreateMap();
+        raid.Transit = transit;
+        raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
+        _transform.SetCoordinates(ship, new EntityCoordinates(transit, Vector2.Zero));
+        _maps.SetPaused(transit, true);
         return true;
+    }
+
+    public override void Update(float frameTime)
+    {
+        var raids = EntityQueryEnumerator<PveRaidMapComponent>();
+        while (raids.MoveNext(out var root, out var raid))
+        {
+            if (raid.Transit is not { } transit || _timing.CurTime < raid.Arrival ||
+                !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
+                continue;
+
+            _maps.SetPaused(transit, false);
+            foreach (var item in raid.Cargo)
+            {
+                if (!Exists(item) || Transform(item).MapUid != transit)
+                    continue;
+
+                if (_containers.TryGetContainingContainer(item, out var container))
+                    _containers.Remove(item, container, force: true, destination: raid.Home);
+                else
+                    _transform.SetCoordinates(item, raid.Home);
+            }
+
+            if (Exists(raid.Marine) && Transform(raid.Marine).MapUid == transit)
+                _transform.SetCoordinates(raid.Marine, raid.Home);
+
+            if (raid.Cargo.Exists(item => Exists(item) && Transform(item).MapUid == transit) || Occupied(transit))
+                continue;
+
+            raid.Transit = null;
+            Del(transit);
+            TryEnd(root);
+            // Deleting the raid invalidates the component enumerator.
+            break;
+        }
     }
 
     // The map root identifies one live raid. Never persist its EntityUid across restarts.
@@ -150,7 +209,7 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     public bool TryEnd(EntityUid raid)
     {
-        if (!HasComp<PveRaidMapComponent>(raid) || HasComp<PveHubMapComponent>(raid))
+        if (!TryComp(raid, out PveRaidMapComponent? state) || state.Transit != null || HasComp<PveHubMapComponent>(raid))
             return false;
 
         // During the initial fall the player is still on the hub map.
@@ -161,22 +220,30 @@ public sealed partial class PveRaidSystem : EntitySystem
                 return false;
         }
 
+        if (Occupied(raid))
+            return false;
+
+        Del(raid);
+        return true;
+    }
+
+    private bool Occupied(EntityUid raid)
+    {
         // A disconnected player's body still owns a mind.
         var minds = AllEntityQuery<MindContainerComponent, TransformComponent>();
         while (minds.MoveNext(out _, out var mind, out var transform))
         {
             if (transform.MapUid == raid && mind.HasMind)
-                return false;
+                return true;
         }
 
         var actors = AllEntityQuery<ActorComponent, TransformComponent>();
         while (actors.MoveNext(out _, out _, out var actorTransform))
         {
             if (actorTransform.MapUid == raid)
-                return false;
+                return true;
         }
 
-        Del(raid);
-        return true;
+        return false;
     }
 }

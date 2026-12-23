@@ -9,5 +9,6 @@ cmd-pvestash-empty = Your stash is empty.
 cmd-pvestash-taken = Retrieved from your stash.
 cmd-pveraid-desc = Deploy, call the Alamo or extract from inside its cabin.
 cmd-pveraid-help = pveraid drop | pveraid call | pveraid return
-cmd-pveraid-board = Alamo at the north edge. Walk through the rear door into the cabin, then use pveraid return with your gear.
+cmd-pveraid-board = Alamo at the north edge. Walk through the rear door into the cabin, load the lockers or center aisle and use pveraid return.
+cmd-pveraid-flight = Alamo departing. You and your cargo will reach the hub in five seconds.
 cmd-pveraid-failed = Drop from the hub, call at the center of the north edge or return from inside the Alamo. Stand up and unbuckle first.

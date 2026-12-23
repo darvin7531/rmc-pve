@@ -30,5 +30,7 @@ public sealed class PveRaidCommand : IConsoleCommand
             shell.WriteError(Loc.GetString("cmd-pveraid-failed"));
         else if (args[0] == "call")
             shell.WriteLine(Loc.GetString("cmd-pveraid-board"));
+        else if (args[0] == "return")
+            shell.WriteLine(Loc.GetString("cmd-pveraid-flight"));
     }
 }
