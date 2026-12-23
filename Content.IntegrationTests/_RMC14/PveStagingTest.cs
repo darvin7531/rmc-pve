@@ -304,6 +304,8 @@ public sealed class PveStagingTest
                 slot = server.EntMan.GetComponent<StorageComponent>(bag).StoredItems[loot];
             });
             await Reject("pvestash", "cmd-pvestash-failed", "list");
+            await server.WaitAssertion(() => Assert.That(raids.TryReturn(marine), Is.False,
+                "A marine on the ground must board the Alamo before extraction."));
             await pair.WaitClientCommand("pveraid return");
             await server.WaitAssertion(() =>
             {
