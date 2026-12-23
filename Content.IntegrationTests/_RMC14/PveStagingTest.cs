@@ -97,6 +97,14 @@ public sealed class PveStagingTest
             await pair.WaitClientCommand("toggleready False");
             Assert.That(lobby.AreWeReady, Is.False);
         }
+        var peers = await server.AddDummySessions(late ? 0 : 4);
+        if (!late)
+        {
+            await pair.RunTicksSync(5);
+            foreach (var peer in peers)
+                await pair.SetJobPriority(Rifleman, JobPriority.High, peer.UserId);
+            await server.WaitPost(() => ticker.ToggleReadyAll(true));
+        }
         await pair.WaitCommand("startround");
         await server.WaitAssertion(() =>
         {
@@ -259,6 +267,12 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(uid);
             }
         });
+        if (!late)
+        {
+            Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
+            await pair.WaitClientCommand($"pveraid invite {peers[0].Name}");
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+        }
         EntityUid? backpack = null;
         EntityUid loot = default;
         ItemStorageLocation slot = default;
