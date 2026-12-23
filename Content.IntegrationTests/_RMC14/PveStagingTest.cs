@@ -32,10 +32,12 @@ using Content.Shared.Stacks;
 using Content.Shared.Storage;
 using Content.Shared.Strip.Components;
 using Robust.Shared.Configuration;
+using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.EntitySerialization;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
@@ -64,6 +66,18 @@ public sealed class PveStagingTest
         var maps = server.ResolveDependency<IGameMapManager>();
         var cfg = server.ResolveDependency<IConfigurationManager>();
         var stations = server.System<StationSystem>();
+        // The integration console turns WriteError into an assertion before the host logs it.
+        async Task Reject(string command, string error, params string[] args)
+        {
+            await server.WaitAssertion(() =>
+            {
+                var host = server.ResolveDependency<IConsoleHost>();
+                var shell = new ConsoleShell(host, pair.Player!, false);
+                Assert.That(() => host.AvailableCommands[command].Execute(shell, string.Join(" ", args), args),
+                    Throws.TypeOf<AssertionException>().With.Message.Contains(Loc.GetString(error)));
+            });
+        }
+
         await pair.SetJobPriority(Rifleman, JobPriority.High);
         await server.WaitPost(() =>
         {
@@ -76,7 +90,7 @@ public sealed class PveStagingTest
         Assert.That(lobby.AreWeReady, Is.True);
         if (late)
         {
-            await pair.WaitClientCommand("toggleready invalid");
+            await Reject("toggleready", "shell-argument-must-be-boolean", "invalid");
             Assert.That(lobby.AreWeReady, Is.True);
             await pair.WaitClientCommand("toggleready False");
             Assert.That(lobby.AreWeReady, Is.False);
@@ -107,8 +121,8 @@ public sealed class PveStagingTest
             Assert.That(lobby.DisallowedLateJoin, Is.False);
             var station = lobby.StationNames.Keys.Single();
             Assert.That(lobby.JobsAvailable[station].Keys, Is.EquivalentTo(new[] { Rifleman }));
-            await pair.WaitClientCommand($"joingame {Rifleman.Id} invalid");
-            await pair.WaitClientCommand($"joingame UnknownJob {station}");
+            await Reject("joingame", "shell-invalid-entity-id", Rifleman.Id, "invalid");
+            await Reject("joingame", "cmd-addrole-role-not-found", "UnknownJob", station.ToString());
             await pair.WaitClientCommand($"joingame CMDoctor {station}");
             await server.WaitAssertion(() => Assert.That(pair.Player!.AttachedEntity, Is.Null));
             await pair.WaitClientCommand($"joingame {Rifleman.Id} {station}");
@@ -348,7 +362,8 @@ public sealed class PveStagingTest
         await server.WaitAssertion(() =>
         {
             Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));
-            Assert.That(ticker.CurrentPreset?.ID, Is.EqualTo("RMCPvE"));
+            Assert.That(ticker.CurrentPreset, Is.Null);
+            Assert.That(ticker.Preset?.ID, Is.EqualTo("RMCPvE"));
             Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
         });
         await pair.CleanReturnAsync();
