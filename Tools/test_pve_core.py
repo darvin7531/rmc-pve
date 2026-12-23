@@ -33,4 +33,5 @@ parents = {p['id']: p for p in yaml.safe_load((roles / 'cm_jobs_base.yml').read_
 assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(squad['roles'])
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
+assert 'rmc-pve-hub-personal-gear = ' in ftl
 print('PvE profile, isolated map pool, job spawn and locale: OK')
