@@ -4,6 +4,8 @@ using System.Linq;
 using Content.Client.GameTicking.Managers;
 using Content.Server._RMC14.Rules.DistressSignal;
 using Content.Server.GameTicking;
+using Content.Server.Ghost.Roles;
+using Content.Server.Ghost.Roles.Components;
 using Content.Server.Maps;
 using Content.Server.Mind;
 using Content.Server.Roles.Jobs;
@@ -103,6 +105,24 @@ public sealed class PveStagingTest
             Assert.That(server.System<MindSystem>().TryGetMind(player.UserId, out var mind, out _), Is.True);
             Assert.That(server.System<JobSystem>().MindTryGetJobId(mind, out var job), Is.True);
             Assert.That(job, Is.EqualTo(Rifleman));
+
+            if (late)
+                return;
+
+            var roles = server.System<GhostRoleSystem>();
+            var coords = server.EntMan.GetComponent<TransformComponent>(body).Coordinates;
+            foreach (var proto in new[] { "CMXenoLesserDrone", "HiveCoreXeno", "HivePylonXeno" })
+            {
+                var uid = server.EntMan.SpawnEntity(proto, coords);
+                var role = server.EntMan.GetComponent<GhostRoleComponent>(uid);
+                Assert.That(roles.GhostRoles.Any(r => r.Owner == uid), Is.False, proto);
+                cfg.SetCVar(RMCCVars.RMCXenoJoinEnabled, true);
+                roles.RegisterGhostRole((uid, role));
+                Assert.That(roles.GhostRoles.Any(r => r.Owner == uid), Is.True, proto);
+                cfg.SetCVar(RMCCVars.RMCXenoJoinEnabled, false);
+                Assert.That(roles.Takeover(player, role.Identifier), Is.False, proto);
+                server.EntMan.DeleteEntity(uid);
+            }
         });
         await server.WaitPost(() => ticker.RestartRound());
         await pair.RunTicksSync(5);

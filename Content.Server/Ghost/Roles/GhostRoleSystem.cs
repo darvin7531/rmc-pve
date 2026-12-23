@@ -7,6 +7,9 @@ using Content.Server.Ghost.Roles.Events;
 using Content.Server.Ghost.Roles.UI;
 using Content.Server.Mind.Commands;
 using Content.Server.Popups;
+using Content.Shared._RMC14.CCVar;
+using Content.Shared._RMC14.Xenonids;
+using Content.Shared._RMC14.Xenonids.Construction;
 using Content.Shared.Administration;
 using Content.Shared.CCVar;
 using Content.Shared.Database;
@@ -311,9 +314,13 @@ public sealed class GhostRoleSystem : EntitySystem
         }
     }
 
+    private bool IsRoleEnabled(EntityUid uid) =>
+        _cfg.GetCVar(RMCCVars.RMCXenoJoinEnabled) ||
+        !(HasComp<XenoComponent>(uid) || HasComp<HiveLesserSpawnerComponent>(uid));
+
     public void RegisterGhostRole(Entity<GhostRoleComponent> role)
     {
-        if (_ghostRoles.ContainsValue(role))
+        if (!IsRoleEnabled(role.Owner) || _ghostRoles.ContainsValue(role))
             return;
 
         _ghostRoles[role.Comp.Identifier = GetNextRoleIdentifier()] = role;
@@ -484,7 +491,8 @@ public sealed class GhostRoleSystem : EntitySystem
     /// <returns>True if takeover was successful, otherwise false.</returns>
     public bool Takeover(ICommonSession player, uint identifier)
     {
-        if (!_ghostRoles.TryGetValue(identifier, out var role))
+        // The server can disable xeno joins while a raffle is running.
+        if (!_ghostRoles.TryGetValue(identifier, out var role) || !IsRoleEnabled(role.Owner))
             return false;
 
         var ev = new TakeGhostRoleEvent(player);
