@@ -1,0 +1,812 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
+using Content.Shared.GameTicking;
+using Content.Shared.Explosion.Components;
+using Content.Shared.Weapons.Ranged.Components;
+using Robust.Shared.Containers;
+using Content.Shared._RMCPvE;
+using Content.Shared.Actions;
+using Content.Shared.Actions.Components;
+using Content.Shared.Administration;
+using Content.Shared.Chemistry.EntitySystems;
+using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Inventory;
+using Content.Shared.Mobs.Systems;
+using Content.Shared._RMC14.ParaDrop;
+using Content.Shared.Stacks;
+using Content.Shared.Storage;
+using Content.Shared.Weapons.Ranged.Events;
+using Robust.Shared.Audio.Components;
+using Robust.Shared.Console;
+using Robust.Shared.ContentPack;
+using Robust.Shared.EntitySerialization;
+using Robust.Shared.EntitySerialization.Systems;
+using Robust.Shared.Utility;
+
+namespace Content.Server._RMCPvE;
+
+[AnyCommand]
+public sealed class PveStashCommand : IConsoleCommand
+{
+    public string Command => "pvestash";
+    public string Description => Loc.GetString("cmd-pvestash-desc");
+    public string Help => Loc.GetString("cmd-pvestash-help");
+
+    public void Execute(IConsoleShell shell, string argStr, string[] args)
+    {
+        if (shell.Player?.AttachedEntity is not { } user || args.Length == 0)
+        {
+            shell.WriteError(Help);
+            return;
+        }
+
+        var stash = IoCManager.Resolve<IEntityManager>().System<PveStashSystem>();
+        if (!stash.Execute(user, args, shell))
+            shell.WriteError(Loc.GetString("cmd-pvestash-failed"));
+    }
+}
+
+public sealed partial class PveStashSystem : EntitySystem
+{
+    [Dependency] private readonly SharedActionsSystem _actions = default!;
+    [Dependency] private readonly IResourceManager _resources = default!;
+    [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
+    [Dependency] private readonly InventorySystem _inventory = default!;
+    [Dependency] private readonly SharedHandsSystem _hands = default!;
+    [Dependency] private readonly MobStateSystem _mobs = default!;
+    [Dependency] private readonly MapLoaderSystem _loader = default!;
+
+    [Dependency] private readonly SharedTransformSystem _transform = default!;
+    [Dependency] private readonly SharedContainerSystem _containers = default!;
+    private IWritableDirProvider Files => _resources.UserData;
+    private readonly Dictionary<EntityUid, ResPath> _withdrawn = new();
+    private readonly HashSet<EntityUid> _issued = new();
+    private readonly HashSet<Guid> _active = new();
+
+    private static ResPath Marker(Guid raid) => new($"/pve-stash/{raid:N}.open");
+
+    public override void Initialize()
+    {
+        SubscribeLocalEvent<PlayerSpawnCompleteEvent>(RestoreDeliveries);
+        EntityManager.EntityDeleted += Forget;
+        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _active.Clear());
+    }
+
+    public override void Shutdown() => EntityManager.EntityDeleted -= Forget;
+
+    private void Forget(Entity<MetaDataComponent> entity)
+    {
+        _withdrawn.Remove(entity.Owner);
+        _issued.Remove(entity.Owner);
+    }
+
+    private IEnumerable<EntityUid> Equipment(EntityUid user)
+    {
+        foreach (var held in _hands.EnumerateHeld(user))
+            yield return held;
+        var slots = _inventory.GetSlotEnumerator(user);
+        while (slots.NextItem(out var item))
+            yield return item;
+    }
+
+    private void MarkIssued(EntityUid item)
+    {
+        _issued.Add(item);
+        if (TryComp(item, out StorageComponent? storage))
+        {
+            foreach (var child in storage.Container.ContainedEntities)
+                MarkIssued(child);
+        }
+    }
+
+    private bool SavePersonal(EntityUid item, Guid owner, ResPath directory)
+    {
+        // Never duplicate a starter bag or save a second copy of its contents.
+        if (!_issued.Contains(item) && Supported(item) &&
+            (!TryComp(item, out StorageComponent? bag) ||
+             !bag.Container.ContainedEntities.Any(child => _issued.Contains(child) || _withdrawn.ContainsKey(child))))
+        {
+            var key = _withdrawn.TryGetValue(item, out var original)
+                ? $"{original.Directory.Filename}.{original.FilenameWithoutExtension}"
+                : $"{owner:N}.{Guid.NewGuid():N}";
+            return Save(item, directory / $"{key}.personal");
+        }
+
+        if (TryComp(item, out StorageComponent? storage))
+        {
+            foreach (var child in storage.Container.ContainedEntities)
+            {
+                if (!SavePersonal(child, owner, directory))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Only items actually withdrawn from the stash are insured, never the free spawn loadout.
+    internal bool Reserve(PveRaidMapComponent raid)
+    {
+        try
+        {
+            foreach (var (item, path) in _withdrawn)
+            {
+                var holder = item;
+                while (_containers.TryGetContainingContainer(holder, out var container))
+                {
+                    holder = container.Owner;
+                    if (_withdrawn.ContainsKey(holder))
+                        break; // The outer snapshot already includes its contents.
+                }
+                if (!raid.Accounts.ContainsKey(holder))
+                    continue;
+
+                var reserve = path.WithExtension($"{raid.ReserveId:N}.raid");
+                if (!Supported(item) || !Save(item, reserve))
+                    return false;
+                raid.Reserves.Add(reserve);
+            }
+
+            // Publish only after every account's snapshot has been closed on disk.
+            if (raid.Reserves.Count > 0)
+            {
+                using var marker = Files.Open(Marker(raid.ReserveId), FileMode.CreateNew);
+                _active.Add(raid.ReserveId);
+            }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Cannot reserve PvE gear: {e}");
+            return false;
+        }
+    }
+
+    private static ResPath Delivery(Guid id) => Marker(id).WithExtension("delivery");
+    private static ResPath CargoDir(Guid id) => Marker(id).WithExtension("cargo");
+
+    internal bool BeginDelivery(PveRaidMapComponent raid, EntityUid transit)
+    {
+        var id = raid.ReserveId;
+        try
+        {
+            var directory = CargoDir(id);
+            if (Files.IsDir(directory))
+                Files.Delete(directory);
+            for (var i = 0; i < raid.Cargo.Count; i++)
+            {
+                var item = raid.Cargo[i];
+                if (!Exists(item) || Transform(item).MapUid != transit || !Save(item, directory / $"{i}.yml"))
+                    return false;
+            }
+            var owners = new List<string>();
+            foreach (var (member, account) in raid.Accounts)
+            {
+                if (!Exists(member) || Transform(member).MapUid != transit || _mobs.IsDead(member))
+                    continue;
+                owners.Add(account.UserId.ToString("N"));
+                foreach (var item in Equipment(member))
+                {
+                    if (!SavePersonal(item, account.UserId, directory))
+                        return false;
+                }
+            }
+            if (!Files.IsDir(directory))
+            {
+                Settle(raid);
+                return true;
+            }
+            Files.WriteAllText(directory / "manifest", $"{raid.Cargo.Count}\n{string.Join("\n", owners)}");
+
+            // One rename switches recovery from the pre-drop gear to the whole shipment.
+            if (raid.Reserves.Count > 0)
+                Files.Rename(Marker(id), Delivery(id));
+            else
+            {
+                using var marker = Files.Open(Delivery(id), FileMode.CreateNew);
+            }
+            _active.Add(id);
+            foreach (var path in raid.Reserves)
+                DeleteSnapshot(path);
+            raid.Reserves.Clear();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"PvE delivery {id:N} delayed: {e.Message}");
+            return false;
+        }
+    }
+
+    internal void FinishDelivery(Guid id)
+    {
+        if (!_active.Contains(id))
+            return;
+        Files.Delete(Delivery(id));
+        _active.Remove(id);
+        DeleteSnapshot(CargoDir(id));
+    }
+
+    private void RestoreDeliveries(PlayerSpawnCompleteEvent ev)
+    {
+        var hub = Transform(ev.Mob);
+        var directory = new ResPath("/pve-stash");
+        if (!HasComp<PveHubMapComponent>(hub.MapUid))
+            return;
+        foreach (var item in Equipment(ev.Mob))
+            MarkIssued(item);
+        if (!Files.IsDir(directory))
+            return;
+
+        foreach (var name in Files.DirectoryEntries(directory).ToArray())
+        {
+            if (!name.EndsWith(".delivery", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var id) || !_active.Add(id))
+                continue;
+
+            var cargo = new List<EntityUid>();
+            try
+            {
+                var manifest = Files.ReadAllText(CargoDir(id) / "manifest").Split('\n');
+                if (!manifest.Skip(1).Contains(ev.Player.UserId.UserId.ToString("N")) ||
+                    !int.TryParse(manifest[0], out var count) || count < 0)
+                    continue;
+                for (var i = 0; i < count; i++)
+                {
+                    if (!_loader.TryLoadEntity(CargoDir(id) / $"{i}.yml", out var item))
+                        break;
+                    cargo.Add(item.Value.Owner);
+                }
+                if (cargo.Count != count)
+                    continue;
+
+                // Rename, never copy: a second crash resumes with only the files still pending.
+                foreach (var file in Files.DirectoryEntries(CargoDir(id)).ToArray())
+                {
+                    if (!file.EndsWith(".personal", StringComparison.Ordinal))
+                        continue;
+                    if (file.Split('.') is not [var owner, var key, _] || !Guid.TryParseExact(owner, "N", out _) ||
+                        !Guid.TryParseExact(key, "N", out _))
+                        throw new IOException("Invalid passenger manifest entry");
+                    var stash = directory / owner;
+                    Files.CreateDir(stash);
+                    var target = stash / $"{key}.yml";
+                    if (Files.Exists(target))
+                        throw new IOException($"Conflicting stash entry {key}");
+                    Files.Rename(CargoDir(id) / file, target);
+                }
+                foreach (var item in cargo)
+                    _transform.SetCoordinates(item, hub.Coordinates);
+                FinishDelivery(id);
+                cargo.Clear();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Warning($"PvE delivery {id:N} remains pending: {e.Message}");
+            }
+            finally
+            {
+                foreach (var item in cargo)
+                    Del(item);
+                _active.Remove(id);
+            }
+        }
+    }
+
+    internal void Settle(PveRaidMapComponent raid)
+    {
+        if (raid.Reserves.Count == 0)
+            return;
+
+        // One unlink commits the whole raid. Leftover snapshots cannot pay out.
+        Files.Delete(Marker(raid.ReserveId));
+        _active.Remove(raid.ReserveId);
+        foreach (var path in raid.Reserves)
+            DeleteSnapshot(path);
+        raid.Reserves.Clear();
+    }
+
+    private void DeleteSnapshot(ResPath path)
+    {
+        try
+        {
+            Files.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"PvE snapshot cleanup deferred: {e.Message}");
+        }
+    }
+
+    private HashSet<Guid> Recover(ResPath directory, IConsoleShell shell)
+    {
+        var blocked = new HashSet<Guid>();
+        if (!Files.IsDir(directory))
+            return blocked;
+
+        foreach (var name in Files.DirectoryEntries(directory).ToArray())
+        {
+            if (!name.EndsWith(".raid", StringComparison.Ordinal))
+                continue;
+            var parts = name.Split('.');
+            if (parts.Length is not (2 or 3) || !Guid.TryParseExact(parts[0], "N", out var id))
+                continue;
+            var reserve = directory / name;
+            if (parts.Length == 3)
+            {
+                if (!Guid.TryParseExact(parts[1], "N", out var raid) || _active.Contains(raid) || Files.IsDir(Marker(raid)))
+                {
+                    blocked.Add(id);
+                    continue;
+                }
+                if (!Files.Exists(Marker(raid)))
+                {
+                    if (!Files.IsDir(reserve))
+                        DeleteSnapshot(reserve);
+                    continue;
+                }
+            }
+            // Legacy <item>.raid snapshots predate the shared commit marker.
+            var target = directory / $"{id:N}.yml";
+            if (Files.Exists(target) || Files.IsDir(reserve))
+            {
+                blocked.Add(id);
+                shell.WriteLine(Loc.GetString("cmd-pvestash-review", ("id", id.ToString("N"))));
+                continue;
+            }
+            Files.Rename(reserve, target);
+            shell.WriteLine(Loc.GetString("cmd-pvestash-recovered", ("id", id.ToString("N"))));
+        }
+        return blocked;
+    }
+
+    internal bool Execute(EntityUid user, string[] args, IConsoleShell shell)
+    {
+        if (!HasComp<PveHubMapComponent>(Transform(user).MapUid) || HasComp<ParaDroppingComponent>(user) ||
+            HasComp<SkyFallingComponent>(user) ||
+            !_mobs.IsAlive(user) || !TryComp(user, out Robust.Shared.Player.ActorComponent? actor) ||
+            actor.PlayerSession != shell.Player)
+            return false;
+
+        var directory = new ResPath($"/pve-stash/{actor.PlayerSession.UserId.UserId:N}");
+        try
+        {
+            var blocked = Recover(directory, shell);
+            switch (args)
+            {
+                case ["list"]:
+                    var found = false;
+                    if (Files.IsDir(directory))
+                    {
+                        foreach (var name in Files.DirectoryEntries(directory))
+                        {
+                            if (!name.EndsWith(".yml", StringComparison.Ordinal) ||
+                                !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var key))
+                                continue;
+
+                            if (blocked.Contains(key))
+                                continue;
+                            shell.WriteLine($"pvestash take {key:N}");
+                            found = true;
+                        }
+                    }
+                    if (!found)
+                        shell.WriteLine(Loc.GetString("cmd-pvestash-empty"));
+                    return true;
+                case ["put"]:
+                    var id = Guid.NewGuid();
+                    if (!Store(user, directory, id))
+                        return false;
+                    shell.WriteLine(Loc.GetString("cmd-pvestash-stored", ("id", id.ToString("N"))));
+                    return true;
+                case ["take", var token] when Guid.TryParseExact(token, "N", out var entry):
+                    if (blocked.Contains(entry) || !Take(user, directory / $"{entry:N}.yml"))
+                        return false;
+                    shell.WriteLine(Loc.GetString("cmd-pvestash-taken"));
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"PvE stash I/O failed: {e}");
+            return false;
+        }
+    }
+
+    // Equip and pickup sounds can be parented to the item for their duration.
+    private int ItemChildren(EntityUid item)
+    {
+        var children = Transform(item).ChildEnumerator;
+        var count = 0;
+        while (children.MoveNext(out var child))
+        {
+            if (!HasComp<AudioComponent>(child))
+                count++;
+        }
+        return count;
+    }
+
+    private enum Weapon { M1984, M54C, M63, M42 }
+
+    private static readonly (string Magazine, string Cartridge, int Capacity, Weapon Model)[] Loads =
+    [
+        ("CMMagazinePistolM1984", "CMCartridgePistol9mm", 12, Weapon.M1984),
+        ("RMCMagazinePistolM1984AP", "CMCartridgePistolM77AP", 12, Weapon.M1984),
+        ("RMCMagazinePistolM1984HP", "RMCCartridgePistol9mmHP", 12, Weapon.M1984),
+        ("RMCMagazinePistolM1984Rubber", "RMCCartridgePistol9mmRubber", 12, Weapon.M1984),
+        ("CMMagazineRifleM54C", "CMCartridgeRifle10x24mm", 40, Weapon.M54C),
+        ("CMMagazineRifleM54CAP", "CMCartridgeRifle10x24mmAP", 40, Weapon.M54C),
+        ("RMCMagazineRifleM54CIncendiary", "RMCCartridgeRifle10x24mmIncendiary", 40, Weapon.M54C),
+        ("RMCMagazineRifleM54CHEAP", "RMCCartridgeRifle10x24mmHEAP", 40, Weapon.M54C),
+        ("RMCMagazineRifleM54CWP", "RMCCartridgeRifle10x24mmWP", 40, Weapon.M54C),
+        ("CMMagazineRifleM54CExt", "CMCartridgeRifle10x24mm", 60, Weapon.M54C),
+        ("CMMagazineSMGM63", "CMCartridge10x20mm", 48, Weapon.M63),
+        ("CMMagazineSMGM63AP", "CMCartridge10x20mmAP", 48, Weapon.M63),
+        ("CMMagazineSMGM63Ext", "CMCartridge10x20mm", 72, Weapon.M63),
+        ("RMCMagazineSMGM63Rubber", "RMCCartridge10x20mmRubber", 48, Weapon.M63),
+        ("RMCMagazineSMGM63HEAP", "RMCCartridge10x20mmHEAP", 48, Weapon.M63),
+        ("RMCMagazineSMGM63WP", "RMCCartridge10x20mmWP", 48, Weapon.M63),
+        ("RMCMagazineSMGM63Incendiary", "RMCCartridge10x20mmIncendiary", 48, Weapon.M63),
+    ];
+
+    private bool Magazine(EntityUid item, string? proto, Weapon? model = null)
+    {
+        var (_, cartridge, capacity, _) = Loads.FirstOrDefault(load =>
+            load.Magazine == proto && (model == null || load.Model == model));
+        if (cartridge == null)
+            return false;
+
+        var ammo = new GetAmmoCountEvent();
+        RaiseLocalEvent(item, ref ammo);
+        if (ammo.Capacity != capacity || ammo.Count < 0 || ammo.Count > capacity ||
+            !_containers.TryGetContainer(item, "ballistic-ammo", out var rounds) ||
+            rounds.Count > ammo.Count || ItemChildren(item) != rounds.Count)
+            return false;
+
+        foreach (var round in rounds.ContainedEntities)
+        {
+            if (MetaData(round).EntityPrototype?.ID != cartridge || ItemChildren(round) != 0)
+                return false;
+        }
+        return true;
+    }
+
+    private bool ValidTube(EntityUid item, BaseContainer rounds, bool pump, bool factoryAmmo)
+    {
+        var ammo = new GetAmmoCountEvent();
+        RaiseLocalEvent(item, ref ammo);
+        var capacity = pump ? 10 : 5;
+        if (ammo.Capacity != capacity || ammo.Count > capacity || rounds.Count > ammo.Count ||
+            (!factoryAmmo && rounds.Count != ammo.Count))
+            return false;
+
+        foreach (var round in rounds.ContainedEntities)
+        {
+            var proto = MetaData(round).EntityPrototype?.ID;
+            if (ItemChildren(round) != 0 || !TryComp(round, out StackComponent? stack) || stack.Count != 1 || stack.Unlimited ||
+                !TryComp(round, out CartridgeAmmoComponent? shell) || shell.Spent || HasComp<ActiveTimerTriggerComponent>(round))
+                return false;
+            if (ShellType(proto) is not { } type || stack.StackTypeId != type || (!pump && type != "RMCShellShotgunBuckshot"))
+                return false;
+        }
+        return true;
+    }
+
+    private bool ModuleContents(EntityUid item)
+    {
+        var module = MetaData(item).EntityPrototype?.ID;
+        var count = ItemChildren(item);
+        if (module is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentU7UnderbarrelShotgun")
+        {
+            var launcher = module == "RMCAttachmentU1GrenadeLauncher";
+            if (!_containers.TryGetContainer(item, "ballistic-ammo", out var rounds))
+                return false;
+            if (launcher)
+            {
+                var ammo = new GetAmmoCountEvent();
+                RaiseLocalEvent(item, ref ammo);
+                if (ammo.Capacity != 3 || ammo.Count > 3 || rounds.Count != ammo.Count)
+                    return false;
+                foreach (var round in rounds.ContainedEntities)
+                {
+                    if (ItemChildren(round) != 0 || HasComp<ActiveTimerTriggerComponent>(round) ||
+                        MetaData(round).EntityPrototype?.ID is not ("CMGrenadeSmoke" or "CMGrenadeHighExplosive" or "CMGrenadeFrag" or "RMCGrenadeTraining"))
+                        return false;
+                }
+            }
+            else if (!ValidTube(item, rounds, pump: false, factoryAmmo: true))
+                return false;
+            count -= rounds.Count;
+        }
+        else if (module is "RMCAttachmentMiniFlamethrower" or "RMCAttachmentUnderbarrelExtinguisher")
+        {
+            var flamer = module == "RMCAttachmentMiniFlamethrower";
+            if (!_solutions.TryGetSolution(item, flamer ? "rmc_flamer_tank" : "spray", out var tank, out var fluid) ||
+                Transform(tank.Value.Owner).ParentUid != item || ItemChildren(tank.Value.Owner) != 0 ||
+                fluid.MaxVolume != (flamer ? 40 : 60) || fluid.Volume < 0 || fluid.Volume > fluid.MaxVolume)
+                return false;
+
+            // The flamer permits either fuel, but not a mixture.
+            if (fluid.GetTotalPrototypeQuantity(flamer ? "RMCNapalmUT" : "Water") != fluid.Volume &&
+                (!flamer || fluid.GetTotalPrototypeQuantity("WeldingFuel") != fluid.Volume))
+                return false;
+            count--;
+        }
+        if (count == 0)
+            return true;
+        if (!_containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) || actions.Count != count)
+            return false;
+
+        var lights = 0;
+        var scopes = 0;
+        var toggles = 0;
+        foreach (var action in actions.ContainedEntities)
+        {
+            if (ItemChildren(action) != 0 || !HasComp<ActionComponent>(action))
+                return false;
+            switch (MetaData(action).EntityPrototype?.ID)
+            {
+                case "CMActionToggleAttachable":
+                    toggles++;
+                    break;
+                case "ActionToggleLight" when module is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip":
+                    lights++;
+                    break;
+                case "CMActionToggleScope" when module is "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope":
+                    scopes++;
+                    break;
+                default:
+                    return false;
+            }
+        }
+        // Both light systems can supply a toggle alongside the RMC attachment action.
+        return toggles <= 1 && lights <= 2 && scopes <= 1;
+    }
+
+    private bool Firearm(EntityUid gun, Weapon model)
+    {
+        var children = 0;
+        if (model == Weapon.M42)
+        {
+            var filled = MetaData(gun).EntityPrototype?.ID == "RMCWeaponShotgunM42A2Filled";
+            if (!_containers.TryGetContainer(gun, "ballistic-ammo", out var tube) || !ValidTube(gun, tube, pump: true, factoryAmmo: filled))
+                return false;
+            children = tube.Count;
+        }
+
+        foreach (var slot in _containers.GetAllContainers(gun))
+        {
+            if (slot.Count == 0 || (model == Weapon.M42 && slot.ID == "ballistic-ammo"))
+                continue;
+            if (slot.Count != 1)
+                return false;
+            var item = slot.ContainedEntities[0];
+            var proto = MetaData(item).EntityPrototype?.ID;
+            var valid = slot.ID switch
+            {
+                "gun_magazine" => Magazine(item, proto, model),
+                // A reload can leave a different round in the chamber.
+                "rmc_gun_chamber" => Loads.Any(load => load.Model == model && load.Cartridge == proto),
+                "rmc-aslot-rail" => proto switch
+                {
+                    "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight" or "RMCAttachmentRailFlashlight" => true,
+                    "RMCAttachmentMagneticHarness" => model != Weapon.M1984,
+                    "RMCAttachmentS84xTelescopicScope" => model == Weapon.M54C,
+                    "RMCAttachmentS42xTelescopicMiniscope" => model is Weapon.M54C or Weapon.M63,
+                    "RMCAttachmentS5MicroRedDotSight" => model is Weapon.M1984 or Weapon.M63,
+                    _ => false,
+                },
+                "rmc-aslot-barrel" => proto switch
+                {
+                    "RMCAttachmentExtendedBarrel" or "RMCAttachmentBarrelCharger" => true,
+                    "RMCAttachmentSuppressor" => model != Weapon.M42,
+                    "RMCAttachmentRecoilCompensator" => model != Weapon.M54C,
+                    "RMCAttachmentSuppressorCompact" => model is Weapon.M1984 or Weapon.M63,
+                    "RMCAttachmentExtendedCompensator" => model is Weapon.M54C or Weapon.M63,
+                    "RMCM5Bayonet" => model is Weapon.M54C or Weapon.M42,
+                    "RMCAttachmentShotgunChoke" => model == Weapon.M42,
+                    _ => false,
+                },
+                "rmc-aslot-stock" when model == Weapon.M54C => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
+                "rmc-aslot-stock" when model == Weapon.M63 => proto is "RMCAttachmentM63StockCollapsible" or "RMCAttachmentM63Stock" or "RMCAttachmentM63ArmBrace",
+                "rmc-aslot-stock" when model == Weapon.M42 => proto == (MetaData(gun).EntityPrototype?.ID == "WeaponShotgunM42A1"
+                    ? "RMCAttachmentM42A1WoodenStock" : "RMCAttachmentM42A2CollapsibleStock"),
+                "rmc-aslot-underbarrel" => proto switch
+                {
+                    "RMCAttachmentLaserSight" => model != Weapon.M42,
+                    "RMCAttachmentBurstFireAssembly" => model == Weapon.M1984,
+                    "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip" or "RMCAttachmentUnderbarrelExtinguisher"
+                        or "RMCAttachmentGyroscopicStabilizer" or "RMCAttachmentFlashlightGrip" => model != Weapon.M1984,
+                    "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentU7UnderbarrelShotgun"
+                        or "RMCAttachmentMiniFlamethrower" or "RMCAttachmentBipod" => model == Weapon.M54C,
+                    _ => false,
+                },
+                _ => false,
+            };
+            if (!valid || (slot.ID != "gun_magazine" && !ModuleContents(item)))
+                return false;
+            children++;
+        }
+        return children == ItemChildren(gun);
+    }
+
+    private static string? ShellType(string? proto) => proto switch
+    {
+        "CMShellShotgunBuckshot" or "CMShellShotgunBuckshot1" => "RMCShellShotgunBuckshot",
+        "CMShellShotgunSlugs" => "RMCShellShotgunSlug",
+        "CMShellShotgunBeanbag" => "RMCShellShotgunBeanbag",
+        "CMShellShotgunFlechette" => "RMCShellShotgunFlechette",
+        "CMShellShotgunIncendiary" => "RMCShellShotgunIncendiary",
+        "CMShellShotgunIncendiaryBuckshot" => "RMCShellShotgunIncendiaryBuckshot",
+        _ => null,
+    };
+
+    private bool LooseItem(EntityUid item)
+    {
+        var proto = MetaData(item).EntityPrototype?.ID;
+        switch (proto)
+        {
+            case "CMWeaponPistolM1984" or "CMWeaponPistolM1984Empty":
+                return Firearm(item, Weapon.M1984);
+            case "WeaponSMGM63" or "RMCWeaponSMGM63FilledSurvivor" or "RMCWeaponSMGM63ExtendedFilled":
+                return Firearm(item, Weapon.M63);
+            case "WeaponShotgunM42A1" or "WeaponShotgunM42A2" or "RMCWeaponShotgunM42A2Filled":
+                return Firearm(item, Weapon.M42);
+            case "RMCWeaponRifleM54C" or "RMCWeaponRifleM54CFilled" or "RMCWeaponRifleM54CStripped" or "RMCWeaponRifleM54CSemiStripped":
+                return Firearm(item, Weapon.M54C);
+        }
+        if (proto is "RMCBoxBulletsRifle" or "RMCBoxBulletsRifleEmpty" or "RMCBoxBulletsRifleAP" or "RMCBoxBulletsRifleAPEmpty"
+            or "RMCBoxBulletsRifleIncendiary" or "RMCBoxBulletsSMG" or "RMCBoxBulletsSMGEmpty" or "RMCBoxBulletsSMGAP"
+            or "RMCBoxBulletsSMGAPEmpty" or "RMCBoxBulletsPistol" or "RMCBoxBulletsPistolEmpty" or "RMCBoxBulletsPistolAP" or "RMCBoxBulletsPistolAPEmpty")
+            return ItemChildren(item) == 0 && HasComp<BulletBoxComponent>(item);
+
+        if (TryComp(item, out CartridgeAmmoComponent? round))
+        {
+            if (round.Spent || ItemChildren(item) != 0 || HasComp<ActiveTimerTriggerComponent>(item))
+                return false;
+            if (ShellType(proto) is { } shell)
+                return TryComp(item, out StackComponent? pile) && pile.StackTypeId == shell && pile.Count is > 0 and <= 5 && !pile.Unlimited;
+            return Loads.Any(load => load.Cartridge == proto);
+        }
+
+        if (proto == "CMHealthAnalyzer")
+            return ItemChildren(item) == 0;
+
+        if (proto is "CMTricordrazineAutoInjectorNoSkill" or "CMInaprovalineAutoInjector")
+        {
+            var reagent = proto == "CMInaprovalineAutoInjector" ? "CMInaprovaline" : "CMTricordrazine";
+            return ItemChildren(item) == 1 && _solutions.TryGetSolution(item, "pen", out var pen, out var solution) &&
+                Transform(pen.Value.Owner).ParentUid == item && ItemChildren(pen.Value.Owner) == 0 &&
+                solution.GetTotalPrototypeQuantity(reagent) == solution.Volume;
+        }
+
+        var type = proto switch
+        {
+            "CMGauze1" or "CMGauze10" => "CMGauze",
+            "CMOintment1" or "CMOintment10" => "CMOintment",
+            "CMBurnKit1" or "CMBurnKit10" => "CMBurnKit",
+            "CMTraumaKit1" or "CMTraumaKit10" => "CMTraumaKit",
+            _ => null,
+        };
+        if (type == null)
+            return Magazine(item, proto);
+        return ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
+            stack.StackTypeId == type && stack.Count is > 0 and <= 10 && !stack.Unlimited;
+    }
+
+    private bool Supported(EntityUid item)
+    {
+        var proto = MetaData(item).EntityPrototype?.ID;
+        var shell = proto switch
+        {
+            "RMCBoxShotgunBuckshot" => "RMCShellShotgunBuckshot",
+            "RMCBoxShotgunSlugs" => "RMCShellShotgunSlug",
+            "RMCBoxShotgunBeanbag" => "RMCShellShotgunBeanbag",
+            "RMCBoxShotgunFlechette" => "RMCShellShotgunFlechette",
+            "RMCBoxShotgunIncendiary" => "RMCShellShotgunIncendiary",
+            "RMCBoxShotgunIncendiaryBuckshot" => "RMCShellShotgunIncendiaryBuckshot",
+            _ => null,
+        };
+        if (shell == null && proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine"))
+            return LooseItem(item);
+
+        if (!TryComp(item, out StorageComponent? bag) ||
+            ItemChildren(item) != bag.Container.ContainedEntities.Count || bag.StoredItems.Count != bag.Container.ContainedEntities.Count)
+            return false;
+
+        foreach (var child in bag.Container.ContainedEntities)
+        {
+            if (!bag.StoredItems.ContainsKey(child) || !LooseItem(child) ||
+                (shell != null && ShellType(MetaData(child).EntityPrototype?.ID) != shell))
+                return false;
+        }
+        return true;
+    }
+
+    private bool Store(EntityUid user, ResPath directory, Guid id)
+    {
+        if (!_hands.TryGetActiveItem(user, out var item) || !_hands.CanDrop(user, item.Value))
+            return false;
+
+        if (!Supported(item.Value))
+        {
+            Log.Debug($"Rejected stash item {ToPrettyString(item.Value)} with {ItemChildren(item.Value)} children");
+            return false;
+        }
+
+        if (!_hands.TryGetActiveItem(user, out var held) || held != item || !Save(item.Value, directory / $"{id:N}.yml", user))
+            return false;
+        Del(item.Value);
+        return true;
+    }
+
+    private bool Save(EntityUid item, ResPath target, EntityUid? user = null)
+    {
+        var pending = target.Directory / $"{Guid.NewGuid():N}.tmp";
+        var toggles = new List<(EntityUid User, EntityUid Module, EntityUid Action)>();
+        try
+        {
+            // A held module's action points outside the saved tree to its current user.
+            if (HasComp<Content.Shared._RMC14.Attachable.Components.AttachableHolderComponent>(item))
+            {
+                foreach (var slot in _containers.GetAllContainers(item))
+                {
+                    if (slot.ContainedEntities is not [var module] ||
+                        !_containers.TryGetContainer(module, ActionsContainerComponent.ContainerId, out var actions))
+                        continue;
+                    foreach (var action in actions.ContainedEntities)
+                    {
+                        if (!TryComp(action, out ActionComponent? toggle) || toggle.AttachedEntity is not { } performer)
+                            continue;
+                        toggles.Add((performer, module, action));
+                        _actions.RemoveAction(action);
+                    }
+                }
+            }
+            if (!_loader.TrySaveEntity(item, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }))
+                return false;
+
+            if (user is { } owner && (!_hands.TryGetActiveItem(owner, out var held) || held != item))
+                return false;
+            Files.Rename(pending, target);
+            return true;
+        }
+        finally
+        {
+            foreach (var toggle in toggles)
+                _actions.GrantContainedAction(toggle.User, toggle.Module, toggle.Action);
+            if (Files.Exists(pending))
+                Files.Delete(pending);
+        }
+    }
+
+    private bool Take(EntityUid user, ResPath path)
+    {
+        if (!Files.Exists(path) || Files.IsDir(path) ||
+            _hands.TryGetActiveItem(user, out _) ||
+            !_loader.TryLoadEntity(path, out var loaded))
+            return false;
+
+        var item = loaded.Value.Owner;
+        var committed = false;
+        try
+        {
+            if (!Supported(item) || !_hands.TryPickup(user, item, animate: false) ||
+                !_hands.TryGetActiveItem(user, out var held) || held != item)
+                return false;
+
+            Files.Delete(path);
+            _withdrawn.Add(item, path);
+            committed = true;
+            return true;
+        }
+        finally
+        {
+            if (!committed)
+                Del(item);
+        }
+    }
+}

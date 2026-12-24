@@ -72,7 +72,7 @@
                                     <Button Name="PlaytimePerksButton" Pressed="True" ToggleMode="True" Text="{Loc 'humanoid-profile-editor-enable'}" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Xeno Prefix -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="XenoPrefixRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-xeno-prefix'}" />
                                     <Control HorizontalExpand="True"/>
                                     <TextureButton Name="XenoPrefixInfoButton" Scale="0.3 0.3"
@@ -82,7 +82,7 @@
                                     <LineEdit Name="XenoPrefix" HorizontalAlignment="Right" MinWidth="100" />
                                 </BoxContainer>
                                 <!-- Xeno Postfix -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="XenoPostfixRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-xeno-postfix'}" />
                                     <Control HorizontalExpand="True"/>
                                     <TextureButton Name="XenoPostfixInfoButton" Scale="0.3 0.3"

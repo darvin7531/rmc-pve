@@ -1,0 +1,51 @@
+name: PvE staging
+on:
+  push:
+    branches: [feat/rmc-pve-core]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pve-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check profile and engine revision
+        run: |
+          git -C RobustToolbox rev-parse HEAD
+          test "$(git -C RobustToolbox rev-parse HEAD)" = "$(git rev-parse HEAD:RobustToolbox)"
+          /usr/bin/python3 Tools/test_pve_core.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build server, client and integration tests
+        run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
+      - name: Kill the raid host and recover on disk
+        run: |
+          export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
+          probe() {
+            PVE_CRASH_PHASE="$1" dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.CrashRecovery --logger "trx;LogFileName=$1.trx" --results-directory results -- NUnit.ConsoleOut=0
+          }
+          if probe start; then exit 1; fi
+          test -f "$PVE_CRASH_DIR/landed"
+          probe recover
+          grep -q 'passed="1"' results/recover.trx
+          if probe settled; then exit 1; fi
+          test -f "$PVE_CRASH_DIR/unloading"
+          probe unloaded
+          grep -q 'passed="1"' results/unloaded.trx
+      - name: Start round, join and restart
+        run: |
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
+          assert int(counts['total']) >= 3 and counts['passed'] == counts['total'], counts
+          PY

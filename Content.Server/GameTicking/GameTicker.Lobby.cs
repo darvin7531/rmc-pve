@@ -48,6 +48,9 @@ namespace Content.Server.GameTicking
                 return string.Empty;
             }
 
+            if (preset.ID == "RMCPvE")
+                return Loc.GetString(preset.ModeTitle) + "\n" + Loc.GetString(preset.Description);
+
             var playerCount = $"{_playerManager.PlayerCount}";
             var readyCount = _playerGameStatuses.Values.Count(x => x == PlayerGameStatus.ReadyToPlay);
 

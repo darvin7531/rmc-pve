@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Shared._RMCPvE;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Administration.Managers;
 using Content.Shared.CombatMode;
@@ -27,23 +28,24 @@ using Robust.Shared.Prototypes;
 
 namespace Content.Shared.Strip;
 
-public abstract class SharedStrippableSystem : EntitySystem
+public abstract partial class SharedStrippableSystem : EntitySystem
 {
-    [Dependency] private readonly SharedInteractionSystem _interactionSystem = default!;
+    [Dependency] private PveHubSystem _hub = default!;
+    [Dependency] private SharedInteractionSystem _interactionSystem = default!;
 
-    [Dependency] private readonly SharedUserInterfaceSystem _ui = default!;
+    [Dependency] private SharedUserInterfaceSystem _ui = default!;
 
-    [Dependency] private readonly InventorySystem _inventorySystem = default!;
+    [Dependency] private InventorySystem _inventorySystem = default!;
 
-    [Dependency] private readonly SharedCuffableSystem _cuffableSystem = default!;
-    [Dependency] private readonly SharedDoAfterSystem _doAfterSystem = default!;
-    [Dependency] private readonly SharedHandsSystem _handsSystem = default!;
-    [Dependency] private readonly SharedPopupSystem _popupSystem = default!;
+    [Dependency] private SharedCuffableSystem _cuffableSystem = default!;
+    [Dependency] private SharedDoAfterSystem _doAfterSystem = default!;
+    [Dependency] private SharedHandsSystem _handsSystem = default!;
+    [Dependency] private SharedPopupSystem _popupSystem = default!;
 
-    [Dependency] private readonly ISharedAdminLogManager _adminLogger = default!;
+    [Dependency] private ISharedAdminLogManager _adminLogger = default!;
 
     // RMC14
-    [Dependency] private readonly SkillsSystem _skills = default!;
+    [Dependency] private SkillsSystem _skills = default!;
 
     private static readonly EntProtoId<SkillDefinitionComponent> Skill = "RMCSkillPolice";
     public const int MinimumStripSkillLevel = 1;
@@ -71,7 +73,8 @@ public abstract class SharedStrippableSystem : EntitySystem
 
     private void AddStripVerb(EntityUid uid, StrippableComponent component, GetVerbsEvent<Verb> args)
     {
-        if (args.Hands == null || !args.CanAccess || !args.CanInteract || args.Target == args.User)
+        if (args.Hands == null || !args.CanAccess || !args.CanInteract || args.Target == args.User ||
+            _hub.ProtectsGear(args.User, uid))
             return;
 
         Verb verb = new()
@@ -86,7 +89,8 @@ public abstract class SharedStrippableSystem : EntitySystem
 
     private void AddStripExamineVerb(EntityUid uid, StrippableComponent component, GetVerbsEvent<ExamineVerb> args)
     {
-        if (args.Hands == null || !args.CanAccess || !args.CanInteract || args.Target == args.User)
+        if (args.Hands == null || !args.CanAccess || !args.CanInteract || args.Target == args.User ||
+            _hub.ProtectsGear(args.User, uid))
             return;
 
         ExamineVerb verb = new()
@@ -103,6 +107,7 @@ public abstract class SharedStrippableSystem : EntitySystem
     private void OnStripButtonPressed(Entity<StrippableComponent> strippable, ref StrippingSlotButtonPressed args)
     {
         if (args.Actor is not { Valid: true } user ||
+            _hub.ProtectsGear(user, strippable.Owner) ||
             !TryComp<HandsComponent>(user, out var userHands))
             return;
 
@@ -624,27 +629,26 @@ public abstract class SharedStrippableSystem : EntitySystem
 
     private void OnStrippableDoAfterFinished(Entity<HandsComponent> entity, ref StrippableDoAfterEvent ev)
     {
-        if (ev.Cancelled)
+        if (ev.Cancelled || ev.Target is not { } target || _hub.ProtectsGear(entity.Owner, target))
             return;
 
         DebugTools.Assert(entity.Owner == ev.User);
-        DebugTools.Assert(ev.Target != null);
         DebugTools.Assert(ev.Used != null);
         DebugTools.Assert(ev.SlotOrHandName != null);
 
         if (ev.InventoryOrHand)
         {
             if (ev.InsertOrRemove)
-                StripInsertInventory((entity.Owner, entity.Comp), ev.Target.Value, ev.Used.Value, ev.SlotOrHandName);
+                StripInsertInventory((entity.Owner, entity.Comp), target, ev.Used.Value, ev.SlotOrHandName);
             else
-                StripRemoveInventory(entity.Owner, ev.Target.Value, ev.Used.Value, ev.SlotOrHandName, ev.Args.Hidden);
+                StripRemoveInventory(entity.Owner, target, ev.Used.Value, ev.SlotOrHandName, ev.Args.Hidden);
         }
         else
         {
             if (ev.InsertOrRemove)
-                StripInsertHand((entity.Owner, entity.Comp), ev.Target.Value, ev.Used.Value, ev.SlotOrHandName, ev.Args.Hidden);
+                StripInsertHand((entity.Owner, entity.Comp), target, ev.Used.Value, ev.SlotOrHandName, ev.Args.Hidden);
             else
-                StripRemoveHand((entity.Owner, entity.Comp), ev.Target.Value, ev.Used.Value, ev.SlotOrHandName, ev.Args.Hidden);
+                StripRemoveHand((entity.Owner, entity.Comp), target, ev.Used.Value, ev.SlotOrHandName, ev.Args.Hidden);
         }
     }
 
@@ -687,7 +691,7 @@ public abstract class SharedStrippableSystem : EntitySystem
         if (!openInCombat && TryComp<CombatModeComponent>(user, out var mode) && mode.IsInCombatMode)
             return false;
 
-        if (!HasComp<StrippingComponent>(user))
+        if (!HasComp<StrippingComponent>(user) || _hub.ProtectsGear(user, target.Owner))
             return false;
 
         _ui.OpenUi(target.Owner, StrippingUiKey.Key, user);

@@ -1,4 +1,5 @@
 using Content.Server.Administration.Managers;
+using Content.Server.Station.Components;
 using Content.Server.Station.Systems;
 using Content.Shared.Administration;
 using Content.Shared.CCVar;
@@ -11,12 +12,12 @@ using Robust.Shared.Prototypes;
 namespace Content.Server.GameTicking.Commands
 {
     [AnyCommand]
-    sealed class JoinGameCommand : IConsoleCommand
+    sealed partial class JoinGameCommand : IConsoleCommand
     {
-        [Dependency] private readonly IEntityManager _entManager = default!;
-        [Dependency] private readonly IPrototypeManager _prototypeManager = default!;
-        [Dependency] private readonly IAdminManager _adminManager = default!;
-        [Dependency] private readonly IConfigurationManager _cfg = default!;
+        [Dependency] private IEntityManager _entManager = default!;
+        [Dependency] private IPrototypeManager _prototypeManager = default!;
+        [Dependency] private IAdminManager _adminManager = default!;
+        [Dependency] private IConfigurationManager _cfg = default!;
 
         public string Command => "joingame";
         public string Description => "";
@@ -60,14 +61,22 @@ namespace Content.Server.GameTicking.Commands
             {
                 string id = args[0];
 
-                if (!int.TryParse(args[1], out var sid))
+                if (!NetEntity.TryParse(args[1], out var sid) ||
+                    !_entManager.TryGetEntity(sid, out var station) ||
+                    !_entManager.TryGetComponent<StationJobsComponent>(station, out var jobs) ||
+                    !_entManager.HasComponent<StationSpawningComponent>(station))
                 {
-                    shell.WriteError(Loc.GetString("shell-argument-must-be-number"));
+                    shell.WriteError(Loc.GetString("shell-invalid-entity-id"));
+                    return;
                 }
 
-                var station = _entManager.GetEntity(new NetEntity(sid));
-                var jobPrototype = _prototypeManager.Index<JobPrototype>(id);
-                if(stationJobs.TryGetJobSlot(station, jobPrototype, out var slots) == false || slots == 0)
+                if (!_prototypeManager.TryIndex<JobPrototype>(id, out var jobPrototype))
+                {
+                    shell.WriteError(Loc.GetString("cmd-addrole-role-not-found"));
+                    return;
+                }
+
+                if (!stationJobs.TryGetJobSlot(station.Value, jobPrototype, out var slots, jobs) || slots == 0)
                 {
                     shell.WriteLine($"{jobPrototype.LocalizedName} has no available slots.");
                     return;
@@ -78,7 +87,7 @@ namespace Content.Server.GameTicking.Commands
                     _adminManager.DeAdmin(player);
                 }
 
-                ticker.MakeJoinGame(player, station, id);
+                ticker.MakeJoinGame(player, station.Value, id);
                 return;
             }
 

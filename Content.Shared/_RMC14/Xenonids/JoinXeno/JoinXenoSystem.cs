@@ -15,18 +15,18 @@ using Robust.Shared.Timing;
 
 namespace Content.Shared._RMC14.Xenonids.JoinXeno;
 
-public sealed class JoinXenoSystem : EntitySystem
+public sealed partial class JoinXenoSystem : EntitySystem
 {
-    [Dependency] private readonly SharedActionsSystem _actions = default!;
-    [Dependency] private readonly IConfigurationManager _config = default!;
-    [Dependency] private readonly DialogSystem _dialog = default!;
-    [Dependency] private readonly SharedXenoHiveSystem _hive = default!;
-    [Dependency] private readonly LarvaQueueSystem _larvaQueue = default!;
-    [Dependency] private readonly INetManager _net = default!;
-    [Dependency] private readonly SharedRMCGameTickerSystem _rmcGameTicker = default!;
-    [Dependency] private readonly IGameTiming _timing = default!;
-    [Dependency] private readonly SharedGameTicker _gameTicker = default!;
-    [Dependency] private readonly SharedPopupSystem _popup = default!;
+    [Dependency] private SharedActionsSystem _actions = default!;
+    [Dependency] private IConfigurationManager _config = default!;
+    [Dependency] private DialogSystem _dialog = default!;
+    [Dependency] private SharedXenoHiveSystem _hive = default!;
+    [Dependency] private LarvaQueueSystem _larvaQueue = default!;
+    [Dependency] private INetManager _net = default!;
+    [Dependency] private SharedRMCGameTickerSystem _rmcGameTicker = default!;
+    [Dependency] private IGameTiming _timing = default!;
+    [Dependency] private SharedGameTicker _gameTicker = default!;
+    [Dependency] private SharedPopupSystem _popup = default!;
 
     public int ClientBurrowedLarva { get; private set; }
 
@@ -49,7 +49,6 @@ public sealed class JoinXenoSystem : EntitySystem
         {
             SubscribeLocalEvent<RMCPlayerJoinedLobbyEvent>(OnPlayerJoinedLobby);
             SubscribeLocalEvent<BurrowedLarvaChangedEvent>(OnBurrowedLarvaChanged);
-            SubscribeNetworkEvent<JoinBurrowedLarvaRequest>(OnJoinBurrowedLarva);
             SubscribeNetworkEvent<BurrowedLarvaStatusRequest>(OnBurrowedLarvaStatusRequest);
         }
 
@@ -65,20 +64,14 @@ public sealed class JoinXenoSystem : EntitySystem
 
     private void OnJoinXenoMapInit(Entity<JoinXenoComponent> ent, ref MapInitEvent args)
     {
-        _actions.AddAction(ent, ref ent.Comp.Action, ent.Comp.ActionId);
+        if (_hive.XenoJoinEnabled)
+            _actions.AddAction(ent, ref ent.Comp.Action, ent.Comp.ActionId);
     }
 
     private void OnJoinXenoAction(Entity<JoinXenoComponent> ent, ref JoinXenoActionEvent args)
     {
-        if (_net.IsClient)
+        if (_net.IsClient || !_hive.XenoJoinEnabled)
             return;
-
-        var denyQueuing = _config.GetCVar(RMCCVars.RMCLarvaQueueRoundstartDelaySeconds);
-        if (_gameTicker.RoundDuration().TotalSeconds <= denyQueuing)
-        {
-            _popup.PopupEntity($"Joining a hive while observing is disabled for the first {denyQueuing} seconds of the round.", args.Performer, args.Performer);
-            return;
-        }
 
         TryComp<ActorComponent>(ent, out var actor);
 
@@ -116,7 +109,7 @@ public sealed class JoinXenoSystem : EntitySystem
 
     public bool CanJoinXeno(EntityUid user)
     {
-        if (!TryComp<GhostComponent>(user, out var ghostComp))
+        if (!_hive.XenoJoinEnabled || !TryComp<GhostComponent>(user, out var ghostComp))
             return false;
 
         if (HasComp<JoinXenoCooldownIgnoreComponent>(user))
@@ -125,7 +118,7 @@ public sealed class JoinXenoSystem : EntitySystem
         // If the game has been going on longer than the death ignore time, then check how long since the ghost has died
         if (_gameTicker.RoundDuration() > _burrowedLarvaDeathIgnoreTime)
         {
-            var timeSinceDeath = _timing.CurTime.Subtract(ghostComp.TimeOfDeath);
+            var timeSinceDeath = _timing.RealTime.Subtract(ghostComp.TimeOfDeath);
 
             if (timeSinceDeath < _burrowedLarvaDeathTime)
             {
@@ -171,28 +164,6 @@ public sealed class JoinXenoSystem : EntitySystem
         SendLarvaStatus(null);
     }
 
-    private void OnJoinBurrowedLarva(JoinBurrowedLarvaRequest msg, EntitySessionEventArgs args)
-    {
-        if (!_rmcGameTicker.PlayerGameStatuses.TryGetValue(args.SenderSession.UserId, out var status) ||
-            status == PlayerGameStatus.JoinedGame)
-        {
-            return;
-        }
-
-        var query = EntityQueryEnumerator<CMDistressSignalRuleComponent>();
-        while (query.MoveNext(out var comp))
-        {
-            if (!TryComp(comp.Hive, out HiveComponent? hive) ||
-                !_hive.JoinBurrowedLarva((comp.Hive, hive), args.SenderSession))
-            {
-                continue;
-            }
-
-            _rmcGameTicker.PlayerJoinGame(args.SenderSession);
-            break;
-        }
-    }
-
     private void OnBurrowedLarvaStatusRequest(BurrowedLarvaStatusRequest msg, EntitySessionEventArgs args)
     {
         SendLarvaStatus(args.SenderSession);
@@ -232,12 +203,12 @@ public sealed class JoinXenoSystem : EntitySystem
         RaiseNetworkEvent(ev);
     }
 
-    public void ClientJoinLarva()
+    public void ClientJoinLarvaQueue()
     {
         if (_net.IsServer)
             return;
 
-        var ev = new JoinBurrowedLarvaRequest();
+        var ev = new JoinLarvaQueueRequest();
         RaiseNetworkEvent(ev);
     }
 }

@@ -1,0 +1,1204 @@
+using System;
+using System.IO;
+using System.Linq;
+using Content.Client.GameTicking.Managers;
+using Content.Server._RMC14.Rules.DistressSignal;
+using Content.Server._RMCPvE;
+using Content.Server.Database;
+using Content.Server.Explosion.EntitySystems;
+using Content.Server.GameTicking;
+using Content.Server.Ghost.Roles;
+using Content.Server.Ghost.Roles.Components;
+using Content.Server.Maps;
+using Content.Server.Mind;
+using Content.Server.Roles.Jobs;
+using Content.Server.Station.Systems;
+using Content.Server.Storage.EntitySystems;
+using Content.Server.Strip;
+using Content.Server.Voting.Managers;
+using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
+using Content.Shared._RMC14.Attachable.Components;
+using Content.Shared._RMC14.Attachable.Systems;
+using Content.Shared._RMC14.CCVar;
+using Content.Shared.Containers.ItemSlots;
+using Content.Shared.Weapons.Ranged.Components;
+using Content.Shared.Weapons.Ranged.Events;
+using Content.Shared.Weapons.Ranged.Systems;
+using Robust.Shared.Containers;
+using Content.Shared._RMC14.Rules;
+using Content.Shared._RMC14.Stamina;
+using Content.Shared._RMC14.Xenonids.Hive;
+using Content.Shared._RMC14.Xenonids.JoinXeno;
+using Content.Shared.Actions.Events;
+using Content.Shared.CCVar;
+using Content.Shared.Chemistry.EntitySystems;
+using Content.Shared.FixedPoint;
+using Content.Shared.Damage;
+using Content.Shared.Explosion.Components;
+using Content.Shared.GameTicking;
+using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Inventory;
+using Content.Shared.Movement.Components;
+using Content.Shared.Movement.Systems;
+using Content.Shared.Mobs;
+using Content.Shared.Mobs.Systems;
+using Content.Shared._RMC14.ParaDrop;
+using Content.Shared.Preferences;
+using Content.Shared.Pulling.Events;
+using Content.Shared.Roles;
+using Content.Shared.Stacks;
+using Content.Shared.Storage;
+using Content.Shared.Strip.Components;
+using Robust.Shared.Configuration;
+using Robust.Shared.Console;
+using Robust.Shared.ContentPack;
+using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
+using Robust.Shared.Map;
+using Robust.Shared.Maths;
+using Robust.Shared.Prototypes;
+using Robust.Shared.Utility;
+using Robust.UnitTesting;
+
+namespace Content.IntegrationTests._RMC14;
+
+[TestFixture]
+public sealed class PveStagingTest
+{
+    private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
+
+    [Test]
+    public async Task CrashRecovery()
+    {
+        var root = Environment.GetEnvironmentVariable("PVE_CRASH_DIR");
+        if (root == null)
+            Assert.Ignore("Run in an isolated testhost with persistent UserData");
+
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings
+        {
+            Destructive = true, InLobby = true, Map = string.Empty,
+        });
+        var server = pair.Server;
+        var votes = server.ResolveDependency<IVoteManager>();
+        var resources = server.ResolveDependency<IResourceManager>();
+        var ticker = server.System<GameTicker>();
+        var host = server.ResolveDependency<IConsoleHost>();
+        var cfg = server.ResolveDependency<IConfigurationManager>();
+        await server.WaitPost(() =>
+        {
+            // Pool servers default to volatile UserData. Mount the engine's real disk provider.
+            resources.GetType().GetMethod("Initialize", [typeof(string), typeof(bool)])!.Invoke(resources, [root!, true]);
+            using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
+            cfg.LoadFromTomlStream(file);
+            ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
+            foreach (var vote in votes.ActiveVotes.ToArray())
+                vote.Cancel();
+            votes.Update();
+        });
+        // The pool otherwise generates a new account for every process.
+        var account = new Robust.Shared.Network.NetUserId(Guid.Parse("f2677935-3ff2-4662-814d-984a542b1ef9"));
+        ((System.Collections.Generic.IDictionary<string, Robust.Shared.Network.NetUserId>)server.DummyUsers).Add("Recovery", account);
+        var player = await server.AddDummySession("Recovery");
+        await pair.RunTicksSync(5);
+        await pair.SetJobPriority(Rifleman, JobPriority.High, account);
+        await server.WaitPost(() => ticker.ToggleReadyAll(true));
+        await pair.WaitCommand("startround");
+        var user = player.AttachedEntity!.Value;
+        var hands = server.System<SharedHandsSystem>();
+        var stacks = server.System<SharedStackSystem>();
+        var files = resources.UserData;
+        var directory = new ResPath($"/pve-stash/{account.UserId:N}");
+        var phase = Environment.GetEnvironmentVariable("PVE_CRASH_PHASE");
+        var containers = server.System<SharedContainerSystem>();
+        var attachments = server.System<AttachableHolderSystem>();
+        var guns = server.System<SharedGunSystem>();
+        EntityUid Magazine(EntityUid gun) => containers.GetContainer(gun, "gun_magazine").ContainedEntities.Single();
+        EntityUid Underbarrel(EntityUid gun) => containers.GetContainer(gun, "rmc-aslot-underbarrel").ContainedEntities.Single();
+        void LoadRound(EntityUid gun, string proto)
+        {
+            var module = server.EntMan.HasComponent<BallisticAmmoProviderComponent>(gun) ? gun : Underbarrel(gun);
+            var round = server.EntMan.SpawnEntity(proto, server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+            Assert.That(guns.TryAmmoInsert(module, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(module),
+                round, user, gun, 0), Is.True, proto);
+        }
+        void CheckRounds(EntityUid gun, params string[] expected)
+        {
+            var module = server.EntMan.HasComponent<BallisticAmmoProviderComponent>(gun) ? gun : Underbarrel(gun);
+            var ammo = new GetAmmoCountEvent();
+            server.EntMan.EventBus.RaiseLocalEvent(module, ref ammo);
+            Assert.That(ammo.Count, Is.EqualTo(expected.Length));
+            var take = new TakeAmmoEvent(expected.Length, [], server.EntMan.GetComponent<TransformComponent>(user).Coordinates, null);
+            server.EntMan.EventBus.RaiseLocalEvent(module, take);
+            Assert.That(take.Ammo.Select(a => server.EntMan.GetComponent<MetaDataComponent>(a.Entity!.Value).EntityPrototype?.ID), Is.EqualTo(expected));
+            foreach (var round in take.Ammo)
+                server.EntMan.DeleteEntity(round.Entity!.Value);
+        }
+        void CheckWeapon(EntityUid gun, EntityUid spare)
+        {
+            Assert.That(server.EntMan.GetComponent<MetaDataComponent>(Magazine(gun)).EntityPrototype?.ID, Is.EqualTo("RMCMagazinePistolM1984AP"));
+            var round = containers.GetContainer(gun, "rmc_gun_chamber").ContainedEntities.Single();
+            Assert.That(server.EntMan.GetComponent<MetaDataComponent>(round).EntityPrototype?.ID, Is.EqualTo("CMCartridgePistol9mm"));
+            var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
+            foreach (var (slot, proto) in new[] { ("rmc-aslot-rail", "RMCAttachmentS5RedDotSight"), ("rmc-aslot-barrel", "RMCAttachmentSuppressor"), ("rmc-aslot-underbarrel", "RMCAttachmentLaserSight") })
+            {
+                Assert.That(attachments.TryGetAttachable((gun, holder), slot, out var mod), Is.True);
+                Assert.That(server.EntMan.GetComponent<MetaDataComponent>(mod.Owner).EntityPrototype?.ID, Is.EqualTo(proto));
+            }
+            foreach (var (mag, count) in new[] { (Magazine(gun), 5), (spare, 9) })
+            {
+                var ammo = new GetAmmoCountEvent();
+                server.EntMan.EventBus.RaiseLocalEvent(mag, ref ammo);
+                Assert.That(ammo.Count, Is.EqualTo(count));
+            }
+        }
+        await server.WaitPost(() =>
+        {
+            var shell = new ConsoleShell(host, player, false);
+            void Stash(params string[] args) => host.AvailableCommands["pvestash"].Execute(shell, string.Join(" ", args), args);
+            if (phase == "start")
+            {
+                var rifle = server.EntMan.SpawnEntity("RMCWeaponRifleM54CFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                var rifleHolder = server.EntMan.GetComponent<AttachableHolderComponent>(rifle);
+                var brake = server.EntMan.SpawnEntity("RMCAttachmentExtendedCompensator", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                Assert.That(attachments.Attach((rifle, rifleHolder), brake, user), Is.True);
+                LoadRound(rifle, "CMGrenadeSmoke");
+                LoadRound(rifle, "CMGrenadeHighExplosive");
+                var rifleMag = Magazine(rifle);
+                guns.SetBallisticUnspawned((rifleMag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(rifleMag)), 0);
+                Assert.That(hands.TryPickup(user, rifle), Is.True);
+                Stash("put");
+                Assert.That(hands.GetActiveItem(user), Is.Null, "Store M54C");
+                var file = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                Stash("take", Path.GetFileNameWithoutExtension(file));
+                var restored = hands.GetActiveItem(user)!.Value;
+                var empty = new GetAmmoCountEvent();
+                server.EntMan.EventBus.RaiseLocalEvent(Magazine(restored), ref empty);
+                Assert.That(empty.Count, Is.Zero);
+                var muzzle = containers.GetContainer(restored, "rmc-aslot-barrel").ContainedEntities.Single();
+                Assert.That(server.EntMan.GetComponent<MetaDataComponent>(muzzle).EntityPrototype?.ID, Is.EqualTo("RMCAttachmentExtendedCompensator"));
+                foreach (var slot in new[] { "rmc-aslot-stock", "rmc-aslot-underbarrel" })
+                    Assert.That(containers.GetContainer(restored, slot).Count, Is.EqualTo(1));
+                CheckRounds(restored, "CMGrenadeHighExplosive", "CMGrenadeSmoke");
+                server.EntMan.DeleteEntity(restored);
+
+                var coords = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                EntityUid Withdraw(EntityUid target)
+                {
+                    var id = server.EntMan.GetComponent<MetaDataComponent>(target).EntityPrototype!.ID;
+                    Assert.That(hands.TryPickup(user, target), Is.True, id);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var result = hands.GetActiveItem(user)!.Value;
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(result).EntityPrototype?.ID, Is.EqualTo(id));
+                    return result;
+                }
+
+                foreach (var id in new[] { "CMCartridgePistol9mm", "CMCartridgeRifle10x24mmAP", "CMCartridge10x20mm", "CMShellShotgunBuckshot1" })
+                    server.EntMan.DeleteEntity(Withdraw(server.EntMan.SpawnEntity(id, coords)));
+
+                var boxes = server.System<BulletBoxSystem>();
+                foreach (var (id, left) in new[] { ("RMCBoxBulletsRifleAP", 37), ("RMCBoxBulletsSMG", 0), ("RMCBoxBulletsPistolEmpty", 13) })
+                {
+                    var supply = server.EntMan.SpawnEntity(id, coords);
+                    Assert.That(boxes.TrySetAmount((supply, server.EntMan.GetComponent<BulletBoxComponent>(supply)), left), Is.True);
+                    var loaded = Withdraw(supply);
+                    Entity<BulletBoxComponent> saved = (loaded, server.EntMan.GetComponent<BulletBoxComponent>(loaded));
+                    if (left > 0)
+                        Assert.That(boxes.TryConsume(saved, left), Is.True);
+                    Assert.That(boxes.TryConsume(saved, 1), Is.False, id);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+
+                foreach (var kind in new[] { "Buckshot", "Slugs", "Incendiary", "Beanbag", "Flechette", "IncendiaryBuckshot" })
+                {
+                    var carton = server.EntMan.SpawnEntity("RMCBoxShotgun" + kind, coords);
+                    var piles = server.EntMan.GetComponent<StorageComponent>(carton).StoredItems.Keys.ToArray();
+                    stacks.SetCount(piles[0], 2);
+                    server.EntMan.DeleteEntity(piles[1]);
+                    var loaded = Withdraw(carton);
+                    var saved = server.EntMan.GetComponent<StorageComponent>(loaded).StoredItems.Keys;
+                    Assert.That(saved.Select(p => stacks.GetCount(p)), Is.EquivalentTo(new[] { 2, 5, 5, 5 }), kind);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+
+                var stripped = server.EntMan.SpawnEntity("RMCWeaponRifleM54CStripped", coords);
+                var shotgun = server.EntMan.SpawnEntity("RMCAttachmentU7UnderbarrelShotgun", coords);
+                Assert.That(attachments.Attach((stripped, server.EntMan.GetComponent<AttachableHolderComponent>(stripped)), shotgun, user), Is.True);
+                guns.SetBallisticUnspawned((shotgun, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(shotgun)), 1);
+                LoadRound(stripped, "CMShellShotgunBuckshot");
+                Assert.That(hands.TryPickup(user, stripped), Is.True);
+                Stash("put");
+                var shotgunFile = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                Stash("take", Path.GetFileNameWithoutExtension(shotgunFile));
+                var returned = hands.GetActiveItem(user)!.Value;
+                CheckRounds(returned, "CMShellShotgunBuckshot", "CMShellShotgunBuckshot");
+                server.EntMan.DeleteEntity(returned);
+
+                var solutions = server.System<SharedSolutionContainerSystem>();
+                foreach (var (module, tank, reagent, remaining) in new[]
+                {
+                    ("RMCAttachmentMiniFlamethrower", "rmc_flamer_tank", "RMCNapalmUT", 17),
+                    ("RMCAttachmentMiniFlamethrower", "rmc_flamer_tank", "WeldingFuel", 9),
+                    ("RMCAttachmentUnderbarrelExtinguisher", "spray", "Water", 35),
+                    ("RMCAttachmentUnderbarrelExtinguisher", "spray", "Water", 0),
+                })
+                {
+                    var gun = server.EntMan.SpawnEntity("RMCWeaponRifleM54CStripped", coords);
+                    var part = server.EntMan.SpawnEntity(module, coords);
+                    Assert.That(attachments.Attach((gun, server.EntMan.GetComponent<AttachableHolderComponent>(gun)), part, user), Is.True, module);
+                    Assert.That(solutions.TryGetSolution(part, tank, out var source, out var fluid), Is.True);
+                    var amount = FixedPoint2.New(remaining);
+                    if (reagent == "WeldingFuel")
+                    {
+                        solutions.SplitSolution(source!.Value, fluid!.Volume);
+                        Assert.That(solutions.TryAddReagent(source.Value, reagent, amount), Is.True);
+                    }
+                    else
+                        solutions.SplitSolution(source!.Value, fluid!.Volume - amount);
+                    Assert.That(hands.TryPickup(user, gun), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    Assert.That(solutions.TryGetSolution(Underbarrel(loaded), tank, out _, out var contentsAfter), Is.True);
+                    Assert.That(contentsAfter!.Volume, Is.EqualTo(amount), module);
+                    Assert.That(contentsAfter.GetTotalPrototypeQuantity(reagent), Is.EqualTo(amount), reagent);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+
+                foreach (var (model, rail, barrel, under) in new[]
+                {
+                    ("CMWeaponPistolM1984", "RMCAttachmentS5MicroRedDotSight", "RMCAttachmentSuppressorCompact", "RMCAttachmentBurstFireAssembly"),
+                    ("CMWeaponPistolM1984", "RMCAttachmentRailFlashlight", "RMCAttachmentRecoilCompensator", "RMCAttachmentLaserSight"),
+                    ("RMCWeaponRifleM54CStripped", "RMCAttachmentS84xTelescopicScope", "RMCAttachmentBarrelCharger", "RMCAttachmentBipod"),
+                    ("RMCWeaponRifleM54CStripped", "RMCAttachmentS42xTelescopicMiniscope", "RMCM5Bayonet", "RMCAttachmentGyroscopicStabilizer"),
+                    ("RMCWeaponRifleM54CStripped", "RMCAttachmentMagneticHarness", "RMCAttachmentSuppressor", "RMCAttachmentFlashlightGrip"),
+                })
+                {
+                    var gun = server.EntMan.SpawnEntity(model, coords);
+                    var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
+                    var modules = new[] { ("rmc-aslot-rail", rail), ("rmc-aslot-barrel", barrel), ("rmc-aslot-underbarrel", under) };
+                    foreach (var (slot, proto) in modules)
+                        Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, coords), user, slot), Is.True, proto);
+                    Assert.That(hands.TryPickup(user, gun), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    foreach (var (slot, proto) in modules)
+                    {
+                        var module = containers.GetContainer(loaded, slot).ContainedEntities.Single();
+                        Assert.That(server.EntMan.GetComponent<MetaDataComponent>(module).EntityPrototype?.ID, Is.EqualTo(proto));
+                    }
+                    server.EntMan.DeleteEntity(loaded);
+                }
+                foreach (var model in new[] { "WeaponShotgunM42A1", "WeaponShotgunM42A2", "RMCWeaponShotgunM42A2Filled" })
+                {
+                    var pump = server.EntMan.SpawnEntity(model, coords);
+                    var filled = model == "RMCWeaponShotgunM42A2Filled";
+                    if (filled)
+                        guns.SetBallisticUnspawned((pump, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(pump)), 1);
+                    else
+                        LoadRound(pump, "CMShellShotgunBuckshot");
+                    LoadRound(pump, "CMShellShotgunSlugs");
+                    Assert.That(hands.TryPickup(user, pump), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(loaded).EntityPrototype?.ID, Is.EqualTo(model));
+                    CheckRounds(loaded, "CMShellShotgunSlugs", "CMShellShotgunBuckshot");
+                    server.EntMan.DeleteEntity(loaded);
+                }
+                var slots = server.System<ItemSlotsSystem>();
+                foreach (var (weapon, magazine, cartridge, capacity) in new[]
+                {
+                    ("WeaponSMGM63", "CMMagazineSMGM63", "CMCartridge10x20mm", 48),
+                    ("WeaponSMGM63", "CMMagazineSMGM63AP", "CMCartridge10x20mmAP", 48),
+                    ("WeaponSMGM63", "CMMagazineSMGM63Ext", "CMCartridge10x20mm", 72),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63Rubber", "RMCCartridge10x20mmRubber", 48),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63HEAP", "RMCCartridge10x20mmHEAP", 48),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63WP", "RMCCartridge10x20mmWP", 48),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63Incendiary", "RMCCartridge10x20mmIncendiary", 48),
+                    ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984AP", "CMCartridgePistolM77AP", 12),
+                    ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984HP", "RMCCartridgePistol9mmHP", 12),
+                    ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984Rubber", "RMCCartridgePistol9mmRubber", 12),
+                    ("RMCWeaponRifleM54C", "CMMagazineRifleM54CAP", "CMCartridgeRifle10x24mmAP", 40),
+                    ("RMCWeaponRifleM54C", "RMCMagazineRifleM54CIncendiary", "RMCCartridgeRifle10x24mmIncendiary", 40),
+                    ("RMCWeaponRifleM54C", "RMCMagazineRifleM54CHEAP", "RMCCartridgeRifle10x24mmHEAP", 40),
+                    ("RMCWeaponRifleM54C", "RMCMagazineRifleM54CWP", "RMCCartridgeRifle10x24mmWP", 40),
+                    ("RMCWeaponRifleM54C", "CMMagazineRifleM54CExt", "CMCartridgeRifle10x24mm", 60),
+                })
+                {
+                    var gun = server.EntMan.SpawnEntity(weapon, coords);
+                    var mag = server.EntMan.SpawnEntity(magazine, coords);
+                    Assert.That(slots.TryInsert(gun, "gun_magazine", mag, null), Is.True, magazine);
+                    Assert.That(slots.TryEject(gun, "gun_magazine", null, out _), Is.True);
+                    Assert.That(slots.TryInsert(gun, "gun_magazine", mag, null), Is.True);
+                    Assert.That(hands.TryPickup(user, gun), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    var round = containers.GetContainer(loaded, "rmc_gun_chamber").ContainedEntities.Single();
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(round).EntityPrototype?.ID, Is.EqualTo(cartridge));
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(Magazine(loaded)).EntityPrototype?.ID, Is.EqualTo(magazine));
+                    var ammo = new GetAmmoCountEvent();
+                    server.EntMan.EventBus.RaiseLocalEvent(Magazine(loaded), ref ammo);
+                    Assert.That(ammo.Count, Is.EqualTo(capacity - 1), magazine);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+                foreach (var count in new[] { 3, 7 })
+                {
+                    var item = server.EntMan.SpawnEntity("CMGauze10", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                    stacks.SetCount(item, count);
+                    Assert.That(hands.TryPickup(user, item), Is.True);
+                    Stash("put");
+                }
+            }
+            Stash("list");
+            var entries = files.DirectoryEntries(directory).Where(f => f.EndsWith(".yml")).ToArray();
+            if (phase is "settled" or "unloaded")
+            {
+                if (phase == "settled")
+                {
+                    Assert.That(entries, Is.Empty);
+                    var personal = server.EntMan.SpawnEntity("CMGauze10", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                    stacks.SetCount(personal, 8);
+                    Assert.That(hands.TryPickup(user, personal), Is.True);
+                    Stash("put");
+                    var original = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    File.WriteAllText(Path.Combine(root!, "personal"), original);
+                    Stash("take", Path.GetFileNameWithoutExtension(original));
+                    var raids = server.System<PveRaidSystem>();
+                    Assert.That(raids.SquadOrder(user, new[] { "contract", "disk" }), Is.True);
+                    Assert.That(raids.SquadOrder(user, new[] { "ready" }), Is.True);
+                    Assert.That(raids.TryDeploy(user, out _), Is.True);
+                    return;
+                }
+
+                var originalFile = File.ReadAllText(Path.Combine(root!, "personal"));
+                Assert.That(entries, Has.Length.EqualTo(3), "Restore both held items and the worn pack");
+                Assert.That(entries, Does.Contain(originalFile));
+                Stash("take", Path.GetFileNameWithoutExtension(originalFile));
+                Assert.That(stacks.GetCount(hands.GetActiveItem(user)!.Value), Is.EqualTo(2));
+                Assert.That(hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last()), Is.True);
+                var gear = entries.Where(f => f != originalFile).ToArray();
+                Stash("take", Path.GetFileNameWithoutExtension(gear[0]));
+                var first = hands.GetActiveItem(user)!.Value;
+                Assert.That(hands.TryDrop(user, first), Is.True);
+                Stash("take", Path.GetFileNameWithoutExtension(gear[1]));
+                var second = hands.GetActiveItem(user)!.Value;
+                var firstIsPack = server.EntMan.HasComponent<StorageComponent>(first);
+                CheckRounds(firstIsPack ? second : first, "CMGrenadeSmoke", "CMGrenadeFrag");
+                if (firstIsPack)
+                {
+                    Assert.That(hands.TryDrop(user, second), Is.True);
+                    Assert.That(hands.TryPickup(user, first), Is.True);
+                }
+                var recovered = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
+                var contents = recovered.StoredItems.Keys.ToDictionary(item =>
+                    server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype!.ID);
+                Assert.That(contents.Count, Is.EqualTo(7));
+                CheckWeapon(contents["CMWeaponPistolM1984"], contents["CMMagazinePistolM1984"]);
+                Assert.That(stacks.GetCount(contents["CMGauze10"]), Is.EqualTo(4));
+                Assert.That(stacks.GetCount(contents["CMOintment10"]), Is.EqualTo(5));
+                Assert.That(stacks.GetCount(contents["CMBurnKit10"]), Is.EqualTo(3));
+                Assert.That(stacks.GetCount(contents["CMTraumaKit10"]), Is.EqualTo(7));
+                Assert.That(server.System<SharedSolutionContainerSystem>().TryGetSolution(
+                    contents["CMInaprovalineAutoInjector"], "pen", out _, out var solution), Is.True);
+                Assert.That(solution!.GetTotalPrototypeQuantity("CMInaprovaline"), Is.EqualTo(FixedPoint2.New(60)));
+                Stash("put");
+                var saved = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                Stash("take", Path.GetFileNameWithoutExtension(saved));
+                var unpacked = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
+                Assert.That(unpacked.StoredItems.Count, Is.EqualTo(7));
+                EntityUid Find(string proto) => unpacked.StoredItems.Keys.Single(item =>
+                    server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID == proto);
+                CheckWeapon(Find("CMWeaponPistolM1984"), Find("CMMagazinePistolM1984"));
+                Stash("list");
+                Assert.That(files.DirectoryEntries(directory).Any(f => f.EndsWith(".yml")), Is.False);
+
+                // The development hub already has a stocked kit elsewhere on the same grid.
+                var spawn = server.EntMan.GetComponent<TransformComponent>(user);
+                var restored = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
+                var kits = 0;
+                var cargo = 0;
+                while (restored.MoveNext(out var uid, out var storage, out var xf))
+                {
+                    if (xf.MapID != ticker.DefaultMap || xf.ParentUid != spawn.ParentUid ||
+                        (xf.LocalPosition - spawn.LocalPosition).LengthSquared() > 0.25f)
+                        continue;
+                    var proto = server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID;
+                    if (proto == "CMFirstAidKitFilled" && storage.StoredItems.Count == 5)
+                        kits++;
+                    if (proto == "CMBackpackMarine" && storage.StoredItems.Count == 1 &&
+                        stacks.GetCount(storage.StoredItems.Keys.Single()) == 6)
+                        cargo++;
+                }
+                Assert.That(cargo, Is.EqualTo(1), "Missing or duplicated cargo after unloading crash");
+                Assert.That(kits, Is.EqualTo(1), "Missing or duplicated contract payout");
+                Assert.That(files.DirectoryEntries(directory.Directory).Any(f => f.EndsWith(".delivery")), Is.False);
+                return;
+            }
+            Assert.That(entries, Has.Length.EqualTo(2));
+            var counts = new System.Collections.Generic.List<int>();
+            foreach (var file in entries)
+            {
+                Stash("take", Path.GetFileNameWithoutExtension(file));
+                counts.Add(stacks.GetCount(hands.GetActiveItem(user)!.Value));
+                hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last());
+            }
+            Assert.That(counts, Is.EquivalentTo(new[] { 3, 7 }));
+            Assert.That(server.System<PveRaidSystem>().TryDeploy(user, out _), Is.True);
+        });
+        if (phase == "settled")
+        {
+            await pair.RunSeconds(6);
+            var transform = server.System<SharedTransformSystem>();
+            var map = server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value;
+            var raid = server.EntMan.GetComponent<PveRaidMapComponent>(map);
+            var raids = server.System<PveRaidSystem>();
+            await server.WaitPost(() =>
+            {
+                stacks.SetCount(hands.GetActiveItem(user)!.Value, 2);
+                var inventory = server.System<InventorySystem>();
+                Assert.That(inventory.TryUnequip(user, "back"), Is.True);
+                var site = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                var bag = server.EntMan.SpawnEntity("CMBackpackMarine", site);
+                foreach (var (proto, amount) in new[] { ("CMGauze10", 4), ("CMOintment10", 5), ("CMBurnKit10", 3), ("CMTraumaKit10", 7) })
+                {
+                    var supply = server.EntMan.SpawnEntity(proto, site);
+                    stacks.SetCount(supply, amount);
+                    Assert.That(server.System<StorageSystem>().Insert(bag, supply, out _, out _), Is.True, proto);
+                }
+                var injector = server.EntMan.SpawnEntity("CMInaprovalineAutoInjector", site);
+                var solutions = server.System<SharedSolutionContainerSystem>();
+                Assert.That(solutions.TryGetSolution(injector, "pen", out var dose, out _), Is.True);
+                solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
+                Assert.That(server.System<StorageSystem>().Insert(bag, injector, out _, out _), Is.True);
+                var gun = server.EntMan.SpawnEntity("CMWeaponPistolM1984", site);
+                var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
+                foreach (var proto in new[] { "RMCAttachmentS5RedDotSight", "RMCAttachmentSuppressor", "RMCAttachmentLaserSight" })
+                    Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, site), user), Is.True, proto);
+                var slots = server.System<ItemSlotsSystem>();
+                Assert.That(slots.TryEject(gun, "gun_magazine", null, out var magOut), Is.True);
+                server.EntMan.DeleteEntity(magOut!.Value);
+                var ap = server.EntMan.SpawnEntity("RMCMagazinePistolM1984AP", site);
+                Assert.That(slots.TryInsert(gun, "gun_magazine", ap, null), Is.True);
+                var spare = server.EntMan.SpawnEntity("CMMagazinePistolM1984", site);
+                foreach (var (mag, count) in new[] { (Magazine(gun), 5), (spare, 9) })
+                    guns.SetBallisticUnspawned((mag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(mag)), count);
+                CheckWeapon(gun, spare);
+                Assert.That(server.System<StorageSystem>().Insert(bag, gun, out _, out _), Is.True);
+                Assert.That(server.System<StorageSystem>().Insert(bag, spare, out _, out _), Is.True);
+                Assert.That(inventory.TryEquip(user, bag, "back"), Is.True);
+                var rifle = server.EntMan.SpawnEntity("RMCWeaponRifleM54CFilled", site);
+                LoadRound(rifle, "CMGrenadeFrag");
+                LoadRound(rifle, "CMGrenadeSmoke");
+                Assert.That(hands.TryPickupAnyHand(user, rifle), Is.True);
+                transform.SetCoordinates(user, new EntityCoordinates(map, 8.5f, 14.5f));
+                Assert.That(raids.TryCall(user), Is.True);
+            });
+            await pair.RunSeconds(3);
+            await server.WaitPost(() =>
+            {
+                var bay = new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f);
+                transform.SetCoordinates(user, bay);
+                transform.SetCoordinates(raid.FlightLog!.Value, bay);
+                var pack = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
+                var gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
+                stacks.SetCount(gauze, 6);
+                Assert.That(server.System<StorageSystem>().Insert(pack, gauze, out _, out _), Is.True);
+                Assert.That(raids.TryReturn(user), Is.True);
+                transform.OnGlobalMoveEvent += (ref MoveEvent ev) =>
+                {
+                    if (ev.Sender != pack || ev.NewPosition.EntityId != raid.Home.EntityId)
+                        return;
+                    File.WriteAllText(Path.Combine(root!, "unloading"), "ready");
+                    System.Diagnostics.Process.GetCurrentProcess().Kill();
+                };
+            });
+            await pair.RunSeconds(6);
+            Assert.Fail("Cargo never reached the hub");
+        }
+        else if (phase != "unloaded")
+        {
+            await pair.RunSeconds(6);
+            var map = server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value;
+            Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(map), Is.True);
+            Assert.That(files.DirectoryEntries(directory).Count(f => f.EndsWith(".raid")), Is.EqualTo(2));
+            if (phase == "start")
+            {
+                await server.WaitPost(() => stacks.SetCount(hands.GetActiveItem(user)!.Value, 1));
+                File.WriteAllText(Path.Combine(root!, "landed"), "ready");
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+            }
+            // An interrupted cleanup must not resurrect the unremoved half of a settled raid.
+            var snapshots = files.DirectoryEntries(directory).Where(f => f.EndsWith(".raid")).ToArray();
+            var stale = directory / snapshots[0];
+            var snapshot = files.ReadAllText(stale);
+            await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(user, MobState.Dead));
+            await pair.RunTicksSync(5);
+            Assert.That(server.EntMan.EntityExists(map), Is.False);
+            files.WriteAllText(stale, snapshot);
+        }
+        await pair.CleanReturnAsync();
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task JoinStaging(bool late, bool casualties)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings
+        {
+            Destructive = true,
+            InLobby = true,
+            // Clear the pool's command-line override (Empty) before loading the profile.
+            Map = string.Empty,
+        });
+        var server = pair.Server;
+        var ticker = server.System<GameTicker>();
+        var host = server.ResolveDependency<IConsoleHost>();
+        var maps = server.ResolveDependency<IGameMapManager>();
+        var cfg = server.ResolveDependency<IConfigurationManager>();
+        var stations = server.System<StationSystem>();
+        // The integration console turns WriteError into an assertion before the host logs it.
+        async Task Reject(string command, string error, params string[] args)
+        {
+            await server.WaitAssertion(() =>
+            {
+                var shell = new ConsoleShell(host, pair.Player!, false);
+                Assert.That(() => host.AvailableCommands[command].Execute(shell, string.Join(" ", args), args),
+                    Throws.TypeOf<AssertionException>().With.Message.Contains(Loc.GetString(error)));
+            });
+        }
+
+        await pair.SetJobPriority(Rifleman, JobPriority.High);
+        await server.WaitPost(() =>
+        {
+            using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
+            cfg.LoadFromTomlStream(file);
+            ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
+        });
+        var lobby = pair.Client.System<ClientGameTicker>();
+        await pair.WaitClientCommand("toggleready True");
+        Assert.That(lobby.AreWeReady, Is.True);
+        if (late)
+        {
+            await Reject("toggleready", "shell-argument-must-be-boolean", "invalid");
+            Assert.That(lobby.AreWeReady, Is.True);
+            await pair.WaitClientCommand("toggleready False");
+            Assert.That(lobby.AreWeReady, Is.False);
+        }
+        // The pool starts the default lobby before pve.toml disables voting.
+        var votes = server.ResolveDependency<IVoteManager>();
+        await server.WaitPost(() =>
+        {
+            foreach (var vote in votes.ActiveVotes.ToArray())
+                vote.Cancel();
+            votes.Update();
+        });
+        var peers = await server.AddDummySessions(late ? 0 : 4);
+        if (!late)
+        {
+            await pair.RunTicksSync(5);
+            foreach (var peer in peers)
+                await pair.SetJobPriority(Rifleman, JobPriority.High, peer.UserId);
+            await server.WaitPost(() => ticker.ToggleReadyAll(true));
+        }
+        await pair.WaitCommand("startround");
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
+            Assert.That(ticker.CurrentPreset?.ID, Is.EqualTo("RMCPvE"));
+            Assert.That(maps.GetSelectedMap()?.ID, Is.EqualTo("RMCPvEStaging"));
+            Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
+            Assert.That(server.EntMan.Count<CMDistressSignalRuleComponent>(), Is.Zero);
+            Assert.That(server.EntMan.Count<RMCPlanetComponent>(), Is.Zero);
+            Assert.That(cfg.GetCVar(RMCCVars.RMCXenoJoinEnabled), Is.False);
+            if (late)
+            {
+                Assert.That(pair.Player!.AttachedEntity, Is.Null);
+                var hive = server.EntMan.SpawnEntity("CMXenoHive", MapCoordinates.Nullspace);
+                var queue = server.System<LarvaQueueSystem>();
+                var user = pair.Player!.UserId;
+                queue.AddToLarvaQueueFront((hive, server.EntMan.GetComponent<HiveComponent>(hive)), user);
+                Assert.That(queue.IsAlreadyQueued(user, hive), Is.False);
+                server.EntMan.DeleteEntity(hive);
+            }
+        });
+        if (late)
+        {
+            Assert.That(lobby.DisallowedLateJoin, Is.False);
+            var station = lobby.StationNames.Keys.Single();
+            Assert.That(lobby.JobsAvailable[station].Keys, Is.EquivalentTo(new[] { Rifleman }));
+            await Reject("joingame", "shell-invalid-entity-id", Rifleman.Id, "invalid");
+            await Reject("joingame", "cmd-addrole-role-not-found", "UnknownJob", station.ToString());
+            await pair.WaitClientCommand($"joingame CMDoctor {station}");
+            await server.WaitAssertion(() => Assert.That(pair.Player!.AttachedEntity, Is.Null));
+            await pair.WaitClientCommand($"joingame {Rifleman.Id} {station}");
+        }
+        await server.WaitAssertion(() =>
+        {
+            var player = pair.Player!;
+            Assert.That(player.AttachedEntity, Is.Not.Null);
+            var body = player.AttachedEntity!.Value;
+            Assert.That(stations.GetOwningStation(body), Is.EqualTo(stations.GetStations().Single()));
+            Assert.That(server.EntMan.GetComponent<TransformComponent>(body).MapID, Is.EqualTo(ticker.DefaultMap));
+            Assert.That(server.System<MindSystem>().TryGetMind(player.UserId, out var mind, out _), Is.True);
+            Assert.That(server.System<JobSystem>().MindTryGetJobId(mind, out var job), Is.True);
+            Assert.That(job, Is.EqualTo(Rifleman));
+
+            var damage = server.System<DamageableSystem>();
+            var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } };
+            var health = server.EntMan.GetComponent<DamageableComponent>(body);
+            var initial = health.TotalDamage;
+            damage.TryChangeDamage(body, hit, ignoreResistances: true);
+            Assert.That(health.TotalDamage, Is.EqualTo(initial));
+            var staminaSystem = server.System<RMCStaminaSystem>();
+            var stamina = server.EntMan.GetComponent<RMCStaminaComponent>(body);
+            var initialStamina = stamina.Current;
+            staminaSystem.DoStaminaDamage(body, 5, visual: false);
+            Assert.That(stamina.Current, Is.EqualTo(initialStamina));
+            var disarm = new DisarmAttemptEvent(body, body);
+            server.EntMan.EventBus.RaiseLocalEvent(body, ref disarm);
+            Assert.That(disarm.Cancelled, Is.True);
+
+            if (late)
+            {
+                var mapSystem = server.System<SharedMapSystem>();
+                var transform = server.System<SharedTransformSystem>();
+                var home = server.EntMan.GetComponent<TransformComponent>(body).Coordinates;
+                var other = server.EntMan.SpawnEntity("CMMobHuman", home);
+                var strip = server.System<StrippableSystem>();
+                var target = server.EntMan.GetComponent<StrippableComponent>(body);
+                Assert.That(strip.TryOpenStrippingUi(other, (body, target), true), Is.False);
+                var inventory = server.System<InventorySystem>();
+                Assert.That(inventory.CanUnequip(body, "id", out _), Is.True);
+                Assert.That(inventory.CanUnequip(other, body, "id", out var reason), Is.False);
+                Assert.That(reason, Is.EqualTo("rmc-pve-hub-personal-gear"));
+                var pull = new BeingPulledAttemptEvent(other, body);
+                server.EntMan.EventBus.RaiseLocalEvent(body, pull);
+                Assert.That(pull.Cancelled, Is.True);
+
+                var storage = server.System<StorageSystem>();
+                var pack = server.EntMan.SpawnEntity("CMBackpackMarine", home);
+                var bag = server.EntMan.GetComponent<StorageComponent>(pack);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.True);
+                // JobCMRifleman includes a mandatory satchel before starting gear.
+                Assert.That(inventory.TryUnequip(body, "back"), Is.True);
+                Assert.That(inventory.TryEquip(body, pack, "back"), Is.True);
+                Assert.That(storage.CanInteract(body, (pack, bag)), Is.True);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.False);
+
+                var triggers = server.System<TriggerSystem>();
+                var grenade = server.EntMan.SpawnEntity("CMGrenadeHighExplosive", home);
+                Assert.That(storage.Insert(pack, grenade, out _, out var denied, user: other), Is.False);
+                Assert.That(bag.Container.ContainedEntities, Is.Empty);
+                Assert.That(storage.CanInsert(pack, grenade, other, out denied), Is.False);
+                Assert.That(denied, Is.EqualTo("rmc-pve-hub-personal-gear"));
+                triggers.StartTimer((grenade, null), body);
+                Assert.That(server.EntMan.HasComponent<ActiveTimerTriggerComponent>(grenade), Is.False);
+                Assert.That(triggers.Trigger(grenade, body), Is.False);
+                server.System<ExplosionSystem>().TriggerExplosive(grenade);
+                Assert.That(server.EntMan.IsQueuedForDeletion(grenade), Is.False);
+
+                var raids = server.System<PveRaidSystem>();
+                var hub = mapSystem.GetMap(ticker.DefaultMap);
+                Assert.That(raids.TryEnd(hub), Is.False);
+                Assert.That(raids.TryStart(hub, out var first), Is.True);
+                Assert.That(raids.TryStart(hub, out var second), Is.True);
+                Assert.That(first, Is.Not.EqualTo(second));
+                var landing = new EntityCoordinates(first, 8.5f, 8.5f);
+                var cargo = server.EntMan.SpawnEntity("CMBackpackMarine", new EntityCoordinates(second, 8.5f, 8.5f));
+                transform.SetCoordinates(grenade, landing);
+                triggers.StartTimer((grenade, null), body);
+                Assert.That(server.EntMan.HasComponent<ActiveTimerTriggerComponent>(grenade), Is.True);
+                transform.SetCoordinates(grenade, home);
+                Assert.That(triggers.Trigger(grenade, body), Is.False);
+                Assert.That(server.EntMan.IsQueuedForDeletion(grenade), Is.False);
+                server.EntMan.DeleteEntity(grenade);
+                transform.SetCoordinates(body, landing);
+                transform.SetCoordinates(other, landing);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.True);
+                pull = new BeingPulledAttemptEvent(other, body);
+                server.EntMan.EventBus.RaiseLocalEvent(body, pull);
+                Assert.That(pull.Cancelled, Is.False);
+                damage.TryChangeDamage(body, hit, ignoreResistances: true);
+                Assert.That(health.TotalDamage > initial, Is.True);
+                staminaSystem.DoStaminaDamage(body, 5, visual: false);
+                Assert.That(stamina.Current, Is.LessThan(initialStamina));
+                disarm = new DisarmAttemptEvent(body, body);
+                server.EntMan.EventBus.RaiseLocalEvent(body, ref disarm);
+                Assert.That(disarm.Cancelled, Is.False);
+                Assert.That(raids.TryEnd(first), Is.False);
+                transform.SetCoordinates(body, home);
+                Assert.That(storage.CanInteract(other, (pack, bag)), Is.False);
+                Assert.That(raids.TryEnd(first), Is.True);
+                Assert.That(raids.TryEnd(first), Is.False);
+                Assert.That(server.EntMan.EntityExists(other), Is.False);
+                Assert.That(server.EntMan.EntityExists(cargo), Is.True);
+                Assert.That(raids.TryEnd(second), Is.True);
+                Assert.That(server.EntMan.EntityExists(cargo), Is.False);
+                Assert.That(mapSystem.GetMap(ticker.DefaultMap), Is.EqualTo(hub));
+                Assert.That(player.AttachedEntity, Is.EqualTo(body));
+                Assert.That(inventory.TryGetSlotEntity(body, "back", out var returned), Is.True);
+                Assert.That(returned, Is.EqualTo(pack));
+                Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
+                staminaSystem.DoStaminaDamage(body, -5, visual: false);
+                Assert.That(stamina.Current, Is.EqualTo(initialStamina));
+                var mixed = new DamageSpecifier { DamageDict = { ["Blunt"] = -5, ["Heat"] = 5 } };
+                damage.TryChangeDamage(body, mixed, ignoreResistances: true);
+                Assert.That(health.TotalDamage, Is.EqualTo(initial));
+                return;
+            }
+
+            var roles = server.System<GhostRoleSystem>();
+            var coords = server.EntMan.GetComponent<TransformComponent>(body).Coordinates;
+            foreach (var proto in new[] { "CMXenoLesserDrone", "HiveCoreXeno", "HivePylonXeno" })
+            {
+                var uid = server.EntMan.SpawnEntity(proto, coords);
+                var role = server.EntMan.GetComponent<GhostRoleComponent>(uid);
+                Assert.That(roles.GhostRoles.Any(r => r.Owner == uid), Is.False, proto);
+                cfg.SetCVar(RMCCVars.RMCXenoJoinEnabled, true);
+                roles.RegisterGhostRole((uid, role));
+                Assert.That(roles.GhostRoles.Any(r => r.Owner == uid), Is.True, proto);
+                cfg.SetCVar(RMCCVars.RMCXenoJoinEnabled, false);
+                Assert.That(roles.Takeover(player, role.Identifier, out _), Is.False, proto);
+                server.EntMan.DeleteEntity(uid);
+            }
+        });
+        EntityUid[] FindItems(string prototype, EntityUid map)
+        {
+            var matches = new System.Collections.Generic.List<EntityUid>();
+            var items = server.EntMan.AllEntityQueryEnumerator<MetaDataComponent, TransformComponent>();
+            while (items.MoveNext(out var uid, out var meta, out var xform))
+            {
+                if (meta.EntityPrototype?.ID == prototype && xform.MapUid == map)
+                    matches.Add(uid);
+            }
+            return matches.ToArray();
+        }
+
+        var hubMap = server.System<SharedMapSystem>().GetMap(ticker.DefaultMap);
+        var existingKits = FindItems("CMFirstAidKitFilled", hubMap);
+        var kits = existingKits.Length;
+        EntityUid reward = default;
+        if (!late)
+        {
+            Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
+            await pair.WaitClientCommand($"pveraid invite {peers[0].Name}");
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            var leader = pair.Player!;
+            var team = peers.Take(3).Prepend(leader).Select(p => p.AttachedEntity!.Value).ToArray();
+            var raids = server.System<PveRaidSystem>();
+            var transform = server.System<SharedTransformSystem>();
+            var homes = team.Select(uid => server.EntMan.GetComponent<TransformComponent>(uid).Coordinates).ToArray();
+            void Order(int i, params string[] args) => host.AvailableCommands["pveraid"].Execute(
+                new ConsoleShell(host, peers[i], false), string.Join(" ", args), args);
+            await server.WaitPost(() =>
+            {
+                Order(0, "join", leader.Name);
+                Order(0, "ready");
+            });
+            for (var i = 1; i < 3; i++)
+            {
+                await pair.WaitClientCommand($"pveraid invite {peers[i].Name}");
+                await server.WaitPost(() =>
+                {
+                    Order(i, "join", leader.Name);
+                    Order(i, "ready");
+                });
+            }
+            await Reject("pveraid", "cmd-pveraid-failed", "invite", peers[3].Name);
+            await pair.WaitClientCommand("pveraid ready");
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            await server.WaitPost(() =>
+            {
+                Order(0, "ready");
+                Order(1, "ready");
+                var item = server.EntMan.SpawnEntity("CMGauze1", homes[1]);
+                Assert.That(server.System<SharedHandsSystem>().TryPickup(team[1], item), Is.True);
+            });
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            await server.WaitPost(() => Order(0, "ready"));
+            if (casualties)
+            {
+                await pair.WaitClientCommand("pveraid contract disk");
+                await Reject("pveraid", "cmd-pveraid-failed", "drop");
+                await server.WaitPost(() =>
+                {
+                    for (var i = 0; i < 3; i++)
+                        Order(i, "ready");
+                });
+                await pair.WaitClientCommand("pveraid ready");
+            }
+            await pair.WaitClientCommand("pveraid drop");
+            var targets = team.Select(uid => server.EntMan.GetComponent<SkyFallingComponent>(uid).TargetCoordinates!.Value).ToArray();
+            var root = targets[0].EntityId;
+            Assert.That(targets.All(t => t.EntityId == root), Is.True);
+            Assert.That(targets.Distinct().Count(), Is.EqualTo(4));
+            await pair.RunSeconds(6);
+            await server.WaitPost(() =>
+            {
+                Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
+                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(casualties ? 1 : 0));
+                transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
+                Assert.That(raids.TryCall(team[1]), Is.True);
+            });
+            await pair.RunSeconds(3);
+            await server.WaitPost(() =>
+            {
+                var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
+                if (casualties)
+                    server.EntMan.SpawnEntity("RMCPvEFlightLog", new EntityCoordinates(ship, 0.5f, -3.5f));
+                for (var i = 0; i < (casualties ? 2 : team.Length); i++)
+                {
+                    if (i == 3)
+                        Assert.That(raids.TryReturn(team[0]), Is.False);
+                    transform.SetCoordinates(team[i], new EntityCoordinates(ship, i % 2 + 0.5f, -3.5f + i / 2));
+                }
+                if (!casualties)
+                    Assert.That(raids.TryReturn(team[2]), Is.True);
+            });
+            if (casualties)
+            {
+                // Dummy sessions skip the login handshake that records accounts before mid-round joins.
+                var db = server.ResolveDependency<IServerDbManager>();
+                foreach (var peer in peers.Skip(1).Take(2))
+                    await db.UpdatePlayerRecordAsync(peer.UserId, peer.Name, System.Net.IPAddress.Loopback, null);
+                await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(team[2], MobState.Dead));
+                await server.RemoveDummySession(peers[2]);
+                await pair.RunSeconds(2);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(server.System<MobStateSystem>().IsDead(team[2]), Is.True);
+                    Assert.That(raids.TryReturn(team[0]), Is.False);
+                });
+                var rejoined = await server.AddDummySession(peers[2].Name);
+                await pair.RunTicksSync(5);
+                Assert.That(rejoined.AttachedEntity, Is.EqualTo(team[3]));
+                await server.RemoveDummySession(rejoined);
+                await pair.RunSeconds(32);
+                await server.WaitPost(() => Assert.That(raids.TryReturn(team[0]), Is.True,
+                    "A casualty and a disconnected teammate must not trap the crew"));
+            }
+            await pair.RunSeconds(6);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(server.EntMan.EntityExists(root), Is.False);
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits), "No payment for a substitute");
+                if (casualties)
+                {
+                    Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
+                    Assert.That(server.EntMan.EntityExists(team[3]), Is.False);
+                    Assert.That(peers[1].AttachedEntity, Is.Null);
+                    Assert.That(server.System<MindSystem>().TryGetMind(peers[2].UserId, out _, out _), Is.False);
+                }
+                foreach (var member in team.Take(casualties ? 2 : team.Length))
+                    Assert.That(server.EntMan.GetComponent<TransformComponent>(member).MapID, Is.EqualTo(ticker.DefaultMap));
+            });
+            if (casualties)
+            {
+                var missing = await server.AddDummySession(peers[2].Name);
+                await pair.RunTicksSync(5);
+                Assert.That(missing.UserId, Is.EqualTo(peers[2].UserId));
+                Assert.That(missing.AttachedEntity, Is.Null);
+                Assert.That(ticker.PlayerGameStatuses[missing.UserId], Is.EqualTo(PlayerGameStatus.NotReadyToPlay));
+            }
+        }
+        EntityUid? backpack = null;
+        EntityUid loot = default;
+        ItemStorageLocation slot = default;
+        if (late)
+        {
+            var raids = server.System<PveRaidSystem>();
+            EntityUid marine = default;
+            EntityUid destination = default;
+            EntityUid disk = default;
+            await pair.WaitClientCommand("pveraid contract disk");
+            await pair.WaitClientCommand("pveraid ready");
+            await pair.WaitClientCommand("pveraid drop");
+            await server.WaitPost(() =>
+            {
+                marine = pair.Player!.AttachedEntity!.Value;
+                Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out backpack), Is.True);
+                var fall = server.EntMan.GetComponent<SkyFallingComponent>(marine);
+                destination = fall.TargetCoordinates!.Value.EntityId;
+                Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(destination), Is.True);
+                Assert.That(raids.TryDeploy(marine, out _), Is.False);
+                Assert.That(raids.TryEnd(destination), Is.False);
+                Assert.That(raids.TryReturn(marine), Is.False);
+            });
+            await pair.RunSeconds(2);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapUid, Is.EqualTo(destination));
+                Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.True);
+            });
+            await pair.RunSeconds(4);
+            await server.WaitPost(() =>
+            {
+                var items = server.EntMan.AllEntityQueryEnumerator<StackComponent, TransformComponent>();
+                while (items.MoveNext(out var uid, out var stack, out var xform))
+                {
+                    if (xform.MapUid != destination || stack.StackTypeId != "CMGauze")
+                        continue;
+
+                    Assert.That(loot, Is.EqualTo(default(EntityUid)));
+                    loot = uid;
+                }
+
+                var stacks = server.System<SharedStackSystem>();
+                Assert.That(stacks.GetCount(loot), Is.EqualTo(10));
+                stacks.SetCount(loot, 3);
+                var bag = backpack!.Value;
+                var storage = server.System<StorageSystem>();
+                Assert.That(storage.PlayerInsertEntityInWorld(bag, marine, loot), Is.True);
+                slot = server.EntMan.GetComponent<StorageComponent>(bag).StoredItems[loot];
+                var logs = FindItems("RMCPvEFlightLog", destination);
+                Assert.That(logs, Has.Length.EqualTo(1), "Expected a physical flight log in the contract sector");
+                disk = logs.Single();
+                var point = server.EntMan.GetComponent<TransformComponent>(disk).Coordinates;
+                server.System<SharedTransformSystem>().SetCoordinates(marine, point);
+                Assert.That(storage.PlayerInsertEntityInWorld(bag, marine, disk), Is.True);
+            });
+            await Reject("pvestash", "cmd-pvestash-failed", "list");
+            await server.WaitAssertion(() => Assert.That(raids.TryReturn(marine), Is.False,
+                "A marine on the ground must board the Alamo before extraction."));
+            await Reject("pveraid", "cmd-pveraid-failed", "call");
+            var mover = server.System<SharedMoverController>();
+            void Walk(bool enabled) => mover.SetVelocityDirection(
+                (marine, server.EntMan.GetComponent<InputMoverComponent>(marine)), Direction.North, 0, enabled);
+            await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(marine,
+                new EntityCoordinates(destination, 8.5f, 14.5f)));
+            await pair.WaitClientCommand("pveraid call");
+            await Reject("pveraid", "cmd-pveraid-failed", "call");
+            await pair.RunSeconds(3);
+            await Reject("pveraid", "cmd-pveraid-failed", "return");
+            var alamo = server.EntMan.GetComponent<PveRaidMapComponent>(destination).Alamo!.Value;
+            await server.WaitPost(() => Walk(true));
+            await pair.RunSeconds(1);
+            await server.WaitPost(() => Walk(false));
+            await server.WaitAssertion(() =>
+            {
+                var aboard = server.EntMan.GetComponent<TransformComponent>(marine);
+                Assert.That(aboard.GridUid, Is.EqualTo(alamo), $"Failed to walk through the aft ramp: {aboard.Coordinates}");
+                Assert.That(aboard.LocalPosition.Y, Is.GreaterThan(-4));
+            });
+            EntityUid parcel = default;
+            EntityUid gauze = default;
+            EntityUid stowed = default;
+            EntityUid leftBehind = default;
+            await server.WaitPost(() =>
+            {
+                var bay = new EntityCoordinates(alamo, 0.5f, -3.5f);
+                parcel = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
+                gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
+                Assert.That(server.System<StorageSystem>().Insert(parcel, gauze, out _, out _), Is.True);
+                var lockers = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
+                while (lockers.MoveNext(out var uid, out _, out var transform))
+                {
+                    if (transform.GridUid != alamo || server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID != "RMCDropshipStorageCompartment")
+                        continue;
+
+                    stowed = server.EntMan.SpawnEntity("CMGauze1", bay);
+                    Assert.That(server.System<StorageSystem>().Insert(uid, stowed, out _, out _), Is.True);
+                    break;
+                }
+                Assert.That(stowed, Is.Not.EqualTo(default(EntityUid)));
+                leftBehind = server.EntMan.SpawnEntity("CMGauze1", new EntityCoordinates(destination, 8.5f, 15.5f));
+            });
+            await pair.WaitClientCommand("pveraid return");
+            EntityUid transit = default;
+            await server.WaitAssertion(() =>
+            {
+                var passenger = server.EntMan.GetComponent<TransformComponent>(marine);
+                Assert.That(passenger.GridUid, Is.EqualTo(alamo), "Stay aboard during the return flight");
+                transit = passenger.MapUid!.Value;
+                Assert.That(transit, Is.Not.EqualTo(destination));
+                Assert.That(passenger.MapID, Is.Not.EqualTo(ticker.DefaultMap));
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).GridUid, Is.EqualTo(alamo));
+                Assert.That(raids.TryEnd(destination), Is.False);
+                Assert.That(server.EntMan.EntityExists(disk), Is.True);
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits));
+            });
+            await Reject("pveraid", "cmd-pveraid-failed", "return");
+            await pair.RunSeconds(6);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(marine), Is.False);
+                Assert.That(server.EntMan.HasComponent<ParaDroppableComponent>(marine), Is.False);
+                Assert.That(server.EntMan.EntityExists(destination), Is.False);
+                Assert.That(server.EntMan.EntityExists(alamo), Is.False);
+                Assert.That(server.EntMan.EntityExists(transit), Is.False);
+                Assert.That(server.EntMan.EntityExists(leftBehind), Is.False);
+                Assert.That(server.EntMan.EntityExists(disk), Is.False);
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits + 1));
+                reward = FindItems("CMFirstAidKitFilled", hubMap).Except(existingKits).Single();
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(stowed).MapID, Is.EqualTo(ticker.DefaultMap));
+                Assert.That(server.System<SharedStackSystem>().GetCount(stowed), Is.EqualTo(1));
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).MapID, Is.EqualTo(ticker.DefaultMap));
+                Assert.That(server.EntMan.GetComponent<StorageComponent>(parcel).Container.ContainedEntities,
+                    Is.EqualTo(new[] { gauze }));
+                Assert.That(server.System<SharedStackSystem>().GetCount(gauze), Is.EqualTo(10));
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapID, Is.EqualTo(ticker.DefaultMap));
+                Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(marine));
+                Assert.That(server.System<InventorySystem>().TryGetSlotEntity(marine, "back", out var gear), Is.True);
+                Assert.That(gear, Is.EqualTo(backpack));
+                Assert.That(server.EntMan.GetComponent<StorageComponent>(gear!.Value).Container.ContainedEntities,
+                    Is.EqualTo(new[] { loot }));
+            });
+        }
+        var files = server.ResolveDependency<IResourceManager>().UserData;
+        var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
+        var hands = server.System<SharedHandsSystem>();
+        var solutions = server.System<SharedSolutionContainerSystem>();
+        var kitId = "";
+        EntityUid KitItem(EntityUid kit, string proto) => server.EntMan.GetComponent<StorageComponent>(kit)
+            .Container.ContainedEntities.Single(uid => server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID == proto);
+        Assert.That(files.IsDir(directory), Is.False);
+        try
+        {
+            if (late)
+            {
+                await server.WaitPost(() =>
+                {
+                    var wearer = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(server.System<InventorySystem>().TryUnequip(wearer, "back"), Is.True);
+                    Assert.That(hands.TryPickup(wearer, backpack!.Value), Is.True);
+                    Assert.That(hands.CanDrop(wearer, backpack.Value), Is.True);
+                    Assert.That(server.EntMan.GetComponent<StackComponent>(loot).Count, Is.EqualTo(3));
+                });
+                await pair.WaitClientCommand("pvestash put");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(server.EntMan.EntityExists(backpack!.Value), Is.False);
+                    Assert.That(server.EntMan.EntityExists(loot), Is.False);
+                });
+                var packFile = files.DirectoryEntries(directory).Single();
+                await server.WaitPost(() => Assert.That(hands.TryPickup(pair.Player!.AttachedEntity!.Value, reward), Is.True));
+                await pair.WaitClientCommand("pvestash put");
+                Assert.That(server.EntMan.EntityExists(reward), Is.False);
+                var fullId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
+                await pair.WaitClientCommand($"pvestash take {fullId}");
+                await server.WaitPost(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var full), Is.True);
+                    reward = full!.Value;
+                    Assert.That(server.EntMan.GetComponent<StorageComponent>(reward).StoredItems.Count, Is.EqualTo(5));
+                    var pen = KitItem(reward, "CMInaprovalineAutoInjector");
+                    Assert.That(solutions.TryGetSolution(pen, "pen", out var dose, out _), Is.True);
+                    solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
+                    server.System<SharedStackSystem>().SetCount(KitItem(reward, "CMOintment10"), 4);
+                    server.EntMan.DeleteEntity(KitItem(reward, "CMHealthAnalyzer"));
+                });
+                await pair.WaitClientCommand("pvestash put");
+                Assert.That(server.EntMan.EntityExists(reward), Is.False, "Stash the actual contract reward");
+                kitId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
+            }
+            await server.WaitPost(() => ticker.RestartRound());
+            await pair.RunTicksSync(5);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));
+                Assert.That(ticker.CurrentPreset, Is.Null);
+                Assert.That(ticker.Preset?.ID, Is.EqualTo("RMCPvE"));
+                Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
+            });
+            if (late)
+            {
+                var entry = files.DirectoryEntries(directory).Single(file => Path.GetFileNameWithoutExtension(file) != kitId);
+                var id = Path.GetFileNameWithoutExtension(entry);
+                await pair.WaitClientCommand("toggleready True");
+                await pair.WaitCommand("startround");
+                await pair.WaitClientCommand("pvestash list");
+                await pair.WaitClientCommand($"pvestash take {kitId}");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var held), Is.True);
+                    var kit = held!.Value;
+                    Assert.That(server.EntMan.GetComponent<StorageComponent>(kit).StoredItems.Count, Is.EqualTo(4));
+                    Assert.That(server.System<SharedStackSystem>().GetCount(KitItem(kit, "CMOintment10")), Is.EqualTo(4));
+                    var pen = KitItem(kit, "CMInaprovalineAutoInjector");
+                    Assert.That(solutions.TryGetSolution(pen, "pen", out _, out var solution), Is.True);
+                    Assert.That(solution!.GetTotalPrototypeQuantity("CMInaprovaline"), Is.EqualTo(FixedPoint2.New(60)));
+                    Assert.That(files.DirectoryEntries(directory).Single(), Is.EqualTo(entry));
+                });
+                await server.WaitPost(() => Assert.That(hands.TryDrop(pair.Player!.AttachedEntity!.Value), Is.True));
+                await Reject("pvestash", "cmd-pvestash-failed", "take", kitId);
+                await pair.WaitClientCommand($"pvestash take {id}");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var held), Is.True);
+                    var pack = held!.Value;
+                    var bag = server.EntMan.GetComponent<StorageComponent>(pack);
+                    var item = bag.Container.ContainedEntities.Single();
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(pack).EntityPrototype?.ID, Is.EqualTo("CMBackpackMarine"));
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID, Is.EqualTo("CMGauze10"));
+                    Assert.That(server.System<SharedStackSystem>().GetCount(item), Is.EqualTo(3));
+                    Assert.That(bag.StoredItems.Keys, Is.EqualTo(new[] { item }));
+                    Assert.That(bag.StoredItems[item], Is.EqualTo(slot));
+                    Assert.That(files.DirectoryEntries(directory), Is.Empty);
+                });
+                // Interrupt an active deployment after consuming supplies, before settlement.
+                await pair.WaitClientCommand("pveraid drop");
+                await pair.RunSeconds(6);
+                await server.WaitPost(() =>
+                {
+                    var user = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value), Is.True);
+                    Assert.That(hands.TryGetActiveItem(user, out var held), Is.True);
+                    server.System<SharedStackSystem>().SetCount(KitItem(held!.Value, "CMGauze10"), 1);
+                    ticker.RestartRound();
+                });
+                await pair.RunTicksSync(5);
+                await pair.WaitClientCommand("toggleready True");
+                await pair.WaitCommand("startround");
+                await pair.WaitClientCommand("pvestash list");
+                await pair.WaitClientCommand("pvestash list");
+                Assert.That(files.DirectoryEntries(directory).ToArray(), Is.EqualTo(new[] { entry }),
+                    "An interrupted raid must restore the original stash ID once");
+                await pair.WaitClientCommand($"pvestash take {id}");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var held), Is.True);
+                    Assert.That(server.System<SharedStackSystem>().GetCount(KitItem(held!.Value, "CMGauze10")), Is.EqualTo(3));
+                });
+
+                // A solo death has no surviving caller to close the raid.
+                await pair.WaitClientCommand("pveraid drop");
+                await pair.RunSeconds(6);
+                var last = pair.Player!.AttachedEntity!.Value;
+                var abandoned = server.EntMan.GetComponent<TransformComponent>(last).MapUid!.Value;
+                Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(abandoned), Is.True);
+                await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(last, MobState.Dead));
+                await pair.RunTicksSync(5);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(pair.Player!.AttachedEntity, Is.Null);
+                    Assert.That(server.EntMan.EntityExists(abandoned), Is.False);
+                    Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
+                });
+                await pair.WaitClientCommand($"joingame {Rifleman.Id} {lobby.StationNames.Keys.Single()}");
+                await server.WaitAssertion(() =>
+                {
+                    var replacement = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(replacement, Is.Not.EqualTo(last));
+                    Assert.That(server.EntMan.GetComponent<TransformComponent>(replacement).MapID, Is.EqualTo(ticker.DefaultMap));
+                });
+                await pair.WaitClientCommand("pvestash list");
+                await Reject("pvestash", "cmd-pvestash-failed", "take", id);
+            }
+        }
+        finally
+        {
+            if (files.IsDir(directory))
+                files.Delete(directory);
+        }
+        await pair.CleanReturnAsync();
+    }
+}
