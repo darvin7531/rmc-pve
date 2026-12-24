@@ -119,15 +119,34 @@ public sealed class PveStagingTest
             var entries = files.DirectoryEntries(directory).Where(f => f.EndsWith(".yml")).ToArray();
             if (phase is "settled" or "unloaded")
             {
-                Assert.That(entries, Is.Empty);
                 if (phase == "settled")
                 {
+                    Assert.That(entries, Is.Empty);
+                    var personal = server.EntMan.SpawnEntity("CMGauze10", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                    stacks.SetCount(personal, 8);
+                    Assert.That(hands.TryPickup(user, personal), Is.True);
+                    Stash("put");
+                    var original = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    File.WriteAllText(Path.Combine(root!, "personal"), original);
+                    Stash("take", Path.GetFileNameWithoutExtension(original));
                     var raids = server.System<PveRaidSystem>();
                     Assert.That(raids.SquadOrder(user, new[] { "contract", "disk" }), Is.True);
                     Assert.That(raids.SquadOrder(user, new[] { "ready" }), Is.True);
                     Assert.That(raids.TryDeploy(user, out _), Is.True);
                     return;
                 }
+
+                var originalFile = File.ReadAllText(Path.Combine(root!, "personal"));
+                Assert.That(entries, Has.Length.EqualTo(2), "Restore only the passenger's held stack and recovered pack");
+                Assert.That(entries, Does.Contain(originalFile));
+                Stash("take", Path.GetFileNameWithoutExtension(originalFile));
+                Assert.That(stacks.GetCount(hands.GetActiveItem(user)!.Value), Is.EqualTo(2));
+                Assert.That(hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last()), Is.True);
+                Stash("take", Path.GetFileNameWithoutExtension(entries.Single(f => f != originalFile)));
+                var recovered = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
+                Assert.That(stacks.GetCount(recovered.StoredItems.Keys.Single()), Is.EqualTo(4));
+                Stash("list");
+                Assert.That(files.DirectoryEntries(directory).Any(f => f.EndsWith(".yml")), Is.False);
 
                 // The development hub already has a stocked kit elsewhere on the same grid.
                 var spawn = server.EntMan.GetComponent<TransformComponent>(user);
@@ -171,6 +190,15 @@ public sealed class PveStagingTest
             var raids = server.System<PveRaidSystem>();
             await server.WaitPost(() =>
             {
+                stacks.SetCount(hands.GetActiveItem(user)!.Value, 2);
+                var inventory = server.System<InventorySystem>();
+                Assert.That(inventory.TryUnequip(user, "back"), Is.True);
+                var site = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                var bag = server.EntMan.SpawnEntity("CMBackpackMarine", site);
+                var supply = server.EntMan.SpawnEntity("CMGauze10", site);
+                stacks.SetCount(supply, 4);
+                Assert.That(server.System<StorageSystem>().Insert(bag, supply, out _, out _), Is.True);
+                Assert.That(inventory.TryEquip(user, bag, "back"), Is.True);
                 transform.SetCoordinates(user, new EntityCoordinates(map, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(user), Is.True);
             });
