@@ -14,7 +14,7 @@ using Content.Shared.Storage;
 using Content.Shared.Maps;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Systems;
-using Content.Shared.ParaDrop;
+using Content.Shared._RMC14.ParaDrop;
 using Content.Shared.Physics;
 using Robust.Shared.Containers;
 using Robust.Shared.Map;
@@ -142,7 +142,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         foreach (var member in members)
             _squads.Remove(member);
         for (var i = 0; i < members.Count; i++)
-            _drops.BeginDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]), scatter: false);
+            _drops.StartParaDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]));
         raid = root;
         return true;
     }

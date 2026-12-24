@@ -25,6 +25,7 @@ map_rotation = false
 planet_map_vote = false
 auto_balance = false
 xeno_join_enabled = false
+fax_responders_enabled = false
 
 [vote]
 enabled = false

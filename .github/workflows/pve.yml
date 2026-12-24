@@ -24,7 +24,7 @@ jobs:
           /usr/bin/python3 Tools/test_pve_core.py
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.sln -c DebugOpt -m:4 -clp:ErrorsOnly
       - name: Kill the raid host and recover on disk
