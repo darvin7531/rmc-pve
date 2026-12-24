@@ -281,6 +281,20 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(uid);
             }
         });
+        EntityUid[] FindItems(string prototype, EntityUid map)
+        {
+            var matches = new System.Collections.Generic.List<EntityUid>();
+            var items = server.EntMan.AllEntityQueryEnumerator<MetaDataComponent, TransformComponent>();
+            while (items.MoveNext(out var uid, out var meta, out var xform))
+            {
+                if (meta.EntityPrototype?.ID == prototype && xform.MapUid == map)
+                    matches.Add(uid);
+            }
+            return matches.ToArray();
+        }
+
+        var hubMap = server.System<SharedMapSystem>().GetMap(ticker.DefaultMap);
+        var kits = FindItems("CMFirstAidKitFilled", hubMap).Length;
         if (!late)
         {
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
@@ -319,6 +333,17 @@ public sealed class PveStagingTest
             });
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
             await server.WaitPost(() => Order(0, "ready"));
+            if (casualties)
+            {
+                await pair.WaitClientCommand("pveraid contract disk");
+                await Reject("pveraid", "cmd-pveraid-failed", "drop");
+                await server.WaitPost(() =>
+                {
+                    for (var i = 0; i < 3; i++)
+                        Order(i, "ready");
+                });
+                await pair.WaitClientCommand("pveraid ready");
+            }
             await pair.WaitClientCommand("pveraid drop");
             var targets = team.Select(uid => server.EntMan.GetComponent<SkyFallingComponent>(uid).TargetCoordinates!.Value).ToArray();
             var root = targets[0].EntityId;
@@ -328,6 +353,7 @@ public sealed class PveStagingTest
             await server.WaitPost(() =>
             {
                 Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
+                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(casualties ? 1 : 0));
                 transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(team[1]), Is.True);
             });
@@ -335,6 +361,8 @@ public sealed class PveStagingTest
             await server.WaitPost(() =>
             {
                 var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
+                if (casualties)
+                    server.EntMan.SpawnEntity("RMCPvEFlightLog", new EntityCoordinates(ship, 0.5f, -3.5f));
                 for (var i = 0; i < (casualties ? 2 : team.Length); i++)
                 {
                     if (i == 3)
@@ -370,6 +398,7 @@ public sealed class PveStagingTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits), "No payment for a substitute");
                 if (casualties)
                 {
                     Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
@@ -397,6 +426,9 @@ public sealed class PveStagingTest
             var raids = server.System<PveRaidSystem>();
             EntityUid marine = default;
             EntityUid destination = default;
+            EntityUid disk = default;
+            await pair.WaitClientCommand("pveraid contract disk");
+            await pair.WaitClientCommand("pveraid ready");
             await pair.WaitClientCommand("pveraid drop");
             await server.WaitPost(() =>
             {
@@ -435,6 +467,12 @@ public sealed class PveStagingTest
                 var storage = server.System<StorageSystem>();
                 Assert.That(storage.PlayerInsertEntityInWorld(bag, marine, loot), Is.True);
                 slot = server.EntMan.GetComponent<StorageComponent>(bag).StoredItems[loot];
+                var logs = FindItems("RMCPvEFlightLog", destination);
+                Assert.That(logs, Has.Length.EqualTo(1), "Expected a physical flight log in the contract sector");
+                disk = logs.Single();
+                var point = server.EntMan.GetComponent<TransformComponent>(disk).Coordinates;
+                server.System<SharedTransformSystem>().SetCoordinates(marine, point);
+                Assert.That(storage.PlayerInsertEntityInWorld(bag, marine, disk), Is.True);
             });
             await Reject("pvestash", "cmd-pvestash-failed", "list");
             await server.WaitAssertion(() => Assert.That(raids.TryReturn(marine), Is.False,
@@ -493,6 +531,8 @@ public sealed class PveStagingTest
                 Assert.That(passenger.MapID, Is.Not.EqualTo(ticker.DefaultMap));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).GridUid, Is.EqualTo(alamo));
                 Assert.That(raids.TryEnd(destination), Is.False);
+                Assert.That(server.EntMan.EntityExists(disk), Is.True);
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits));
             });
             await Reject("pveraid", "cmd-pveraid-failed", "return");
             await pair.RunSeconds(6);
@@ -504,6 +544,8 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(alamo), Is.False);
                 Assert.That(server.EntMan.EntityExists(transit), Is.False);
                 Assert.That(server.EntMan.EntityExists(leftBehind), Is.False);
+                Assert.That(server.EntMan.EntityExists(disk), Is.False);
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits + 1));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(stowed).MapID, Is.EqualTo(ticker.DefaultMap));
                 Assert.That(server.System<SharedStackSystem>().GetCount(stowed), Is.EqualTo(1));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).MapID, Is.EqualTo(ticker.DefaultMap));
