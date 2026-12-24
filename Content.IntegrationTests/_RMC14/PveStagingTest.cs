@@ -19,6 +19,7 @@ using Content.Server.Voting.Managers;
 using Content.Shared._RMC14.Attachable.Components;
 using Content.Shared._RMC14.Attachable.Systems;
 using Content.Shared._RMC14.CCVar;
+using Content.Shared.Containers.ItemSlots;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Content.Shared.Weapons.Ranged.Systems;
@@ -113,6 +114,8 @@ public sealed class PveStagingTest
         EntityUid Magazine(EntityUid gun) => containers.GetContainer(gun, "gun_magazine").ContainedEntities.Single();
         void CheckWeapon(EntityUid gun, EntityUid spare)
         {
+            var round = containers.GetContainer(gun, "rmc_gun_chamber").ContainedEntities.Single();
+            Assert.That(server.EntMan.GetComponent<MetaDataComponent>(round).EntityPrototype?.ID, Is.EqualTo("CMCartridgePistol9mm"));
             var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
             foreach (var (slot, proto) in new[] { ("rmc-aslot-rail", "RMCAttachmentS5RedDotSight"), ("rmc-aslot-barrel", "RMCAttachmentSuppressor") })
             {
@@ -132,6 +135,21 @@ public sealed class PveStagingTest
             void Stash(params string[] args) => host.AvailableCommands["pvestash"].Execute(shell, string.Join(" ", args), args);
             if (phase == "start")
             {
+                var rifle = server.EntMan.SpawnEntity("RMCWeaponRifleM54CFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                var rifleMag = Magazine(rifle);
+                guns.SetBallisticUnspawned((rifleMag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(rifleMag)), 0);
+                Assert.That(hands.TryPickup(user, rifle), Is.True);
+                Stash("put");
+                Assert.That(hands.GetActiveItem(user), Is.Null, "Store M54C");
+                var file = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                Stash("take", Path.GetFileNameWithoutExtension(file));
+                var restored = hands.GetActiveItem(user)!.Value;
+                var empty = new GetAmmoCountEvent();
+                server.EntMan.EventBus.RaiseLocalEvent(Magazine(restored), ref empty);
+                Assert.That(empty.Count, Is.Zero);
+                foreach (var slot in new[] { "rmc-aslot-stock", "rmc-aslot-underbarrel" })
+                    Assert.That(containers.GetContainer(restored, slot).Count, Is.EqualTo(1));
+                server.EntMan.DeleteEntity(restored);
                 foreach (var count in new[] { 3, 7 })
                 {
                     var item = server.EntMan.SpawnEntity("CMGauze10", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
@@ -253,6 +271,9 @@ public sealed class PveStagingTest
                 var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
                 foreach (var proto in new[] { "RMCAttachmentS5RedDotSight", "RMCAttachmentSuppressor" })
                     Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, site), user), Is.True, proto);
+                var slots = server.System<ItemSlotsSystem>();
+                Assert.That(slots.TryEject(gun, "gun_magazine", null, out var magOut), Is.True);
+                Assert.That(slots.TryInsert(gun, "gun_magazine", magOut!.Value, null), Is.True);
                 var spare = server.EntMan.SpawnEntity("CMMagazinePistolM1984", site);
                 foreach (var (mag, count) in new[] { (Magazine(gun), 5), (spare, 9) })
                     guns.SetBallisticUnspawned((mag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(mag)), count);

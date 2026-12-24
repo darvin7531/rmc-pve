@@ -1,9 +1,9 @@
 rmc-pve-title = RMC PvE
 rmc-pve-hub-personal-gear = Only the wearer can change their gear in the hub.
 rmc-pve-description = Choose Rifleman. Use pveraid drop alone or pveraid invite <username> to form a squad of up to four. For a recovery job, use pveraid contract disk before readying. Walk north to the center of the far edge and use pveraid call. Board the Alamo and use pveraid return. After 30 seconds offline you can be left behind without your gear. In the hub, use pvestash put to save the item in your active hand.
-cmd-pvestash-desc = Store medical supplies, contract first-aid kits, marine backpacks and satchels in your personal hub stash.
+cmd-pvestash-desc = Store M1984 pistols, M54C rifles, standard magazines, medical supplies, contract first-aid kits and marine bags in your personal hub stash.
 cmd-pvestash-help = pvestash put | pvestash list | pvestash take <id>
-cmd-pvestash-failed = Use the stash in the hub. Hold gauze, ointment, standard burn or trauma kits, an HF2 analyzer, an EZ first-aid or inaprovaline injector, or a contract kit or marine bag containing only these items. To retrieve an item, free your active hand and use an ID from pvestash list.
+cmd-pvestash-failed = Use the stash in the hub. Hold an M1984 or M54C with standard ammunition and supported attachments, a standard magazine, gauze, ointment, standard burn or trauma kits, an HF2 analyzer, an EZ first-aid or inaprovaline injector, or a contract kit or marine bag containing only these items. To retrieve an item, free your active hand and use an ID from pvestash list.
 cmd-pvestash-stored = Stored. To retrieve: pvestash take { $id }
 cmd-pvestash-empty = Your stash is empty.
 cmd-pvestash-recovered = Raid interrupted. Your pre-drop item is back in your stash: { $id }.

@@ -12,6 +12,7 @@ using Content.Shared.Mobs.Systems;
 using Content.Shared.ParaDrop;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
+using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
@@ -422,9 +423,65 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    private bool MedicalItem(EntityUid item)
+    private bool Magazine(EntityUid item, string cartridge, int capacity)
+    {
+        var ammo = new GetAmmoCountEvent();
+        RaiseLocalEvent(item, ref ammo);
+        if (ammo.Capacity != capacity || ammo.Count < 0 || ammo.Count > capacity ||
+            !_containers.TryGetContainer(item, "ballistic-ammo", out var rounds) ||
+            rounds.Count > ammo.Count || ItemChildren(item) != rounds.Count)
+            return false;
+
+        foreach (var round in rounds.ContainedEntities)
+        {
+            if (MetaData(round).EntityPrototype?.ID != cartridge || ItemChildren(round) != 0)
+                return false;
+        }
+        return true;
+    }
+
+    private bool Firearm(EntityUid gun, bool rifle)
+    {
+        var children = 0;
+        foreach (var slot in _containers.GetAllContainers(gun))
+        {
+            if (slot.Count == 0)
+                continue;
+            if (slot.Count != 1)
+                return false;
+            var item = slot.ContainedEntities[0];
+            var proto = MetaData(item).EntityPrototype?.ID;
+            var valid = slot.ID switch
+            {
+                "gun_magazine" => proto == (rifle ? "CMMagazineRifleM54C" : "CMMagazinePistolM1984") && LooseItem(item),
+                "rmc_gun_chamber" => proto == (rifle ? "CMCartridgeRifle10x24mm" : "CMCartridgePistol9mm"),
+                "rmc-aslot-rail" => proto is "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight",
+                "rmc-aslot-barrel" => proto is "RMCAttachmentSuppressor" or "RMCAttachmentExtendedBarrel",
+                "rmc-aslot-stock" when rifle => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
+                "rmc-aslot-underbarrel" when rifle => proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip",
+                _ => false,
+            };
+            if (!valid || (slot.ID != "gun_magazine" && ItemChildren(item) != 0))
+                return false;
+            children++;
+        }
+        return children == ItemChildren(gun);
+    }
+
+    private bool LooseItem(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
+        switch (proto)
+        {
+            case "CMWeaponPistolM1984":
+                return Firearm(item, false);
+            case "RMCWeaponRifleM54C" or "RMCWeaponRifleM54CFilled" or "RMCWeaponRifleM54CStripped" or "RMCWeaponRifleM54CSemiStripped":
+                return Firearm(item, true);
+            case "CMMagazinePistolM1984":
+                return Magazine(item, "CMCartridgePistol9mm", 12);
+            case "CMMagazineRifleM54C":
+                return Magazine(item, "CMCartridgeRifle10x24mm", 40);
+        }
         if (proto == "CMHealthAnalyzer")
             return ItemChildren(item) == 0;
 
@@ -452,7 +509,7 @@ public sealed partial class PveStashSystem : EntitySystem
     {
         var proto = MetaData(item).EntityPrototype?.ID;
         if (proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine"))
-            return MedicalItem(item);
+            return LooseItem(item);
 
         if (!TryComp(item, out StorageComponent? bag) ||
             ItemChildren(item) != bag.Container.ContainedEntities.Count || bag.StoredItems.Count != bag.Container.ContainedEntities.Count)
@@ -460,7 +517,7 @@ public sealed partial class PveStashSystem : EntitySystem
 
         foreach (var child in bag.Container.ContainedEntities)
         {
-            if (!bag.StoredItems.ContainsKey(child) || !MedicalItem(child))
+            if (!bag.StoredItems.ContainsKey(child) || !LooseItem(child))
                 return false;
         }
         return true;
