@@ -4,6 +4,8 @@ using System.Linq;
 using Content.Shared.GameTicking;
 using Robust.Shared.Containers;
 using Content.Shared._RMCPvE;
+using Content.Shared.Actions;
+using Content.Shared.Actions.Components;
 using Content.Shared.Administration;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Hands.EntitySystems;
@@ -45,6 +47,7 @@ public sealed class PveStashCommand : IConsoleCommand
 
 public sealed partial class PveStashSystem : EntitySystem
 {
+    [Dependency] private readonly SharedActionsSystem _actions = default!;
     [Dependency] private readonly IResourceManager _resources = default!;
     [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
     [Dependency] private readonly InventorySystem _inventory = default!;
@@ -440,6 +443,15 @@ public sealed partial class PveStashSystem : EntitySystem
         return true;
     }
 
+    private bool BareOrToggle(EntityUid item)
+    {
+        if (ItemChildren(item) == 0)
+            return true;
+        return ItemChildren(item) == 1 && _containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) &&
+            actions.ContainedEntities is [var action] && MetaData(action).EntityPrototype?.ID == "CMActionToggleAttachable" &&
+            ItemChildren(action) == 0;
+    }
+
     private bool Firearm(EntityUid gun, bool rifle)
     {
         var children = 0;
@@ -461,7 +473,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 "rmc-aslot-underbarrel" when rifle => proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip",
                 _ => false,
             };
-            if (!valid || (slot.ID != "gun_magazine" && ItemChildren(item) != 0))
+            if (!valid || (slot.ID != "gun_magazine" && !BareOrToggle(item)))
                 return false;
             children++;
         }
@@ -543,8 +555,24 @@ public sealed partial class PveStashSystem : EntitySystem
     private bool Save(EntityUid item, ResPath target, EntityUid? user = null)
     {
         var pending = target.Directory / $"{Guid.NewGuid():N}.tmp";
+        var toggles = new List<(EntityUid User, EntityUid Module, EntityUid Action)>();
         try
         {
+            // A held module's action points outside the saved tree to its current user.
+            if (HasComp<Content.Shared._RMC14.Attachable.Components.AttachableHolderComponent>(item))
+            {
+                foreach (var slot in _containers.GetAllContainers(item))
+                {
+                    if (slot.ContainedEntities is [var module] &&
+                        _containers.TryGetContainer(module, ActionsContainerComponent.ContainerId, out var actions) &&
+                        actions.ContainedEntities is [var action] && TryComp(action, out ActionComponent? toggle) &&
+                        toggle.AttachedEntity is { } performer)
+                    {
+                        toggles.Add((performer, module, action));
+                        _actions.RemoveAction(action);
+                    }
+                }
+            }
             if (!_loader.TrySaveEntity(item, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }))
                 return false;
 
@@ -555,6 +583,8 @@ public sealed partial class PveStashSystem : EntitySystem
         }
         finally
         {
+            foreach (var toggle in toggles)
+                _actions.GrantContainedAction(toggle.User, toggle.Module, toggle.Action);
             if (Files.Exists(pending))
                 Files.Delete(pending);
         }
