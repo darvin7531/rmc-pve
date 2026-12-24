@@ -592,14 +592,21 @@ public sealed class PveStagingTest
                     Assert.That(server.EntMan.EntityExists(loot), Is.False);
                 });
                 var packFile = files.DirectoryEntries(directory).Single();
+                await server.WaitPost(() => Assert.That(hands.TryPickup(pair.Player!.AttachedEntity!.Value, reward), Is.True));
+                await pair.WaitClientCommand("pvestash put");
+                Assert.That(server.EntMan.EntityExists(reward), Is.False);
+                var fullId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
+                await pair.WaitClientCommand($"pvestash take {fullId}");
                 await server.WaitPost(() =>
                 {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var full), Is.True);
+                    reward = full!.Value;
+                    Assert.That(server.EntMan.GetComponent<StorageComponent>(reward).StoredItems.Count, Is.EqualTo(5));
                     var pen = KitItem(reward, "CMInaprovalineAutoInjector");
                     Assert.That(solutions.TryGetSolution(pen, "pen", out var dose, out _), Is.True);
                     solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
                     server.System<SharedStackSystem>().SetCount(KitItem(reward, "CMOintment10"), 4);
                     server.EntMan.DeleteEntity(KitItem(reward, "CMHealthAnalyzer"));
-                    Assert.That(hands.TryPickup(pair.Player!.AttachedEntity!.Value, reward), Is.True);
                 });
                 await pair.WaitClientCommand("pvestash put");
                 Assert.That(server.EntMan.EntityExists(reward), Is.False, "Stash the actual contract reward");

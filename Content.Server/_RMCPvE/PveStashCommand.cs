@@ -1,6 +1,7 @@
 using System.IO;
 using Content.Shared._RMCPvE;
 using Content.Shared.Administration;
+using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.ParaDrop;
@@ -39,6 +40,7 @@ public sealed class PveStashCommand : IConsoleCommand
 public sealed partial class PveStashSystem : EntitySystem
 {
     [Dependency] private readonly IResourceManager _resources = default!;
+    [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
     [Dependency] private readonly SharedHandsSystem _hands = default!;
     [Dependency] private readonly MobStateSystem _mobs = default!;
     [Dependency] private readonly MapLoaderSystem _loader = default!;
@@ -110,21 +112,44 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    // Only the container trees covered by the staging round trip are eligible.
+    private bool MedicalItem(EntityUid item, bool kit)
+    {
+        var proto = MetaData(item).EntityPrototype?.ID;
+        if (kit && proto == "CMHealthAnalyzer")
+            return ItemChildren(item) == 0;
+
+        if (kit && proto is "CMTricordrazineAutoInjectorNoSkill" or "CMInaprovalineAutoInjector")
+        {
+            var reagent = proto == "CMInaprovalineAutoInjector" ? "CMInaprovaline" : "CMTricordrazine";
+            return ItemChildren(item) == 1 && _solutions.TryGetSolution(item, "pen", out var pen, out var solution) &&
+                Transform(pen.Value.Owner).ParentUid == item && ItemChildren(pen.Value.Owner) == 0 &&
+                solution.GetTotalPrototypeQuantity(reagent) == solution.Volume;
+        }
+
+        var type = proto switch
+        {
+            "CMGauze1" or "CMGauze10" => "CMGauze",
+            "CMOintment1" or "CMOintment10" when kit => "CMOintment",
+            _ => null,
+        };
+        return type != null && ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
+            stack.StackTypeId == type && stack.Count is > 0 and <= 10 && !stack.Unlimited;
+    }
+
     private bool Supported(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
-        if (proto is "CMGauze1" or "CMGauze10")
-            return ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
-                stack.StackTypeId == "CMGauze" && stack.Count is > 0 and <= 10 && !stack.Unlimited;
+        var kit = proto == "CMFirstAidKitFilled";
+        if (!kit && proto is not ("CMBackpackMarine" or "CMSatchelMarine"))
+            return MedicalItem(item, false);
 
-        if (proto is not ("CMBackpackMarine" or "CMSatchelMarine") || !TryComp(item, out StorageComponent? bag) ||
+        if (!TryComp(item, out StorageComponent? bag) ||
             ItemChildren(item) != bag.Container.ContainedEntities.Count || bag.StoredItems.Count != bag.Container.ContainedEntities.Count)
             return false;
 
         foreach (var child in bag.Container.ContainedEntities)
         {
-            if (!bag.StoredItems.ContainsKey(child) || !HasComp<StackComponent>(child) || !Supported(child))
+            if (!bag.StoredItems.ContainsKey(child) || !MedicalItem(child, kit))
                 return false;
         }
         return true;
