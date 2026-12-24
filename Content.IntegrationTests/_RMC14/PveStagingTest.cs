@@ -564,6 +564,28 @@ public sealed class PveStagingTest
                 });
                 await server.WaitPost(() => Assert.That(hands.TryDrop(pair.Player!.AttachedEntity!.Value), Is.True));
                 await Reject("pvestash", "cmd-pvestash-failed", "take", id);
+
+                // A solo death has no surviving caller to close the raid.
+                await pair.WaitClientCommand("pveraid drop");
+                await pair.RunSeconds(6);
+                var last = pair.Player!.AttachedEntity!.Value;
+                var abandoned = server.EntMan.GetComponent<TransformComponent>(last).MapUid!.Value;
+                Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(abandoned), Is.True);
+                await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(last, MobState.Dead));
+                await pair.RunTicksSync(5);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(pair.Player!.AttachedEntity, Is.Null);
+                    Assert.That(server.EntMan.EntityExists(abandoned), Is.False);
+                    Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
+                });
+                await pair.WaitClientCommand($"joingame {Rifleman.Id} {lobby.StationNames.Keys.Single()}");
+                await server.WaitAssertion(() =>
+                {
+                    var replacement = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(replacement, Is.Not.EqualTo(last));
+                    Assert.That(server.EntMan.GetComponent<TransformComponent>(replacement).MapID, Is.EqualTo(ticker.DefaultMap));
+                });
             }
         }
         finally

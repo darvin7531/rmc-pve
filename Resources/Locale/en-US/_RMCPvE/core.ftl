@@ -1,6 +1,6 @@
 rmc-pve-title = RMC PvE
 rmc-pve-hub-personal-gear = Only the wearer can change their gear in the hub.
-rmc-pve-description = Choose Rifleman. Use pveraid drop alone or pveraid invite <username> to form a squad of up to four. Walk north to the center of the far edge and use pveraid call. Board the Alamo and use pveraid return. In the hub, use pvestash put to save the item in your active hand.
+rmc-pve-description = Choose Rifleman. Use pveraid drop alone or pveraid invite <username> to form a squad of up to four. Walk north to the center of the far edge and use pveraid call. Board the Alamo and use pveraid return. After 30 seconds offline you can be left behind without your gear. In the hub, use pvestash put to save the item in your active hand.
 cmd-pvestash-desc = Store marine backpacks, satchels and gauze in your personal hub stash.
 cmd-pvestash-help = pvestash put | pvestash list | pvestash take <id>
 cmd-pvestash-failed = Use the stash in the hub. Hold gauze or a marine bag containing only gauze to store it. To retrieve an item, free your active hand and use an ID from pvestash list.
@@ -12,5 +12,8 @@ cmd-pveraid-help = pveraid invite <username> | join <leader> | ready | unready |
 cmd-pveraid-invited = { $leader } invited you to a raid. To join, enter pveraid join { $leader }.
 cmd-pveraid-roster = Squad (leader first, ✓ ready): { $members }. Use pveraid ready. Once everyone is ready, the leader can use pveraid drop.
 cmd-pveraid-board = Alamo at the north edge. Walk through the rear door into the cabin, load the lockers or center aisle and use pveraid return once all survivors are standing in the aisle.
+cmd-pveraid-disconnected = Connection lost. After 30 seconds the Alamo can leave without disconnected marines. Anyone left behind loses their gear.
+cmd-pveraid-dead = { $name } died in the raid. Rejoin as Rifleman from the lobby.
+cmd-pveraid-missing = { $name } was left behind and is missing. Their gear was not extracted.
 cmd-pveraid-flight = Alamo departing. You and your cargo will reach the hub in five seconds.
 cmd-pveraid-failed = Check pveraid status before launching. Only the leader can launch a ready squad. Call at the north edge and gather all survivors in the aisle before returning.

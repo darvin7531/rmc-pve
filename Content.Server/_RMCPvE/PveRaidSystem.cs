@@ -1,6 +1,11 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
+using Content.Server.GameTicking;
+using Content.Server.Mind;
 using Content.Server.Shuttles.Systems;
+using Content.Shared.Ghost;
+using Robust.Shared.Network;
 using Content.Shared._RMCPvE;
 using Content.Shared.Doors.Systems;
 using Content.Shared.Buckle;
@@ -25,6 +30,9 @@ namespace Content.Server._RMCPvE;
 public sealed partial class PveRaidMapComponent : Component
 {
     public readonly Dictionary<EntityUid, EntityCoordinates> Homes = new();
+    public readonly Dictionary<EntityUid, NetUserId> Accounts = new();
+    public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
+    public bool Closed;
     public EntityUid? Alamo;
     public EntityCoordinates Home;
     public EntityUid? Transit;
@@ -34,6 +42,8 @@ public sealed partial class PveRaidMapComponent : Component
 
 public sealed partial class PveRaidSystem : EntitySystem
 {
+    [Dependency] private readonly GameTicker _ticker = default!;
+    [Dependency] private readonly MindSystem _minds = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly MapLoaderSystem _loader = default!;
     [Dependency] private readonly SharedMapSystem _maps = default!;
@@ -96,6 +106,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 return false;
             }
             state.Homes.Add(members[i], Transform(members[i]).Coordinates);
+            state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
         }
 
         state.Home = state.Homes[marine];
@@ -111,7 +122,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     {
         var xform = Transform(marine);
         if (!CanTravel(marine) || xform.MapUid is not { } root || xform.ParentUid != root ||
-            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) || Exists(raid.Alamo) ||
+            !TryComp(root, out PveRaidMapComponent? raid) || raid.Closed || !raid.Homes.ContainsKey(marine) || Exists(raid.Alamo) ||
             Vector2.DistanceSquared(xform.LocalPosition, new Vector2(8.5f, 15.5f)) > 4)
             return false;
 
@@ -144,25 +155,25 @@ public sealed partial class PveRaidSystem : EntitySystem
     {
         if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
             !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
-            raid.Transit != null || raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
+            raid.Closed || raid.Transit != null || raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
             !InCabin(Transform(marine)) ||
             !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
             return false;
 
-        // Staging has one flight. Never strand a surviving teammate on the ground.
+        // A session visiting a ghost is not a disconnect. Check the original account.
+        RefreshConnections(raid);
         foreach (var member in raid.Homes.Keys)
         {
             if (!Exists(member))
                 continue;
             var passenger = Transform(member);
-            if (passenger.GridUid == ship)
-            {
-                if (passenger.ParentUid != ship || !InCabin(passenger) || _buckle.IsBuckled(member))
-                    return false;
-            }
-            else if (!_mobs.IsDead(member))
+            if (passenger.ParentUid == ship && InCabin(passenger) && !_buckle.IsBuckled(member))
+                continue;
+            if (MustWait(raid, member))
                 return false;
         }
+
+        CloseRoster(root, raid, ship);
 
         // Only record cargo roots. Contents of a carried bag travel with their parent.
         var children = Transform(ship).ChildEnumerator;
@@ -186,12 +197,76 @@ public sealed partial class PveRaidSystem : EntitySystem
         return true;
     }
 
+    private void RefreshConnections(PveRaidMapComponent raid)
+    {
+        foreach (var (member, user) in raid.Accounts)
+        {
+            if (_players.TryGetSessionById(user, out _))
+                raid.Disconnected.Remove(member);
+            else if (raid.Disconnected.TryAdd(member, _timing.CurTime + TimeSpan.FromSeconds(30)))
+                Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-disconnected"));
+        }
+    }
+
+    private bool MustWait(PveRaidMapComponent raid, EntityUid member) =>
+        Exists(member) && !_mobs.IsDead(member) &&
+        (!raid.Disconnected.TryGetValue(member, out var deadline) || _timing.CurTime < deadline);
+
+    private void CloseRoster(EntityUid root, PveRaidMapComponent raid, EntityUid? ship)
+    {
+        raid.Closed = true;
+        foreach (var (member, user) in raid.Accounts)
+        {
+            var present = Exists(member);
+            var dead = !present || _mobs.IsDead(member);
+            if (present && ship != null && Transform(member).GridUid == ship)
+            {
+                if (_buckle.IsBuckled(member))
+                    _buckle.Unbuckle(member, null);
+                if (!InCabin(Transform(member)))
+                    _transform.SetCoordinates(member, new EntityCoordinates(root, 8.5f, 15.5f));
+                else if (!dead)
+                    continue;
+            }
+
+            // Never detach a new character or a mind transferred outside this raid.
+            if (!_minds.TryGetMind(user, out var id, out var mind) || mind.OwnedEntity is not { } owned ||
+                Transform(owned).MapUid != root || owned != member && !HasComp<GhostComponent>(owned))
+                continue;
+
+            var result = dead ? "cmd-pveraid-dead" : "cmd-pveraid-missing";
+            Notify(raid.Homes.Keys, Loc.GetString(result, ("name", mind.CharacterName ?? user.ToString())));
+            if (mind.VisitingEntity != null)
+                _minds.UnVisit(id.Value);
+            if (_players.TryGetSessionById(user, out var session))
+                _ticker.Respawn(session);
+            else
+                _minds.WipeMind(id.Value);
+        }
+    }
+
     public override void Update(float frameTime)
     {
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
         while (raids.MoveNext(out var root, out var raid))
         {
-            if (raid.Transit is not { } transit || _timing.CurTime < raid.Arrival ||
+            if (raid.Transit is not { } transit)
+            {
+                if (raid.Accounts.Count == 0)
+                    continue;
+                if (!raid.Closed)
+                {
+                    RefreshConnections(raid);
+                    if (raid.Accounts.Keys.Any(member => MustWait(raid, member)))
+                        continue;
+                    CloseRoster(root, raid, null);
+                }
+                if (TryEnd(root))
+                    break;
+                continue;
+            }
+
+            if (_timing.CurTime < raid.Arrival ||
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
