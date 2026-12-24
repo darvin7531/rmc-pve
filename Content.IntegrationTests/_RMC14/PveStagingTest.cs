@@ -115,14 +115,14 @@ public sealed class PveStagingTest
         EntityUid Underbarrel(EntityUid gun) => containers.GetContainer(gun, "rmc-aslot-underbarrel").ContainedEntities.Single();
         void LoadRound(EntityUid gun, string proto)
         {
-            var module = Underbarrel(gun);
+            var module = server.EntMan.HasComponent<BallisticAmmoProviderComponent>(gun) ? gun : Underbarrel(gun);
             var round = server.EntMan.SpawnEntity(proto, server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
             Assert.That(guns.TryAmmoInsert(module, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(module),
                 round, user, gun, 0), Is.True, proto);
         }
         void CheckRounds(EntityUid gun, params string[] expected)
         {
-            var module = Underbarrel(gun);
+            var module = server.EntMan.HasComponent<BallisticAmmoProviderComponent>(gun) ? gun : Underbarrel(gun);
             var ammo = new GetAmmoCountEvent();
             server.EntMan.EventBus.RaiseLocalEvent(module, ref ammo);
             Assert.That(ammo.Count, Is.EqualTo(expected.Length));
@@ -252,9 +252,34 @@ public sealed class PveStagingTest
                     }
                     server.EntMan.DeleteEntity(loaded);
                 }
+                foreach (var model in new[] { "WeaponShotgunM42A1", "WeaponShotgunM42A2", "RMCWeaponShotgunM42A2Filled" })
+                {
+                    var pump = server.EntMan.SpawnEntity(model, coords);
+                    var filled = model == "RMCWeaponShotgunM42A2Filled";
+                    if (filled)
+                        guns.SetBallisticUnspawned((pump, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(pump)), 1);
+                    else
+                        LoadRound(pump, "CMShellShotgunBuckshot");
+                    LoadRound(pump, "CMShellShotgunSlugs");
+                    Assert.That(hands.TryPickup(user, pump), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(loaded).EntityPrototype?.ID, Is.EqualTo(model));
+                    CheckRounds(loaded, "CMShellShotgunSlugs", "CMShellShotgunBuckshot");
+                    server.EntMan.DeleteEntity(loaded);
+                }
                 var slots = server.System<ItemSlotsSystem>();
                 foreach (var (weapon, magazine, cartridge, capacity) in new[]
                 {
+                    ("WeaponSMGM63", "CMMagazineSMGM63", "CMCartridge10x20mm", 48),
+                    ("WeaponSMGM63", "CMMagazineSMGM63AP", "CMCartridge10x20mmAP", 48),
+                    ("WeaponSMGM63", "CMMagazineSMGM63Ext", "CMCartridge10x20mm", 72),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63Rubber", "RMCCartridge10x20mmRubber", 48),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63HEAP", "RMCCartridge10x20mmHEAP", 48),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63WP", "RMCCartridge10x20mmWP", 48),
+                    ("WeaponSMGM63", "RMCMagazineSMGM63Incendiary", "RMCCartridge10x20mmIncendiary", 48),
                     ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984AP", "CMCartridgePistolM77AP", 12),
                     ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984HP", "RMCCartridgePistol9mmHP", 12),
                     ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984Rubber", "RMCCartridgePistol9mmRubber", 12),
