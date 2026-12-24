@@ -496,6 +496,20 @@ public sealed partial class PveStashSystem : EntitySystem
             }
             count -= rounds.Count;
         }
+        else if (module is "RMCAttachmentMiniFlamethrower" or "RMCAttachmentUnderbarrelExtinguisher")
+        {
+            var flamer = module == "RMCAttachmentMiniFlamethrower";
+            if (!_solutions.TryGetSolution(item, flamer ? "rmc_flamer_tank" : "spray", out var tank, out var fluid) ||
+                Transform(tank.Value.Owner).ParentUid != item || ItemChildren(tank.Value.Owner) != 0 ||
+                fluid.MaxVolume != (flamer ? 40 : 60) || fluid.Volume < 0 || fluid.Volume > fluid.MaxVolume)
+                return false;
+
+            // The flamer permits either fuel, but not a mixture.
+            if (fluid.GetTotalPrototypeQuantity(flamer ? "RMCNapalmUT" : "Water") != fluid.Volume &&
+                (!flamer || fluid.GetTotalPrototypeQuantity("WeldingFuel") != fluid.Volume))
+                return false;
+            count--;
+        }
         if (count == 0)
             return true;
         if (!_containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) || actions.Count != count)
@@ -552,6 +566,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 "rmc-aslot-stock" when rifle => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
                 "rmc-aslot-underbarrel" => proto == "RMCAttachmentLaserSight" ||
                     (rifle ? proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentU7UnderbarrelShotgun" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip"
+                                or "RMCAttachmentMiniFlamethrower" or "RMCAttachmentUnderbarrelExtinguisher"
                                 or "RMCAttachmentBipod" or "RMCAttachmentGyroscopicStabilizer" or "RMCAttachmentFlashlightGrip"
                            : proto == "RMCAttachmentBurstFireAssembly"),
                 _ => false,
