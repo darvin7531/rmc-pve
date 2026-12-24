@@ -33,6 +33,8 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
     public EntityUid? FlightLog;
+    public bool LogDelivered;
+    public bool Unloading;
     public EntityUid? Alamo;
     public EntityCoordinates Home;
     public EntityUid? Transit;
@@ -282,6 +284,23 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
+    private void PrepareReward(PveRaidMapComponent raid, EntityUid transit)
+    {
+        if (raid.LogDelivered || raid.FlightLog is not { } disk || !Exists(disk) || Transform(disk).MapUid != transit)
+            return;
+
+        var root = disk;
+        while (_containers.TryGetContainingContainer(root, out var container) && !raid.Cargo.Contains(root))
+            root = container.Owner;
+        if (!raid.Cargo.Contains(root) && !raid.Homes.ContainsKey(root))
+            return;
+
+        raid.Cargo.Remove(disk);
+        Del(disk);
+        raid.Cargo.Add(Spawn("CMFirstAidKitFilled", new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f)));
+        raid.LogDelivered = true;
+    }
+
     public override void Update(float frameTime)
     {
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
@@ -308,10 +327,19 @@ public sealed partial class PveRaidSystem : EntitySystem
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
-            // Retire rollback copies before any cargo becomes accessible in the hub.
-            _stash.Settle(raid);
-            var logAboard = raid.FlightLog is { } log && Exists(log) && Transform(log).MapUid == transit;
-            _maps.SetPaused(transit, false);
+            if (!raid.Unloading)
+            {
+                _maps.SetPaused(transit, false);
+                PrepareReward(raid, transit);
+                if (!_stash.BeginDelivery(raid, transit))
+                {
+                    _maps.SetPaused(transit, true);
+                    raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
+                    Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-retry"));
+                    continue;
+                }
+                raid.Unloading = true;
+            }
             foreach (var item in raid.Cargo)
             {
                 if (!Exists(item) || Transform(item).MapUid != transit)
@@ -332,17 +360,9 @@ public sealed partial class PveRaidSystem : EntitySystem
             if (raid.Cargo.Exists(item => Exists(item) && Transform(item).MapUid == transit) || Occupied(transit))
                 continue;
 
-            // Only passengers and manifested cargo trees have reached the hub at this point.
-            if (raid.FlightLog is { } disk)
-            {
-                var delivered = logAboard && Exists(disk) && Transform(disk).MapUid == Transform(raid.Home.EntityId).MapUid;
-                if (delivered)
-                {
-                    Del(disk);
-                    Spawn("CMFirstAidKitFilled", raid.Home);
-                }
-                Notify(raid.Homes.Keys, Loc.GetString(delivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost"));
-            }
+            _stash.FinishDelivery(raid.ReserveId);
+            if (raid.FlightLog != null)
+                Notify(raid.Homes.Keys, Loc.GetString(raid.LogDelivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost"));
 
             raid.Transit = null;
             Del(transit);

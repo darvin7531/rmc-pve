@@ -49,6 +49,7 @@ public sealed partial class PveStashSystem : EntitySystem
     [Dependency] private readonly MobStateSystem _mobs = default!;
     [Dependency] private readonly MapLoaderSystem _loader = default!;
 
+    [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     private IWritableDirProvider Files => _resources.UserData;
     private readonly Dictionary<EntityUid, ResPath> _withdrawn = new();
@@ -58,6 +59,7 @@ public sealed partial class PveStashSystem : EntitySystem
 
     public override void Initialize()
     {
+        SubscribeLocalEvent<PlayerSpawnCompleteEvent>(RestoreDeliveries);
         EntityManager.EntityDeleted += Forget;
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _active.Clear());
     }
@@ -101,6 +103,109 @@ public sealed partial class PveStashSystem : EntitySystem
         {
             Log.Warning($"Cannot reserve PvE gear: {e}");
             return false;
+        }
+    }
+
+    private static ResPath Delivery(Guid id) => Marker(id).WithExtension("delivery");
+    private static ResPath CargoDir(Guid id) => Marker(id).WithExtension("cargo");
+
+    internal bool BeginDelivery(PveRaidMapComponent raid, EntityUid transit)
+    {
+        if (raid.Cargo.Count == 0)
+        {
+            Settle(raid);
+            return true;
+        }
+
+        var id = raid.ReserveId;
+        try
+        {
+            var directory = CargoDir(id);
+            if (Files.IsDir(directory))
+                Files.Delete(directory);
+            for (var i = 0; i < raid.Cargo.Count; i++)
+            {
+                var item = raid.Cargo[i];
+                if (!Exists(item) || Transform(item).MapUid != transit || !Save(item, directory / $"{i}.yml"))
+                    return false;
+            }
+            var owners = raid.Accounts.Where(pair => Exists(pair.Key) && Transform(pair.Key).MapUid == transit)
+                .Select(pair => pair.Value.UserId.ToString("N"));
+            Files.WriteAllText(directory / "manifest", $"{raid.Cargo.Count}\n{string.Join("\n", owners)}");
+
+            // One rename switches recovery from the pre-drop gear to the whole shipment.
+            if (raid.Reserves.Count > 0)
+                Files.Rename(Marker(id), Delivery(id));
+            else
+            {
+                using var marker = Files.Open(Delivery(id), FileMode.CreateNew);
+            }
+            _active.Add(id);
+            foreach (var path in raid.Reserves)
+                DeleteSnapshot(path);
+            raid.Reserves.Clear();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"PvE delivery {id:N} delayed: {e.Message}");
+            return false;
+        }
+    }
+
+    internal void FinishDelivery(Guid id)
+    {
+        if (!_active.Contains(id))
+            return;
+        Files.Delete(Delivery(id));
+        _active.Remove(id);
+        DeleteSnapshot(CargoDir(id));
+    }
+
+    private void RestoreDeliveries(PlayerSpawnCompleteEvent ev)
+    {
+        var hub = Transform(ev.Mob);
+        var directory = new ResPath("/pve-stash");
+        if (!HasComp<PveHubMapComponent>(hub.MapUid) || !Files.IsDir(directory))
+            return;
+
+        foreach (var name in Files.DirectoryEntries(directory).ToArray())
+        {
+            if (!name.EndsWith(".delivery", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var id) || !_active.Add(id))
+                continue;
+
+            var cargo = new List<EntityUid>();
+            try
+            {
+                var manifest = Files.ReadAllText(CargoDir(id) / "manifest").Split('\n');
+                if (!manifest.Skip(1).Contains(ev.Player.UserId.UserId.ToString("N")) ||
+                    !int.TryParse(manifest[0], out var count) || count <= 0)
+                    continue;
+                for (var i = 0; i < count; i++)
+                {
+                    if (!_loader.TryLoadEntity(CargoDir(id) / $"{i}.yml", out var item))
+                        break;
+                    cargo.Add(item.Value.Owner);
+                }
+                if (cargo.Count != count)
+                    continue;
+
+                foreach (var item in cargo)
+                    _transform.SetCoordinates(item, hub.Coordinates);
+                FinishDelivery(id);
+                cargo.Clear();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Warning($"PvE delivery {id:N} remains pending: {e.Message}");
+            }
+            finally
+            {
+                foreach (var item in cargo)
+                    Del(item);
+                _active.Remove(id);
+            }
         }
     }
 

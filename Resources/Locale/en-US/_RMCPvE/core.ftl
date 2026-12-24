@@ -22,5 +22,6 @@ cmd-pveraid-board = Alamo at the north edge. Walk through the rear door into the
 cmd-pveraid-disconnected = Connection lost. After 30 seconds the Alamo can leave without disconnected marines. Anyone left behind loses their gear.
 cmd-pveraid-dead = { $name } died in the raid. Rejoin as Rifleman from the lobby.
 cmd-pveraid-missing = { $name } was left behind and is missing. Their gear was not extracted.
+cmd-pveraid-retry = Cargo save failed. The Alamo will retry unloading in five seconds.
 cmd-pveraid-flight = Alamo departing. You and your cargo will reach the hub in five seconds.
 cmd-pveraid-failed = Check pveraid status before launching. Only the leader can launch a ready squad. Call at the north edge and gather all survivors in the aisle before returning.
