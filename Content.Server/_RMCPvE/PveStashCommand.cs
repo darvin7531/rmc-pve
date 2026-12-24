@@ -422,13 +422,13 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    private bool MedicalItem(EntityUid item, bool kit)
+    private bool MedicalItem(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
-        if (kit && proto == "CMHealthAnalyzer")
+        if (proto == "CMHealthAnalyzer")
             return ItemChildren(item) == 0;
 
-        if (kit && proto is "CMTricordrazineAutoInjectorNoSkill" or "CMInaprovalineAutoInjector")
+        if (proto is "CMTricordrazineAutoInjectorNoSkill" or "CMInaprovalineAutoInjector")
         {
             var reagent = proto == "CMInaprovalineAutoInjector" ? "CMInaprovaline" : "CMTricordrazine";
             return ItemChildren(item) == 1 && _solutions.TryGetSolution(item, "pen", out var pen, out var solution) &&
@@ -439,7 +439,9 @@ public sealed partial class PveStashSystem : EntitySystem
         var type = proto switch
         {
             "CMGauze1" or "CMGauze10" => "CMGauze",
-            "CMOintment1" or "CMOintment10" when kit => "CMOintment",
+            "CMOintment1" or "CMOintment10" => "CMOintment",
+            "CMBurnKit1" or "CMBurnKit10" => "CMBurnKit",
+            "CMTraumaKit1" or "CMTraumaKit10" => "CMTraumaKit",
             _ => null,
         };
         return type != null && ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
@@ -449,9 +451,8 @@ public sealed partial class PveStashSystem : EntitySystem
     private bool Supported(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
-        var kit = proto == "CMFirstAidKitFilled";
-        if (!kit && proto is not ("CMBackpackMarine" or "CMSatchelMarine"))
-            return MedicalItem(item, false);
+        if (proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine"))
+            return MedicalItem(item);
 
         if (!TryComp(item, out StorageComponent? bag) ||
             ItemChildren(item) != bag.Container.ContainedEntities.Count || bag.StoredItems.Count != bag.Container.ContainedEntities.Count)
@@ -459,7 +460,7 @@ public sealed partial class PveStashSystem : EntitySystem
 
         foreach (var child in bag.Container.ContainedEntities)
         {
-            if (!bag.StoredItems.ContainsKey(child) || !MedicalItem(child, kit))
+            if (!bag.StoredItems.ContainsKey(child) || !MedicalItem(child))
                 return false;
         }
         return true;
