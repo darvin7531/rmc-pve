@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using Content.Server.GameTicking;
 using Content.Server.Mind;
@@ -212,6 +211,16 @@ public sealed partial class PveRaidSystem : EntitySystem
         Exists(member) && !_mobs.IsDead(member) &&
         (!raid.Disconnected.TryGetValue(member, out var deadline) || _timing.CurTime < deadline);
 
+    private bool HasSurvivors(PveRaidMapComponent raid)
+    {
+        foreach (var member in raid.Accounts.Keys)
+        {
+            if (MustWait(raid, member))
+                return true;
+        }
+        return false;
+    }
+
     private void CloseRoster(EntityUid root, PveRaidMapComponent raid, EntityUid? ship)
     {
         raid.Closed = true;
@@ -257,7 +266,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 if (!raid.Closed)
                 {
                     RefreshConnections(raid);
-                    if (raid.Accounts.Keys.Any(member => MustWait(raid, member)))
+                    if (HasSurvivors(raid))
                         continue;
                     CloseRoster(root, raid, null);
                 }

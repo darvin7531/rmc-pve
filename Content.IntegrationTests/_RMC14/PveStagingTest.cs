@@ -25,6 +25,7 @@ using Content.Shared.Actions.Events;
 using Content.Shared.CCVar;
 using Content.Shared.Damage;
 using Content.Shared.Explosion.Components;
+using Content.Shared.GameTicking;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
 using Content.Shared.Movement.Components;
@@ -379,6 +380,14 @@ public sealed class PveStagingTest
                 foreach (var member in team.Take(casualties ? 2 : team.Length))
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(member).MapID, Is.EqualTo(ticker.DefaultMap));
             });
+            if (casualties)
+            {
+                var missing = await server.AddDummySession(peers[2].Name);
+                await pair.RunTicksSync(5);
+                Assert.That(missing.UserId, Is.EqualTo(peers[2].UserId));
+                Assert.That(missing.AttachedEntity, Is.Null);
+                Assert.That(ticker.PlayerGameStatuses[missing.UserId], Is.EqualTo(PlayerGameStatus.NotReadyToPlay));
+            }
         }
         EntityUid? backpack = null;
         EntityUid loot = default;
