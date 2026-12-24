@@ -144,7 +144,20 @@ public sealed class PveStagingTest
                 Assert.That(hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last()), Is.True);
                 Stash("take", Path.GetFileNameWithoutExtension(entries.Single(f => f != originalFile)));
                 var recovered = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
-                Assert.That(stacks.GetCount(recovered.StoredItems.Keys.Single()), Is.EqualTo(4));
+                var contents = recovered.StoredItems.Keys.ToDictionary(item =>
+                    server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype!.ID);
+                Assert.That(contents.Count, Is.EqualTo(5));
+                Assert.That(stacks.GetCount(contents["CMGauze10"]), Is.EqualTo(4));
+                Assert.That(stacks.GetCount(contents["CMOintment10"]), Is.EqualTo(5));
+                Assert.That(stacks.GetCount(contents["CMBurnKit10"]), Is.EqualTo(3));
+                Assert.That(stacks.GetCount(contents["CMTraumaKit10"]), Is.EqualTo(7));
+                Assert.That(server.System<SharedSolutionContainerSystem>().TryGetSolution(
+                    contents["CMInaprovalineAutoInjector"], "pen", out _, out var solution), Is.True);
+                Assert.That(solution!.GetTotalPrototypeQuantity("CMInaprovaline"), Is.EqualTo(FixedPoint2.New(60)));
+                Stash("put");
+                var saved = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                Stash("take", Path.GetFileNameWithoutExtension(saved));
+                Assert.That(server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value).StoredItems.Count, Is.EqualTo(5));
                 Stash("list");
                 Assert.That(files.DirectoryEntries(directory).Any(f => f.EndsWith(".yml")), Is.False);
 
@@ -195,9 +208,17 @@ public sealed class PveStagingTest
                 Assert.That(inventory.TryUnequip(user, "back"), Is.True);
                 var site = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
                 var bag = server.EntMan.SpawnEntity("CMBackpackMarine", site);
-                var supply = server.EntMan.SpawnEntity("CMGauze10", site);
-                stacks.SetCount(supply, 4);
-                Assert.That(server.System<StorageSystem>().Insert(bag, supply, out _, out _), Is.True);
+                foreach (var (proto, amount) in new[] { ("CMGauze10", 4), ("CMOintment10", 5), ("CMBurnKit10", 3), ("CMTraumaKit10", 7) })
+                {
+                    var supply = server.EntMan.SpawnEntity(proto, site);
+                    stacks.SetCount(supply, amount);
+                    Assert.That(server.System<StorageSystem>().Insert(bag, supply, out _, out _), Is.True, proto);
+                }
+                var injector = server.EntMan.SpawnEntity("CMInaprovalineAutoInjector", site);
+                var solutions = server.System<SharedSolutionContainerSystem>();
+                Assert.That(solutions.TryGetSolution(injector, "pen", out var dose, out _), Is.True);
+                solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
+                Assert.That(server.System<StorageSystem>().Insert(bag, injector, out _, out _), Is.True);
                 Assert.That(inventory.TryEquip(user, bag, "back"), Is.True);
                 transform.SetCoordinates(user, new EntityCoordinates(map, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(user), Is.True);
