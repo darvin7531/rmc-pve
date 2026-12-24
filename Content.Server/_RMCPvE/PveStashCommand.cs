@@ -7,6 +7,7 @@ using Content.Shared._RMCPvE;
 using Content.Shared.Administration;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Inventory;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.ParaDrop;
 using Content.Shared.Stacks;
@@ -45,6 +46,7 @@ public sealed partial class PveStashSystem : EntitySystem
 {
     [Dependency] private readonly IResourceManager _resources = default!;
     [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
+    [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly SharedHandsSystem _hands = default!;
     [Dependency] private readonly MobStateSystem _mobs = default!;
     [Dependency] private readonly MapLoaderSystem _loader = default!;
@@ -53,6 +55,7 @@ public sealed partial class PveStashSystem : EntitySystem
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     private IWritableDirProvider Files => _resources.UserData;
     private readonly Dictionary<EntityUid, ResPath> _withdrawn = new();
+    private readonly HashSet<EntityUid> _issued = new();
     private readonly HashSet<Guid> _active = new();
 
     private static ResPath Marker(Guid raid) => new($"/pve-stash/{raid:N}.open");
@@ -66,7 +69,54 @@ public sealed partial class PveStashSystem : EntitySystem
 
     public override void Shutdown() => EntityManager.EntityDeleted -= Forget;
 
-    private void Forget(Entity<MetaDataComponent> entity) => _withdrawn.Remove(entity.Owner);
+    private void Forget(Entity<MetaDataComponent> entity)
+    {
+        _withdrawn.Remove(entity.Owner);
+        _issued.Remove(entity.Owner);
+    }
+
+    private IEnumerable<EntityUid> Equipment(EntityUid user)
+    {
+        foreach (var held in _hands.EnumerateHeld(user))
+            yield return held;
+        var slots = _inventory.GetSlotEnumerator(user);
+        while (slots.NextItem(out var item))
+            yield return item;
+    }
+
+    private void MarkIssued(EntityUid item)
+    {
+        _issued.Add(item);
+        if (TryComp(item, out StorageComponent? storage))
+        {
+            foreach (var child in storage.Container.ContainedEntities)
+                MarkIssued(child);
+        }
+    }
+
+    private bool SavePersonal(EntityUid item, Guid owner, ResPath directory)
+    {
+        // Never duplicate a starter bag or save a second copy of its contents.
+        if (!_issued.Contains(item) && Supported(item) &&
+            (!TryComp(item, out StorageComponent? bag) ||
+             !bag.Container.ContainedEntities.Any(child => _issued.Contains(child) || _withdrawn.ContainsKey(child))))
+        {
+            var key = _withdrawn.TryGetValue(item, out var original)
+                ? $"{original.Directory.Filename}.{original.FilenameWithoutExtension}"
+                : $"{owner:N}.{Guid.NewGuid():N}";
+            return Save(item, directory / $"{key}.personal");
+        }
+
+        if (TryComp(item, out StorageComponent? storage))
+        {
+            foreach (var child in storage.Container.ContainedEntities)
+            {
+                if (!SavePersonal(child, owner, directory))
+                    return false;
+            }
+        }
+        return true;
+    }
 
     // Only items actually withdrawn from the stash are insured, never the free spawn loadout.
     internal bool Reserve(PveRaidMapComponent raid)
@@ -111,12 +161,6 @@ public sealed partial class PveStashSystem : EntitySystem
 
     internal bool BeginDelivery(PveRaidMapComponent raid, EntityUid transit)
     {
-        if (raid.Cargo.Count == 0)
-        {
-            Settle(raid);
-            return true;
-        }
-
         var id = raid.ReserveId;
         try
         {
@@ -129,8 +173,23 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (!Exists(item) || Transform(item).MapUid != transit || !Save(item, directory / $"{i}.yml"))
                     return false;
             }
-            var owners = raid.Accounts.Where(pair => Exists(pair.Key) && Transform(pair.Key).MapUid == transit)
-                .Select(pair => pair.Value.UserId.ToString("N"));
+            var owners = new List<string>();
+            foreach (var (member, account) in raid.Accounts)
+            {
+                if (!Exists(member) || Transform(member).MapUid != transit || _mobs.IsDead(member))
+                    continue;
+                owners.Add(account.UserId.ToString("N"));
+                foreach (var item in Equipment(member))
+                {
+                    if (!SavePersonal(item, account.UserId, directory))
+                        return false;
+                }
+            }
+            if (!Files.IsDir(directory))
+            {
+                Settle(raid);
+                return true;
+            }
             Files.WriteAllText(directory / "manifest", $"{raid.Cargo.Count}\n{string.Join("\n", owners)}");
 
             // One rename switches recovery from the pre-drop gear to the whole shipment.
@@ -166,7 +225,11 @@ public sealed partial class PveStashSystem : EntitySystem
     {
         var hub = Transform(ev.Mob);
         var directory = new ResPath("/pve-stash");
-        if (!HasComp<PveHubMapComponent>(hub.MapUid) || !Files.IsDir(directory))
+        if (!HasComp<PveHubMapComponent>(hub.MapUid))
+            return;
+        foreach (var item in Equipment(ev.Mob))
+            MarkIssued(item);
+        if (!Files.IsDir(directory))
             return;
 
         foreach (var name in Files.DirectoryEntries(directory).ToArray())
@@ -180,7 +243,7 @@ public sealed partial class PveStashSystem : EntitySystem
             {
                 var manifest = Files.ReadAllText(CargoDir(id) / "manifest").Split('\n');
                 if (!manifest.Skip(1).Contains(ev.Player.UserId.UserId.ToString("N")) ||
-                    !int.TryParse(manifest[0], out var count) || count <= 0)
+                    !int.TryParse(manifest[0], out var count) || count < 0)
                     continue;
                 for (var i = 0; i < count; i++)
                 {
@@ -191,6 +254,21 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (cargo.Count != count)
                     continue;
 
+                // Rename, never copy: a second crash resumes with only the files still pending.
+                foreach (var file in Files.DirectoryEntries(CargoDir(id)).ToArray())
+                {
+                    if (!file.EndsWith(".personal", StringComparison.Ordinal))
+                        continue;
+                    if (file.Split('.') is not [var owner, var key, _] || !Guid.TryParseExact(owner, "N", out _) ||
+                        !Guid.TryParseExact(key, "N", out _))
+                        throw new IOException("Invalid passenger manifest entry");
+                    var stash = directory / owner;
+                    Files.CreateDir(stash);
+                    var target = stash / $"{key}.yml";
+                    if (Files.Exists(target))
+                        throw new IOException($"Conflicting stash entry {key}");
+                    Files.Rename(CargoDir(id) / file, target);
+                }
                 foreach (var item in cargo)
                     _transform.SetCoordinates(item, hub.Coordinates);
                 FinishDelivery(id);
