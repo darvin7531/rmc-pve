@@ -139,7 +139,17 @@ public sealed class PveStagingTest
                 var rifleMag = Magazine(rifle);
                 guns.SetBallisticUnspawned((rifleMag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(rifleMag)), 0);
                 Assert.That(hands.TryPickup(user, rifle), Is.True);
-                Stash("put");
+                string Tree(EntityUid item)
+                {
+                    var data = server.EntMan.GetComponent<MetaDataComponent>(item);
+                    var children = server.EntMan.GetComponent<TransformComponent>(item).ChildEnumerator;
+                    var text = data.EntityPrototype?.ID ?? data.EntityName;
+                    while (children.MoveNext(out var child))
+                        text += $" [{(containers.TryGetContainingContainer(child, out var c) ? c.ID : "none")}:{Tree(child)}]";
+                    return text;
+                }
+                try { Stash("put"); }
+                catch (Exception e) { Assert.Fail(Tree(rifle) + e.Message); }
                 Assert.That(hands.GetActiveItem(user), Is.Null, "Store M54C");
                 var file = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
                 Stash("take", Path.GetFileNameWithoutExtension(file));
