@@ -16,6 +16,7 @@ public sealed partial class PveRaidSystem
 
     private sealed class Squad(EntityUid leader)
     {
+        public bool RecoverDisk;
         public readonly List<EntityUid> Members = [leader];
         public readonly HashSet<EntityUid> Invitations = new();
         public readonly HashSet<EntityUid> Ready = new();
@@ -58,7 +59,8 @@ public sealed partial class PveRaidSystem
     private void Status(Squad squad)
     {
         var names = squad.Members.Select(uid => squad.Ready.Contains(uid) ? $"✓ {Username(uid)}" : Username(uid));
-        Notify(squad.Members, Loc.GetString("cmd-pveraid-roster", ("members", string.Join(", ", names))));
+        var plan = Loc.GetString(squad.RecoverDisk ? "cmd-pveraid-disk" : "cmd-pveraid-free");
+        Notify(squad.Members, Loc.GetString("cmd-pveraid-roster", ("members", string.Join(", ", names)), ("plan", plan)));
     }
 
     private bool Leave(EntityUid uid)
@@ -85,6 +87,11 @@ public sealed partial class PveRaidSystem
         _squads.TryGetValue(uid, out var squad);
         switch (args)
         {
+            case ["contract", "disk" or "free"] when squad == null || squad.Members[0] == uid:
+                squad ??= _squads[uid] = new Squad(uid);
+                squad.RecoverDisk = args[1] == "disk";
+                squad.Ready.Clear();
+                break;
             case ["invite", var name]:
                 if (!_players.TryGetSessionByUsername(name, out var guest) || guest.AttachedEntity is not { } target ||
                     target == uid || _squads.ContainsKey(target) || !CanTravel(target) ||

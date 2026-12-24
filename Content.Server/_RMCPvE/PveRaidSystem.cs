@@ -32,6 +32,7 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, NetUserId> Accounts = new();
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
+    public EntityUid? FlightLog;
     public EntityUid? Alamo;
     public EntityCoordinates Home;
     public EntityUid? Transit;
@@ -73,6 +74,10 @@ public sealed partial class PveRaidSystem : EntitySystem
         !_containers.IsEntityInContainer(marine) && !_buckle.IsBuckled(marine) &&
         !HasComp<SkyFallingComponent>(marine) && !HasComp<ParaDroppingComponent>(marine);
 
+    private bool ClearTile(EntityCoordinates site) =>
+        _turf.TryGetTileRef(site, out var tile) && tile.Value.GridUid == site.EntityId &&
+        !_turf.IsSpace(tile.Value) && !_turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask);
+
     public bool TryDeploy(EntityUid marine, out EntityUid raid)
     {
         raid = default;
@@ -98,14 +103,25 @@ public sealed partial class PveRaidSystem : EntitySystem
         for (var i = 0; i < members.Count; i++)
         {
             landings[i] = new EntityCoordinates(root, 8.5f - 2 * (i % 2), 8.5f - 2 * (i / 2));
-            if (!_turf.TryGetTileRef(landings[i], out var tile) || tile.Value.GridUid != root ||
-                _turf.IsSpace(tile.Value) || _turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask))
+            if (!ClearTile(landings[i]))
             {
                 TryEnd(root);
                 return false;
             }
             state.Homes.Add(members[i], Transform(members[i]).Coordinates);
             state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
+        }
+
+        if (squad?.RecoverDisk == true)
+        {
+            var site = new EntityCoordinates(root, 2.5f, 2.5f);
+            if (!ClearTile(site))
+            {
+                TryEnd(root);
+                return false;
+            }
+            state.FlightLog = Spawn("RMCPvEFlightLog", site);
+            Notify(members, Loc.GetString("cmd-pveraid-disk"));
         }
 
         state.Home = state.Homes[marine];
@@ -279,6 +295,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
+            var logAboard = raid.FlightLog is { } log && Exists(log) && Transform(log).MapUid == transit;
             _maps.SetPaused(transit, false);
             foreach (var item in raid.Cargo)
             {
@@ -299,6 +316,18 @@ public sealed partial class PveRaidSystem : EntitySystem
 
             if (raid.Cargo.Exists(item => Exists(item) && Transform(item).MapUid == transit) || Occupied(transit))
                 continue;
+
+            // Only passengers and manifested cargo trees have reached the hub at this point.
+            if (raid.FlightLog is { } disk)
+            {
+                var delivered = logAboard && Exists(disk) && Transform(disk).MapUid == Transform(raid.Home.EntityId).MapUid;
+                if (delivered)
+                {
+                    Del(disk);
+                    Spawn("CMFirstAidKitFilled", raid.Home);
+                }
+                Notify(raid.Homes.Keys, Loc.GetString(delivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost"));
+            }
 
             raid.Transit = null;
             Del(transit);
