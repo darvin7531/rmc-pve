@@ -848,10 +848,15 @@ public sealed class PveStagingTest
                 await server.WaitAssertion(() =>
                 {
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
+                    Assert.That(FindItems("RMCPvERunner", root), Is.Empty);
+                });
+                await pair.RunSeconds(7);
+                await server.WaitAssertion(() =>
+                {
                     Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(4));
                     Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
                 });
-                await pair.RunSeconds(8);
+                await pair.RunSeconds(5);
                 await server.WaitAssertion(() => Assert.That(team.Any(uid =>
                     server.EntMan.GetComponent<DamageableComponent>(uid).TotalDamage > 0), Is.True, "Runners must attack the deployed squad"));
             }

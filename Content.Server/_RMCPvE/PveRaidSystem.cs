@@ -33,6 +33,7 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
     public EntityUid? FlightLog;
+    public TimeSpan? AmbushAt;
     public bool LogDelivered;
     public bool Unloading;
     public EntityUid? Alamo;
@@ -117,7 +118,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
         }
 
-        if (squad?.RecoverDisk == true)
+        if (squad?.Contract is "disk" or "ambush")
         {
             var site = new EntityCoordinates(root, 2.5f, 2.5f);
             if (!ClearTile(site))
@@ -135,7 +136,19 @@ public sealed partial class PveRaidSystem : EntitySystem
             Notify(members, Loc.GetString("cmd-pvestash-blocked"));
             return false;
         }
-        if (state.FlightLog != null)
+        if (squad?.Contract == "ambush")
+        {
+            foreach (var landing in landings)
+                Spawn("RMCWeaponRifleM54CStripped", landing);
+            foreach (var x in new[] { 4.5f, 11.5f })
+            {
+                Spawn("RMCCrateAmmo", new EntityCoordinates(root, x, 5.5f));
+                Spawn("RMCCrateGreen", new EntityCoordinates(root, x, 10.5f));
+            }
+            state.AmbushAt = _timing.CurTime + TimeSpan.FromSeconds(12);
+            Notify(members, Loc.GetString("cmd-pveraid-ambush"));
+        }
+        else if (state.FlightLog != null)
             Notify(members, Loc.GetString("cmd-pveraid-disk"));
 
         state.Home = state.Homes[marine];
@@ -314,7 +327,16 @@ public sealed partial class PveRaidSystem : EntitySystem
                 {
                     RefreshConnections(raid);
                     if (HasSurvivors(raid))
+                    {
+                        if (raid.AmbushAt is { } time && _timing.CurTime >= time)
+                        {
+                            raid.AmbushAt = null;
+                            for (var i = 0; i < raid.Accounts.Count; i++)
+                                Spawn("RMCPvERunner", new EntityCoordinates(root, i % 2 == 0 ? 2.5f : 13.5f, i < 2 ? 3.5f : 12.5f));
+                            Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-contact"));
+                        }
                         continue;
+                    }
                     _stash.Settle(raid);
                     CloseRoster(root, raid, null);
                 }

@@ -8,7 +8,7 @@ import tempfile
 import time
 import tomllib
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 ENGINE = '298.0.4'
 PIN = 'd06dbccd7b0ff060002510fd8654880ef7d333a2'
@@ -95,7 +95,7 @@ if __name__ == '__main__':
         (folder / 'server_config.toml').write_text(configure())
         shutil.copy('PVE_BETA.md', folder)
         # Package before boot: never distribute smoke-test databases or credentials.
-        with ZipFile(target, 'w') as package:
+        with ZipFile(target, 'w', compression=ZIP_DEFLATED, compresslevel=1) as package:
             for file in folder.rglob('*'):
                 if file.is_file():
                     package.write(file, file.relative_to(folder))

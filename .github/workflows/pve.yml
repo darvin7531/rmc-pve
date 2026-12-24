@@ -51,6 +51,7 @@ jobs:
           assert int(counts['total']) >= 4 and counts['passed'] == counts['total'], counts
           PY
   beta:
+    needs: staging
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
