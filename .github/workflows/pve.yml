@@ -30,4 +30,8 @@ jobs:
       - name: Start round, join and restart
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
-          grep -q 'passed="2"' results/pve.trx
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
+          assert int(counts['total']) >= 3 and counts['passed'] == counts['total'], counts
+          PY
