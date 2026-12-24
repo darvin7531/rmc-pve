@@ -34,6 +34,10 @@ public sealed partial class PveRaidMapComponent : Component
     public bool Closed;
     public EntityUid? FlightLog;
     public TimeSpan? AmbushAt;
+    public readonly List<(EntityUid Runner, Vector2 A, Vector2 B)> Patrols = new();
+    public EntityCoordinates? Contact;
+    public TimeSpan ForgetAt;
+    public TimeSpan NextScan;
     public bool LogDelivered;
     public bool Unloading;
     public EntityUid? Alamo;
@@ -101,7 +105,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                 return false;
         }
 
-        if (!TryStart(hub, out var root))
+        var colony = squad?.Contract == "lv624";
+        if (!TryStart(hub, out var root, colony))
             return false;
 
         var state = Comp<PveRaidMapComponent>(root);
@@ -118,9 +123,9 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
         }
 
-        if (squad?.Contract is "disk" or "ambush")
+        if (colony || squad?.Contract is "disk" or "ambush")
         {
-            var site = new EntityCoordinates(root, 2.5f, 2.5f);
+            var site = colony ? new EntityCoordinates(root, 42.5f, -28.5f) : new EntityCoordinates(root, 2.5f, 2.5f);
             if (!ClearTile(site))
             {
                 TryEnd(root);
@@ -136,10 +141,18 @@ public sealed partial class PveRaidSystem : EntitySystem
             Notify(members, Loc.GetString("cmd-pvestash-blocked"));
             return false;
         }
-        if (squad?.Contract == "ambush")
+        if (colony || squad?.Contract == "ambush")
         {
             foreach (var landing in landings)
                 Spawn("RMCWeaponRifleM54CStripped", landing);
+        }
+        if (colony)
+        {
+            StartPatrols(root, state);
+            Notify(members, Loc.GetString("cmd-pveraid-lv624"));
+        }
+        else if (squad?.Contract == "ambush")
+        {
             foreach (var x in new[] { 4.5f, 11.5f })
             {
                 Spawn("RMCCrateAmmo", new EntityCoordinates(root, x, 5.5f));
@@ -328,6 +341,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                     RefreshConnections(raid);
                     if (HasSurvivors(raid))
                     {
+                        if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
+                            UpdatePatrols(root, raid);
                         if (raid.AmbushAt is { } time && _timing.CurTime >= time)
                         {
                             raid.AmbushAt = null;
@@ -395,11 +410,12 @@ public sealed partial class PveRaidSystem : EntitySystem
     }
 
     // The map root identifies one live raid. Never persist its EntityUid across restarts.
-    public bool TryStart(EntityUid hub, out EntityUid raid)
+    public bool TryStart(EntityUid hub, out EntityUid raid, bool colony = false)
     {
+        var path = colony ? "/Maps/_RMCPvE/lv624.yml" : "/Maps/_RMCPvE/raid.yml";
         raid = default;
         if (!HasComp<PveHubMapComponent>(hub) ||
-            !_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))
+            !_loader.TryLoadMap(new ResPath(path), out var map, out _))
             return false;
 
         var root = map.Value.Owner;

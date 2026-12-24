@@ -28,6 +28,13 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
+      - name: Render LV-624 from the deployed map
+        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LV-624
+          path: ${{ runner.temp }}/sector/lv624/*.png
+          if-no-files-found: error
       - name: Kill the raid host and recover on disk
         run: |
           export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
@@ -48,7 +55,7 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) >= 4 and counts['passed'] == counts['total'], counts
+          assert int(counts['total']) >= 5 and counts['passed'] == counts['total'], counts
           PY
   beta:
     needs: staging

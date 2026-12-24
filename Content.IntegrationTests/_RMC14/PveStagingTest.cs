@@ -11,6 +11,9 @@ using Content.Server.Ghost.Roles;
 using Content.Server.Ghost.Roles.Components;
 using Content.Server.Maps;
 using Content.Server.Mind;
+using Content.Server.NPC.Components;
+using Content.Shared.Maps;
+using Content.Shared.Physics;
 using Content.Server.Roles.Jobs;
 using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
@@ -547,11 +550,12 @@ public sealed class PveStagingTest
         await pair.CleanReturnAsync();
     }
 
-    [TestCase(false, false, false)]
-    [TestCase(true, false, false)]
-    [TestCase(false, true, false)]
-    [TestCase(false, false, true)]
-    public async Task JoinStaging(bool late, bool casualties, bool ambush)
+    [TestCase(false, false, "free")]
+    [TestCase(true, false, "free")]
+    [TestCase(false, true, "disk")]
+    [TestCase(false, false, "ambush")]
+    [TestCase(false, false, "lv624")]
+    public async Task JoinStaging(bool late, bool casualties, string contract)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings
         {
@@ -826,9 +830,11 @@ public sealed class PveStagingTest
             });
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
             await server.WaitPost(() => Order(0, "ready"));
-            if (casualties || ambush)
+            var colony = contract == "lv624";
+            var recover = contract is "ambush" or "lv624";
+            if (contract != "free")
             {
-                await pair.WaitClientCommand(ambush ? "pveraid contract ambush" : "pveraid contract disk");
+                await pair.WaitClientCommand($"pveraid contract {contract}");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
                 await server.WaitPost(() =>
                 {
@@ -843,7 +849,76 @@ public sealed class PveStagingTest
             Assert.That(targets.All(t => t.EntityId == root), Is.True);
             Assert.That(targets.Distinct().Count(), Is.EqualTo(4));
             await pair.RunSeconds(6);
-            if (ambush)
+            if (colony)
+            {
+                var manager = server.EntMan;
+                var turf = server.System<TurfSystem>();
+                EntityCoordinates Site(int x, int y) => new(root, x + 0.5f, y + 0.5f);
+                TransformComponent Pos(EntityUid id) => manager.GetComponent<TransformComponent>(id);
+                EntityUid scout = default;
+                EntityUid wing = default;
+                await server.WaitAssertion(() =>
+                {
+                    void Walkable(int x, int y)
+                    {
+                        Assert.That(turf.TryGetTileRef(Site(x, y), out var tile) && !turf.IsSpace(tile.Value) &&
+                            !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Route blocked at {x},{y}");
+                    }
+                    for (var y = 3; y <= 15; y++) Walkable(8, y);
+                    for (var x = 8; x <= 45; x++) Walkable(x, 3);
+                    for (var y = -29; y <= 3; y++)
+                    {
+                        Walkable(22, y);
+                        Walkable(45, y);
+                    }
+                    for (var x = 22; x <= 45; x++) Walkable(x, -29);
+                    Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
+                    Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
+                    var hive = manager.GetComponent<PveRaidMapComponent>(root);
+                    Assert.That(hive.Patrols.Count, Is.EqualTo(6));
+                    Assert.That(hive.Contact, Is.Null);
+                    scout = hive.Patrols[0].Runner;
+                    wing = hive.Patrols[1].Runner;
+                    Assert.That(Pos(scout).Coordinates, Is.Not.EqualTo(Site(22, 3)));
+                    Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
+                });
+                var before = manager.GetComponent<DamageableComponent>(team[0]).TotalDamage;
+                await server.WaitPost(() =>
+                {
+                    transform.SetCoordinates(scout, Site(22, -5));
+                    transform.SetCoordinates(wing, Site(22, -20));
+                    transform.SetCoordinates(team[0], Site(19, -5));
+                });
+                await pair.RunSeconds(1);
+                await server.WaitAssertion(() =>
+                {
+                    var hive = manager.GetComponent<PveRaidMapComponent>(root);
+                    Assert.That(hive.Contact, Is.Not.Null);
+                    Assert.That(manager.GetComponent<NPCMeleeCombatComponent>(scout).Target, Is.EqualTo(team[0]));
+                    Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(wing), Is.False);
+                    Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates, Is.EqualTo(hive.Contact!.Value));
+                });
+                await pair.RunSeconds(2);
+                await server.WaitPost(() =>
+                {
+                    Assert.That(manager.GetComponent<DamageableComponent>(team[0]).TotalDamage, Is.GreaterThan(before));
+                    transform.SetCoordinates(team[0], targets[0]);
+                });
+                await pair.RunSeconds(1);
+                await server.WaitAssertion(() =>
+                {
+                    var report = manager.GetComponent<PveRaidMapComponent>(root).Contact;
+                    Assert.That(report.HasValue && report.Value.Position.Y < 0, Is.True, "Keep the last sighting, not the hidden marine");
+                    Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(scout), Is.False);
+                });
+                await pair.RunSeconds(9);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contact, Is.Null);
+                    Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates.Position.Y, Is.LessThan(-10));
+                });
+            }
+            if (contract == "ambush")
             {
                 await server.WaitAssertion(() =>
                 {
@@ -863,7 +938,7 @@ public sealed class PveStagingTest
             await server.WaitPost(() =>
             {
                 Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
-                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(casualties || ambush ? 1 : 0));
+                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(contract == "free" ? 0 : 1));
                 transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(team[1]), Is.True);
             });
@@ -873,7 +948,7 @@ public sealed class PveStagingTest
                 var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
                 if (casualties)
                     server.EntMan.SpawnEntity("RMCPvEFlightLog", new EntityCoordinates(ship, 0.5f, -3.5f));
-                if (ambush)
+                if (recover)
                     transform.SetCoordinates(FindItems("RMCPvEFlightLog", root).Single(), new EntityCoordinates(ship, 0.5f, -3.5f));
                 for (var i = 0; i < (casualties ? 2 : team.Length); i++)
                 {
@@ -910,7 +985,7 @@ public sealed class PveStagingTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
-                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(ambush ? kits + 1 : kits), "Pay only for the original flight log");
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(recover ? kits + 1 : kits), "Pay only for the original flight log");
                 if (casualties)
                 {
                     Assert.That(server.EntMan.EntityExists(team[2]), Is.False);

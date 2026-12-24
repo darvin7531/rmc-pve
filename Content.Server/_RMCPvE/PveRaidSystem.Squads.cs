@@ -87,7 +87,7 @@ public sealed partial class PveRaidSystem
         _squads.TryGetValue(uid, out var squad);
         switch (args)
         {
-            case ["contract", "disk" or "free" or "ambush"] when squad == null || squad.Members[0] == uid:
+            case ["contract", "disk" or "free" or "ambush" or "lv624"] when squad == null || squad.Members[0] == uid:
                 squad ??= _squads[uid] = new Squad(uid);
                 squad.Contract = args[1];
                 squad.Ready.Clear();
