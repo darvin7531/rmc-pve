@@ -902,6 +902,7 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     Assert.That(manager.GetComponent<DamageableComponent>(team[0]).TotalDamage, Is.GreaterThan(before));
+                    Assert.That(Pos(wing).LocalPosition.Y, Is.GreaterThan(-18), "A second patrol must actually approach the report");
                     transform.SetCoordinates(team[0], targets[0]);
                 });
                 await pair.RunSeconds(1);
@@ -916,6 +917,12 @@ public sealed class PveStagingTest
                 {
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contact, Is.Null);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates.Position.Y, Is.LessThan(-10));
+                    // The metal wall between these cells must block a report even at close range.
+                    transform.SetCoordinates(scout, Site(19, -2));
+                    transform.SetCoordinates(team[0], Site(19, 2));
+                    Assert.That(server.System<Content.Server.Interaction.InteractionSystem>().InRangeUnobstructed(
+                        scout, team[0], 8f, CollisionGroup.Opaque), Is.False);
+                    transform.SetCoordinates(team[0], targets[0]);
                 });
             }
             if (contract == "ambush")
@@ -939,18 +946,37 @@ public sealed class PveStagingTest
             {
                 Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
                 Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(contract == "free" ? 0 : 1));
+                if (colony)
+                {
+                    var original = FindItems("RMCPvEFlightLog", root).Single();
+                    transform.SetCoordinates(team[0], server.EntMan.GetComponent<TransformComponent>(original).Coordinates);
+                    Assert.That(server.System<SharedHandsSystem>().TryPickup(team[0], original), Is.True);
+                    Assert.That(raids.TryCall(team[0]), Is.False);
+                    transform.SetCoordinates(team[0], new EntityCoordinates(root, 8.5f, 14.5f));
+                }
                 transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(team[1]), Is.True);
             });
             await pair.RunSeconds(3);
+            if (colony)
+            {
+                var carrier = team[0];
+                void Board(bool enabled) => server.System<SharedMoverController>().SetVelocityDirection(
+                    (carrier, server.EntMan.GetComponent<InputMoverComponent>(carrier)), Direction.North, 0, enabled);
+                await server.WaitPost(() => Board(true));
+                await pair.RunSeconds(1);
+                await server.WaitPost(() => Board(false));
+            }
             await server.WaitPost(() =>
             {
                 var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
+                if (colony)
+                    Assert.That(server.EntMan.GetComponent<TransformComponent>(team[0]).ParentUid, Is.EqualTo(ship));
                 if (casualties)
                     server.EntMan.SpawnEntity("RMCPvEFlightLog", new EntityCoordinates(ship, 0.5f, -3.5f));
-                if (recover)
+                if (contract == "ambush")
                     transform.SetCoordinates(FindItems("RMCPvEFlightLog", root).Single(), new EntityCoordinates(ship, 0.5f, -3.5f));
-                for (var i = 0; i < (casualties ? 2 : team.Length); i++)
+                for (var i = colony ? 1 : 0; i < (casualties ? 2 : team.Length); i++)
                 {
                     if (i == 3)
                         Assert.That(raids.TryReturn(team[0]), Is.False);
