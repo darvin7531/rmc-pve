@@ -129,12 +129,15 @@ public sealed class PveStagingTest
                     return;
                 }
 
+                // The development hub already has a stocked kit elsewhere on the same grid.
+                var spawn = server.EntMan.GetComponent<TransformComponent>(user);
                 var restored = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
                 var kits = 0;
                 var cargo = 0;
                 while (restored.MoveNext(out var uid, out var storage, out var xf))
                 {
-                    if (xf.MapID != ticker.DefaultMap || xf.ParentUid != server.EntMan.GetComponent<TransformComponent>(user).ParentUid)
+                    if (xf.MapID != ticker.DefaultMap || xf.ParentUid != spawn.ParentUid ||
+                        (xf.LocalPosition - spawn.LocalPosition).LengthSquared() > 0.25f)
                         continue;
                     var proto = server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID;
                     if (proto == "CMFirstAidKitFilled" && storage.StoredItems.Count == 5)
@@ -145,6 +148,7 @@ public sealed class PveStagingTest
                 }
                 Assert.That(cargo, Is.EqualTo(1), "Missing or duplicated cargo after unloading crash");
                 Assert.That(kits, Is.EqualTo(1), "Missing or duplicated contract payout");
+                Assert.That(files.DirectoryEntries(directory.Directory).Any(f => f.EndsWith(".delivery")), Is.False);
                 return;
             }
             Assert.That(entries, Has.Length.EqualTo(2));
