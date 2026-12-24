@@ -23,6 +23,8 @@ using Content.Shared._RMC14.Xenonids.Hive;
 using Content.Shared._RMC14.Xenonids.JoinXeno;
 using Content.Shared.Actions.Events;
 using Content.Shared.CCVar;
+using Content.Shared.Chemistry.EntitySystems;
+using Content.Shared.FixedPoint;
 using Content.Shared.Damage;
 using Content.Shared.Explosion.Components;
 using Content.Shared.GameTicking;
@@ -294,7 +296,9 @@ public sealed class PveStagingTest
         }
 
         var hubMap = server.System<SharedMapSystem>().GetMap(ticker.DefaultMap);
-        var kits = FindItems("CMFirstAidKitFilled", hubMap).Length;
+        var existingKits = FindItems("CMFirstAidKitFilled", hubMap);
+        var kits = existingKits.Length;
+        EntityUid reward = default;
         if (!late)
         {
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
@@ -546,6 +550,7 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(leftBehind), Is.False);
                 Assert.That(server.EntMan.EntityExists(disk), Is.False);
                 Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits + 1));
+                reward = FindItems("CMFirstAidKitFilled", hubMap).Except(existingKits).Single();
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(stowed).MapID, Is.EqualTo(ticker.DefaultMap));
                 Assert.That(server.System<SharedStackSystem>().GetCount(stowed), Is.EqualTo(1));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).MapID, Is.EqualTo(ticker.DefaultMap));
@@ -563,6 +568,10 @@ public sealed class PveStagingTest
         var files = server.ResolveDependency<IResourceManager>().UserData;
         var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
         var hands = server.System<SharedHandsSystem>();
+        var solutions = server.System<SharedSolutionContainerSystem>();
+        var kitId = "";
+        EntityUid KitItem(EntityUid kit, string proto) => server.EntMan.GetComponent<StorageComponent>(kit)
+            .Container.ContainedEntities.Single(uid => server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID == proto);
         Assert.That(files.IsDir(directory), Is.False);
         try
         {
@@ -582,6 +591,19 @@ public sealed class PveStagingTest
                     Assert.That(server.EntMan.EntityExists(backpack!.Value), Is.False);
                     Assert.That(server.EntMan.EntityExists(loot), Is.False);
                 });
+                var packFile = files.DirectoryEntries(directory).Single();
+                await server.WaitPost(() =>
+                {
+                    var pen = KitItem(reward, "CMInaprovalineAutoInjector");
+                    Assert.That(solutions.TryGetSolution(pen, "pen", out var dose, out _), Is.True);
+                    solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
+                    server.System<SharedStackSystem>().SetCount(KitItem(reward, "CMOintment10"), 4);
+                    server.EntMan.DeleteEntity(KitItem(reward, "CMHealthAnalyzer"));
+                    Assert.That(hands.TryPickup(pair.Player!.AttachedEntity!.Value, reward), Is.True);
+                });
+                await pair.WaitClientCommand("pvestash put");
+                Assert.That(server.EntMan.EntityExists(reward), Is.False, "Stash the actual contract reward");
+                kitId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
             }
             await server.WaitPost(() => ticker.RestartRound());
             await pair.RunTicksSync(5);
@@ -594,11 +616,25 @@ public sealed class PveStagingTest
             });
             if (late)
             {
-                var entry = files.DirectoryEntries(directory).Single();
+                var entry = files.DirectoryEntries(directory).Single(file => Path.GetFileNameWithoutExtension(file) != kitId);
                 var id = Path.GetFileNameWithoutExtension(entry);
                 await pair.WaitClientCommand("toggleready True");
                 await pair.WaitCommand("startround");
                 await pair.WaitClientCommand("pvestash list");
+                await pair.WaitClientCommand($"pvestash take {kitId}");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var held), Is.True);
+                    var kit = held!.Value;
+                    Assert.That(server.EntMan.GetComponent<StorageComponent>(kit).StoredItems.Count, Is.EqualTo(4));
+                    Assert.That(server.System<SharedStackSystem>().GetCount(KitItem(kit, "CMOintment10")), Is.EqualTo(4));
+                    var pen = KitItem(kit, "CMInaprovalineAutoInjector");
+                    Assert.That(solutions.TryGetSolution(pen, "pen", out _, out var solution), Is.True);
+                    Assert.That(solution!.GetTotalPrototypeQuantity("CMInaprovaline"), Is.EqualTo(FixedPoint2.New(60)));
+                    Assert.That(files.DirectoryEntries(directory).Single(), Is.EqualTo(entry));
+                });
+                await server.WaitPost(() => Assert.That(hands.TryDrop(pair.Player!.AttachedEntity!.Value), Is.True));
+                await Reject("pvestash", "cmd-pvestash-failed", "take", kitId);
                 await pair.WaitClientCommand($"pvestash take {id}");
                 await server.WaitAssertion(() =>
                 {
