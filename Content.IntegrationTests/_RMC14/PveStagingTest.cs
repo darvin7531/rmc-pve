@@ -767,7 +767,7 @@ public sealed class PveStagingTest
                 roles.RegisterGhostRole((uid, role));
                 Assert.That(roles.GhostRoles.Any(r => r.Owner == uid), Is.True, proto);
                 cfg.SetCVar(RMCCVars.RMCXenoJoinEnabled, false);
-                Assert.That(roles.Takeover(player, role.Identifier), Is.False, proto);
+                Assert.That(roles.Takeover(player, role.Identifier, out _), Is.False, proto);
                 server.EntMan.DeleteEntity(uid);
             }
         });
