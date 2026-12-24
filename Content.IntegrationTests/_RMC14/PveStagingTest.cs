@@ -137,6 +137,9 @@ public sealed class PveStagingTest
             if (phase == "start")
             {
                 var rifle = server.EntMan.SpawnEntity("RMCWeaponRifleM54CFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                var rifleHolder = server.EntMan.GetComponent<AttachableHolderComponent>(rifle);
+                var brake = server.EntMan.SpawnEntity("RMCAttachmentExtendedCompensator", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                Assert.That(attachments.Attach((rifle, rifleHolder), brake, user), Is.True);
                 var rifleMag = Magazine(rifle);
                 guns.SetBallisticUnspawned((rifleMag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(rifleMag)), 0);
                 Assert.That(hands.TryPickup(user, rifle), Is.True);
@@ -148,6 +151,8 @@ public sealed class PveStagingTest
                 var empty = new GetAmmoCountEvent();
                 server.EntMan.EventBus.RaiseLocalEvent(Magazine(restored), ref empty);
                 Assert.That(empty.Count, Is.Zero);
+                var muzzle = containers.GetContainer(restored, "rmc-aslot-barrel").ContainedEntities.Single();
+                Assert.That(server.EntMan.GetComponent<MetaDataComponent>(muzzle).EntityPrototype?.ID, Is.EqualTo("RMCAttachmentExtendedCompensator"));
                 foreach (var slot in new[] { "rmc-aslot-stock", "rmc-aslot-underbarrel" })
                     Assert.That(containers.GetContainer(restored, slot).Count, Is.EqualTo(1));
                 server.EntMan.DeleteEntity(restored);

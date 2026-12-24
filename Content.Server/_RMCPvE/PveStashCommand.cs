@@ -487,10 +487,17 @@ public sealed partial class PveStashSystem : EntitySystem
                 "gun_magazine" => Magazine(item, proto, rifle),
                 // A reload can leave a different round in the chamber.
                 "rmc_gun_chamber" => Loads.Any(load => load.Rifle == rifle && load.Cartridge == proto),
-                "rmc-aslot-rail" => proto is "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight",
-                "rmc-aslot-barrel" => proto is "RMCAttachmentSuppressor" or "RMCAttachmentExtendedBarrel",
+                "rmc-aslot-rail" => proto is "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight" or "RMCAttachmentRailFlashlight" ||
+                    (rifle ? proto is "RMCAttachmentMagneticHarness" or "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope"
+                           : proto == "RMCAttachmentS5MicroRedDotSight"),
+                "rmc-aslot-barrel" => proto is "RMCAttachmentSuppressor" or "RMCAttachmentExtendedBarrel" or "RMCAttachmentBarrelCharger" ||
+                    (rifle ? proto is "RMCAttachmentExtendedCompensator" or "RMCM5Bayonet"
+                           : proto is "RMCAttachmentRecoilCompensator" or "RMCAttachmentSuppressorCompact"),
                 "rmc-aslot-stock" when rifle => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
-                "rmc-aslot-underbarrel" when rifle => proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip",
+                "rmc-aslot-underbarrel" => proto == "RMCAttachmentLaserSight" ||
+                    (rifle ? proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip"
+                                or "RMCAttachmentBipod" or "RMCAttachmentGyroscopicStabilizer" or "RMCAttachmentFlashlightGrip"
+                           : proto == "RMCAttachmentBurstFireAssembly"),
                 _ => false,
             };
             if (!valid || (slot.ID != "gun_magazine" && !BareOrToggle(item)))
