@@ -28,6 +28,8 @@ using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
 using Content.Shared.Movement.Components;
 using Content.Shared.Movement.Systems;
+using Content.Shared.Mobs;
+using Content.Shared.Mobs.Systems;
 using Content.Shared.ParaDrop;
 using Content.Shared.Preferences;
 using Content.Shared.Pulling.Events;
@@ -53,9 +55,10 @@ public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task JoinStaging(bool late)
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task JoinStaging(bool late, bool casualties)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings
         {
@@ -330,19 +333,45 @@ public sealed class PveStagingTest
             await server.WaitPost(() =>
             {
                 var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
-                for (var i = 0; i < team.Length; i++)
+                for (var i = 0; i < (casualties ? 2 : team.Length); i++)
                 {
                     if (i == 3)
                         Assert.That(raids.TryReturn(team[0]), Is.False);
                     transform.SetCoordinates(team[i], new EntityCoordinates(ship, i % 2 + 0.5f, -3.5f + i / 2));
                 }
-                Assert.That(raids.TryReturn(team[2]), Is.True);
+                if (!casualties)
+                    Assert.That(raids.TryReturn(team[2]), Is.True);
             });
+            if (casualties)
+            {
+                await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(team[2], MobState.Dead));
+                await server.RemoveDummySession(peers[2]);
+                await pair.RunSeconds(2);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(server.System<MobStateSystem>().IsDead(team[2]), Is.True);
+                    Assert.That(raids.TryReturn(team[0]), Is.False);
+                });
+                var rejoined = await server.AddDummySession(peers[2].Name);
+                await pair.RunTicksSync(5);
+                Assert.That(rejoined.AttachedEntity, Is.EqualTo(team[3]));
+                await server.RemoveDummySession(rejoined);
+                await pair.RunSeconds(32);
+                await server.WaitPost(() => Assert.That(raids.TryReturn(team[0]), Is.True,
+                    "A casualty and a disconnected teammate must not trap the crew"));
+            }
             await pair.RunSeconds(6);
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
-                foreach (var member in team)
+                if (casualties)
+                {
+                    Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
+                    Assert.That(server.EntMan.EntityExists(team[3]), Is.False);
+                    Assert.That(peers[1].AttachedEntity, Is.Null);
+                    Assert.That(server.System<MindSystem>().TryGetMind(peers[2].UserId, out _, out _), Is.False);
+                }
+                foreach (var member in team.Take(casualties ? 2 : team.Length))
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(member).MapID, Is.EqualTo(ticker.DefaultMap));
             });
         }
