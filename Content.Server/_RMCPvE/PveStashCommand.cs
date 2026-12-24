@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
 using Content.Shared.GameTicking;
 using Content.Shared.Explosion.Components;
 using Content.Shared.Weapons.Ranged.Components;
@@ -488,10 +489,7 @@ public sealed partial class PveStashSystem : EntitySystem
             if (ItemChildren(round) != 0 || !TryComp(round, out StackComponent? stack) || stack.Count != 1 || stack.Unlimited ||
                 !TryComp(round, out CartridgeAmmoComponent? shell) || shell.Spent || HasComp<ActiveTimerTriggerComponent>(round))
                 return false;
-            if (proto is "CMShellShotgunBuckshot" or "CMShellShotgunBuckshot1")
-                continue;
-            if (!pump || proto is not ("CMShellShotgunSlugs" or "CMShellShotgunBeanbag" or "CMShellShotgunFlechette"
-                or "CMShellShotgunIncendiary" or "CMShellShotgunIncendiaryBuckshot"))
+            if (ShellType(proto) is not { } type || stack.StackTypeId != type || (!pump && type != "RMCShellShotgunBuckshot"))
                 return false;
         }
         return true;
@@ -635,6 +633,17 @@ public sealed partial class PveStashSystem : EntitySystem
         return children == ItemChildren(gun);
     }
 
+    private static string? ShellType(string? proto) => proto switch
+    {
+        "CMShellShotgunBuckshot" or "CMShellShotgunBuckshot1" => "RMCShellShotgunBuckshot",
+        "CMShellShotgunSlugs" => "RMCShellShotgunSlug",
+        "CMShellShotgunBeanbag" => "RMCShellShotgunBeanbag",
+        "CMShellShotgunFlechette" => "RMCShellShotgunFlechette",
+        "CMShellShotgunIncendiary" => "RMCShellShotgunIncendiary",
+        "CMShellShotgunIncendiaryBuckshot" => "RMCShellShotgunIncendiaryBuckshot",
+        _ => null,
+    };
+
     private bool LooseItem(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
@@ -649,6 +658,20 @@ public sealed partial class PveStashSystem : EntitySystem
             case "RMCWeaponRifleM54C" or "RMCWeaponRifleM54CFilled" or "RMCWeaponRifleM54CStripped" or "RMCWeaponRifleM54CSemiStripped":
                 return Firearm(item, Weapon.M54C);
         }
+        if (proto is "RMCBoxBulletsRifle" or "RMCBoxBulletsRifleEmpty" or "RMCBoxBulletsRifleAP" or "RMCBoxBulletsRifleAPEmpty"
+            or "RMCBoxBulletsRifleIncendiary" or "RMCBoxBulletsSMG" or "RMCBoxBulletsSMGEmpty" or "RMCBoxBulletsSMGAP"
+            or "RMCBoxBulletsSMGAPEmpty" or "RMCBoxBulletsPistol" or "RMCBoxBulletsPistolEmpty" or "RMCBoxBulletsPistolAP" or "RMCBoxBulletsPistolAPEmpty")
+            return ItemChildren(item) == 0 && HasComp<BulletBoxComponent>(item);
+
+        if (TryComp(item, out CartridgeAmmoComponent? round))
+        {
+            if (round.Spent || ItemChildren(item) != 0 || HasComp<ActiveTimerTriggerComponent>(item))
+                return false;
+            if (ShellType(proto) is { } shell)
+                return TryComp(item, out StackComponent? pile) && pile.StackTypeId == shell && pile.Count is > 0 and <= 5 && !pile.Unlimited;
+            return Loads.Any(load => load.Cartridge == proto);
+        }
+
         if (proto == "CMHealthAnalyzer")
             return ItemChildren(item) == 0;
 
@@ -677,7 +700,17 @@ public sealed partial class PveStashSystem : EntitySystem
     private bool Supported(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
-        if (proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine"))
+        var shell = proto switch
+        {
+            "RMCBoxShotgunBuckshot" => "RMCShellShotgunBuckshot",
+            "RMCBoxShotgunSlugs" => "RMCShellShotgunSlug",
+            "RMCBoxShotgunBeanbag" => "RMCShellShotgunBeanbag",
+            "RMCBoxShotgunFlechette" => "RMCShellShotgunFlechette",
+            "RMCBoxShotgunIncendiary" => "RMCShellShotgunIncendiary",
+            "RMCBoxShotgunIncendiaryBuckshot" => "RMCShellShotgunIncendiaryBuckshot",
+            _ => null,
+        };
+        if (shell == null && proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine"))
             return LooseItem(item);
 
         if (!TryComp(item, out StorageComponent? bag) ||
@@ -686,7 +719,8 @@ public sealed partial class PveStashSystem : EntitySystem
 
         foreach (var child in bag.Container.ContainedEntities)
         {
-            if (!bag.StoredItems.ContainsKey(child) || !LooseItem(child))
+            if (!bag.StoredItems.ContainsKey(child) || !LooseItem(child) ||
+                (shell != null && ShellType(MetaData(child).EntityPrototype?.ID) != shell))
                 return false;
         }
         return true;
