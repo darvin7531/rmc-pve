@@ -27,9 +27,19 @@ jobs:
           dotnet-version: 9.0.x
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.sln -c DebugOpt -m:4 -clp:ErrorsOnly
+      - name: Kill the raid host and recover on disk
+        run: |
+          export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
+          probe() {
+            PVE_CRASH_PHASE="$1" dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.CrashRecovery -- NUnit.ConsoleOut=0
+          }
+          if probe start; then exit 1; fi
+          test -f "$PVE_CRASH_DIR/landed"
+          probe recover
+          probe settled
       - name: Start round, join and restart
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib

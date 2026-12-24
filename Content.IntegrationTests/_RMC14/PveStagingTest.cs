@@ -59,6 +59,99 @@ public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
 
+    [Test]
+    public async Task CrashRecovery()
+    {
+        var root = Environment.GetEnvironmentVariable("PVE_CRASH_DIR");
+        if (root == null)
+            Assert.Ignore("Run in an isolated testhost with persistent UserData");
+
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings
+        {
+            Destructive = true, InLobby = true, Map = string.Empty,
+        });
+        var server = pair.Server;
+        var resources = server.ResolveDependency<IResourceManager>();
+        var ticker = server.System<GameTicker>();
+        var host = server.ResolveDependency<IConsoleHost>();
+        var cfg = server.ResolveDependency<IConfigurationManager>();
+        await server.WaitPost(() =>
+        {
+            // Pool servers default to volatile UserData. Mount the engine's real disk provider.
+            resources.GetType().GetMethod("Initialize", new[] { typeof(string) })!.Invoke(resources, new object[] { root! });
+            using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
+            cfg.LoadFromTomlStream(file);
+            ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
+            var votes = server.ResolveDependency<IVoteManager>();
+            foreach (var vote in votes.ActiveVotes.ToArray())
+                vote.Cancel();
+            votes.Update();
+        });
+        // The pool otherwise generates a new account for every process.
+        var account = new Robust.Shared.Network.NetUserId(Guid.Parse("f2677935-3ff2-4662-814d-984a542b1ef9"));
+        ((System.Collections.Generic.IDictionary<string, Robust.Shared.Network.NetUserId>)server.DummyUsers).Add("Recovery", account);
+        var player = await server.AddDummySession("Recovery");
+        await pair.RunTicksSync(5);
+        await pair.SetJobPriority(Rifleman, JobPriority.High, account);
+        await server.WaitPost(() => ticker.ToggleReadyAll(true));
+        await pair.WaitCommand("startround");
+        var user = player.AttachedEntity!.Value;
+        var hands = server.System<SharedHandsSystem>();
+        var stacks = server.System<SharedStackSystem>();
+        var files = resources.UserData;
+        var directory = new ResPath($"/pve-stash/{account.UserId:N}");
+        var phase = Environment.GetEnvironmentVariable("PVE_CRASH_PHASE");
+        await server.WaitPost(() =>
+        {
+            var shell = new ConsoleShell(host, player, false);
+            void Stash(params string[] args) => host.AvailableCommands["pvestash"].Execute(shell, string.Join(" ", args), args);
+            if (phase == "start")
+            {
+                foreach (var count in new[] { 3, 7 })
+                {
+                    var item = server.EntMan.SpawnEntity("CMGauze10", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                    stacks.SetCount(item, count);
+                    Assert.That(hands.TryPickup(user, item), Is.True);
+                    Stash("put");
+                }
+            }
+            Stash("list");
+            var entries = files.DirectoryEntries(directory).Where(f => f.EndsWith(".yml")).ToArray();
+            if (phase == "settled")
+            {
+                Assert.That(entries, Is.Empty);
+                return;
+            }
+            Assert.That(entries, Has.Length.EqualTo(2));
+            var counts = new System.Collections.Generic.List<int>();
+            foreach (var file in entries)
+            {
+                Stash("take", Path.GetFileNameWithoutExtension(file));
+                counts.Add(stacks.GetCount(hands.GetActiveItem(user)!.Value));
+                hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last());
+            }
+            Assert.That(counts, Is.EquivalentTo(new[] { 3, 7 }));
+            Assert.That(server.System<PveRaidSystem>().TryDeploy(user, out _), Is.True);
+        });
+        if (phase != "settled")
+        {
+            await pair.RunSeconds(6);
+            var map = server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value;
+            Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(map), Is.True);
+            Assert.That(files.DirectoryEntries(directory).Count(f => f.EndsWith(".raid")), Is.EqualTo(2));
+            if (phase == "start")
+            {
+                await server.WaitPost(() => stacks.SetCount(hands.GetActiveItem(user)!.Value, 1));
+                File.WriteAllText(Path.Combine(root!, "landed"), "ready");
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+            }
+            await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(user, MobState.Dead));
+            await pair.RunTicksSync(5);
+            Assert.That(server.EntMan.EntityExists(map), Is.False);
+        }
+        await pair.CleanReturnAsync();
+    }
+
     [TestCase(false, false)]
     [TestCase(true, false)]
     [TestCase(false, true)]
