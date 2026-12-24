@@ -426,8 +426,27 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    private bool Magazine(EntityUid item, string cartridge, int capacity)
+    private static readonly (string Magazine, string Cartridge, int Capacity, bool Rifle)[] Loads =
+    [
+        ("CMMagazinePistolM1984", "CMCartridgePistol9mm", 12, false),
+        ("RMCMagazinePistolM1984AP", "CMCartridgePistolM77AP", 12, false),
+        ("RMCMagazinePistolM1984HP", "RMCCartridgePistol9mmHP", 12, false),
+        ("RMCMagazinePistolM1984Rubber", "RMCCartridgePistol9mmRubber", 12, false),
+        ("CMMagazineRifleM54C", "CMCartridgeRifle10x24mm", 40, true),
+        ("CMMagazineRifleM54CAP", "CMCartridgeRifle10x24mmAP", 40, true),
+        ("RMCMagazineRifleM54CIncendiary", "RMCCartridgeRifle10x24mmIncendiary", 40, true),
+        ("RMCMagazineRifleM54CHEAP", "RMCCartridgeRifle10x24mmHEAP", 40, true),
+        ("RMCMagazineRifleM54CWP", "RMCCartridgeRifle10x24mmWP", 40, true),
+        ("CMMagazineRifleM54CExt", "CMCartridgeRifle10x24mm", 60, true),
+    ];
+
+    private bool Magazine(EntityUid item, string? proto, bool? rifle = null)
     {
+        var (_, cartridge, capacity, _) = Loads.FirstOrDefault(load =>
+            load.Magazine == proto && (rifle == null || load.Rifle == rifle));
+        if (cartridge == null)
+            return false;
+
         var ammo = new GetAmmoCountEvent();
         RaiseLocalEvent(item, ref ammo);
         if (ammo.Capacity != capacity || ammo.Count < 0 || ammo.Count > capacity ||
@@ -465,8 +484,9 @@ public sealed partial class PveStashSystem : EntitySystem
             var proto = MetaData(item).EntityPrototype?.ID;
             var valid = slot.ID switch
             {
-                "gun_magazine" => proto == (rifle ? "CMMagazineRifleM54C" : "CMMagazinePistolM1984") && LooseItem(item),
-                "rmc_gun_chamber" => proto == (rifle ? "CMCartridgeRifle10x24mm" : "CMCartridgePistol9mm"),
+                "gun_magazine" => Magazine(item, proto, rifle),
+                // A reload can leave a different round in the chamber.
+                "rmc_gun_chamber" => Loads.Any(load => load.Rifle == rifle && load.Cartridge == proto),
                 "rmc-aslot-rail" => proto is "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight",
                 "rmc-aslot-barrel" => proto is "RMCAttachmentSuppressor" or "RMCAttachmentExtendedBarrel",
                 "rmc-aslot-stock" when rifle => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
@@ -485,14 +505,10 @@ public sealed partial class PveStashSystem : EntitySystem
         var proto = MetaData(item).EntityPrototype?.ID;
         switch (proto)
         {
-            case "CMWeaponPistolM1984":
+            case "CMWeaponPistolM1984" or "CMWeaponPistolM1984Empty":
                 return Firearm(item, false);
             case "RMCWeaponRifleM54C" or "RMCWeaponRifleM54CFilled" or "RMCWeaponRifleM54CStripped" or "RMCWeaponRifleM54CSemiStripped":
                 return Firearm(item, true);
-            case "CMMagazinePistolM1984":
-                return Magazine(item, "CMCartridgePistol9mm", 12);
-            case "CMMagazineRifleM54C":
-                return Magazine(item, "CMCartridgeRifle10x24mm", 40);
         }
         if (proto == "CMHealthAnalyzer")
             return ItemChildren(item) == 0;
@@ -513,7 +529,9 @@ public sealed partial class PveStashSystem : EntitySystem
             "CMTraumaKit1" or "CMTraumaKit10" => "CMTraumaKit",
             _ => null,
         };
-        return type != null && ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
+        if (type == null)
+            return Magazine(item, proto);
+        return ItemChildren(item) == 0 && TryComp(item, out StackComponent? stack) &&
             stack.StackTypeId == type && stack.Count is > 0 and <= 10 && !stack.Unlimited;
     }
 
