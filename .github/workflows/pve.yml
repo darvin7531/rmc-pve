@@ -37,8 +37,10 @@ jobs:
           test -f "$PVE_CRASH_DIR/landed"
           probe recover
           grep -q 'passed="1"' results/recover.trx
-          probe settled
-          grep -q 'passed="1"' results/settled.trx
+          if probe settled; then exit 1; fi
+          test -f "$PVE_CRASH_DIR/unloading"
+          probe unloaded
+          grep -q 'passed="1"' results/unloaded.trx
       - name: Start round, join and restart
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0

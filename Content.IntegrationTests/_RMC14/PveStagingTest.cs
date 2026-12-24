@@ -117,9 +117,34 @@ public sealed class PveStagingTest
             }
             Stash("list");
             var entries = files.DirectoryEntries(directory).Where(f => f.EndsWith(".yml")).ToArray();
-            if (phase == "settled")
+            if (phase is "settled" or "unloaded")
             {
                 Assert.That(entries, Is.Empty);
+                if (phase == "settled")
+                {
+                    var raids = server.System<PveRaidSystem>();
+                    Assert.That(raids.SquadOrder(user, new[] { "contract", "disk" }), Is.True);
+                    Assert.That(raids.SquadOrder(user, new[] { "ready" }), Is.True);
+                    Assert.That(raids.TryDeploy(user, out _), Is.True);
+                    return;
+                }
+
+                var restored = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
+                var kits = 0;
+                var cargo = 0;
+                while (restored.MoveNext(out var uid, out var storage, out var xf))
+                {
+                    if (xf.MapID != ticker.DefaultMap || xf.ParentUid != server.EntMan.GetComponent<TransformComponent>(user).ParentUid)
+                        continue;
+                    var proto = server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID;
+                    if (proto == "CMFirstAidKitFilled" && storage.StoredItems.Count == 5)
+                        kits++;
+                    if (proto == "CMBackpackMarine" && storage.StoredItems.Count == 1 &&
+                        stacks.GetCount(storage.StoredItems.Keys.Single()) == 6)
+                        cargo++;
+                }
+                Assert.That(cargo, Is.EqualTo(1), "Missing or duplicated cargo after unloading crash");
+                Assert.That(kits, Is.EqualTo(1), "Missing or duplicated contract payout");
                 return;
             }
             Assert.That(entries, Has.Length.EqualTo(2));
@@ -133,7 +158,41 @@ public sealed class PveStagingTest
             Assert.That(counts, Is.EquivalentTo(new[] { 3, 7 }));
             Assert.That(server.System<PveRaidSystem>().TryDeploy(user, out _), Is.True);
         });
-        if (phase != "settled")
+        if (phase == "settled")
+        {
+            await pair.RunSeconds(6);
+            var transform = server.System<SharedTransformSystem>();
+            var map = server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value;
+            var raid = server.EntMan.GetComponent<PveRaidMapComponent>(map);
+            var raids = server.System<PveRaidSystem>();
+            await server.WaitPost(() =>
+            {
+                transform.SetCoordinates(user, new EntityCoordinates(map, 8.5f, 14.5f));
+                Assert.That(raids.TryCall(user), Is.True);
+            });
+            await pair.RunSeconds(3);
+            await server.WaitPost(() =>
+            {
+                var bay = new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f);
+                transform.SetCoordinates(user, bay);
+                transform.SetCoordinates(raid.FlightLog!.Value, bay);
+                var pack = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
+                var gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
+                stacks.SetCount(gauze, 6);
+                Assert.That(server.System<StorageSystem>().Insert(pack, gauze, out _, out _), Is.True);
+                Assert.That(raids.TryReturn(user), Is.True);
+                transform.OnGlobalMoveEvent += (ref MoveEvent ev) =>
+                {
+                    if (ev.Sender != pack || ev.NewPosition.EntityId != raid.Home.EntityId)
+                        return;
+                    File.WriteAllText(Path.Combine(root!, "unloading"), "ready");
+                    System.Diagnostics.Process.GetCurrentProcess().Kill();
+                };
+            });
+            await pair.RunSeconds(6);
+            Assert.Fail("Cargo never reached the hub");
+        }
+        else if (phase != "unloaded")
         {
             await pair.RunSeconds(6);
             var map = server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value;
