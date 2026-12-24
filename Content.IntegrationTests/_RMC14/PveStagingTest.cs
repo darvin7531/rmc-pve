@@ -547,10 +547,11 @@ public sealed class PveStagingTest
         await pair.CleanReturnAsync();
     }
 
-    [TestCase(false, false)]
-    [TestCase(true, false)]
-    [TestCase(false, true)]
-    public async Task JoinStaging(bool late, bool casualties)
+    [TestCase(false, false, false)]
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(false, false, true)]
+    public async Task JoinStaging(bool late, bool casualties, bool ambush)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings
         {
@@ -825,9 +826,9 @@ public sealed class PveStagingTest
             });
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
             await server.WaitPost(() => Order(0, "ready"));
-            if (casualties)
+            if (casualties || ambush)
             {
-                await pair.WaitClientCommand("pveraid contract disk");
+                await pair.WaitClientCommand(ambush ? "pveraid contract ambush" : "pveraid contract disk");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
                 await server.WaitPost(() =>
                 {
@@ -842,10 +843,22 @@ public sealed class PveStagingTest
             Assert.That(targets.All(t => t.EntityId == root), Is.True);
             Assert.That(targets.Distinct().Count(), Is.EqualTo(4));
             await pair.RunSeconds(6);
+            if (ambush)
+            {
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
+                    Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(4));
+                    Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
+                });
+                await pair.RunSeconds(8);
+                await server.WaitAssertion(() => Assert.That(team.Any(uid =>
+                    server.EntMan.GetComponent<DamageableComponent>(uid).TotalDamage > 0), Is.True, "Runners must attack the deployed squad"));
+            }
             await server.WaitPost(() =>
             {
                 Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
-                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(casualties ? 1 : 0));
+                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(casualties || ambush ? 1 : 0));
                 transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(team[1]), Is.True);
             });
@@ -855,6 +868,8 @@ public sealed class PveStagingTest
                 var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
                 if (casualties)
                     server.EntMan.SpawnEntity("RMCPvEFlightLog", new EntityCoordinates(ship, 0.5f, -3.5f));
+                if (ambush)
+                    transform.SetCoordinates(FindItems("RMCPvEFlightLog", root).Single(), new EntityCoordinates(ship, 0.5f, -3.5f));
                 for (var i = 0; i < (casualties ? 2 : team.Length); i++)
                 {
                     if (i == 3)
@@ -890,7 +905,7 @@ public sealed class PveStagingTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
-                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits), "No payment for a substitute");
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(ambush ? kits + 1 : kits), "Pay only for the original flight log");
                 if (casualties)
                 {
                     Assert.That(server.EntMan.EntityExists(team[2]), Is.False);

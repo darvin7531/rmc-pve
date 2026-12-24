@@ -1,7 +1,7 @@
 name: PvE staging
 on:
   push:
-    branches: [feat/rmc-pve-core]
+    branches: [feat/rmc-pve-core, feat/pve-group-beta, master]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
           git -C RobustToolbox rev-parse HEAD
           test "$(git -C RobustToolbox rev-parse HEAD)" = "$(git rev-parse HEAD:RobustToolbox)"
           /usr/bin/python3 Tools/test_pve_core.py
+          python3 Tools/pve_beta.py --check
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -47,5 +48,28 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) >= 3 and counts['passed'] == counts['total'], counts
+          assert int(counts['total']) >= 4 and counts['passed'] == counts['total'], counts
           PY
+  beta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Package server with the matching client
+        run: |
+          python3 Tools/pve_beta.py --check
+          dotnet run --project Content.Packaging -c Release -- server --platform linux-x64 --hybrid-acz
+      - name: Boot the private server and check launcher metadata
+        run: python3 Tools/pve_beta.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RMC-PvE-beta-linux-x64
+          path: release/RMC-PvE-beta-linux-x64.zip
+          if-no-files-found: error
+          compression-level: 0
