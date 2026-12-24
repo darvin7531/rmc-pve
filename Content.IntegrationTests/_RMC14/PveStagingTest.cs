@@ -118,7 +118,7 @@ public sealed class PveStagingTest
             var round = containers.GetContainer(gun, "rmc_gun_chamber").ContainedEntities.Single();
             Assert.That(server.EntMan.GetComponent<MetaDataComponent>(round).EntityPrototype?.ID, Is.EqualTo("CMCartridgePistol9mm"));
             var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
-            foreach (var (slot, proto) in new[] { ("rmc-aslot-rail", "RMCAttachmentS5RedDotSight"), ("rmc-aslot-barrel", "RMCAttachmentSuppressor") })
+            foreach (var (slot, proto) in new[] { ("rmc-aslot-rail", "RMCAttachmentS5RedDotSight"), ("rmc-aslot-barrel", "RMCAttachmentSuppressor"), ("rmc-aslot-underbarrel", "RMCAttachmentLaserSight") })
             {
                 Assert.That(attachments.TryGetAttachable((gun, holder), slot, out var mod), Is.True);
                 Assert.That(server.EntMan.GetComponent<MetaDataComponent>(mod.Owner).EntityPrototype?.ID, Is.EqualTo(proto));
@@ -153,6 +153,32 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(restored);
 
                 var coords = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                foreach (var (model, rail, barrel, under) in new[]
+                {
+                    ("CMWeaponPistolM1984", "RMCAttachmentS5MicroRedDotSight", "RMCAttachmentSuppressorCompact", "RMCAttachmentBurstFireAssembly"),
+                    ("CMWeaponPistolM1984", "RMCAttachmentRailFlashlight", "RMCAttachmentRecoilCompensator", "RMCAttachmentLaserSight"),
+                    ("RMCWeaponRifleM54CStripped", "RMCAttachmentS84xTelescopicScope", "RMCAttachmentBarrelCharger", "RMCAttachmentBipod"),
+                    ("RMCWeaponRifleM54CStripped", "RMCAttachmentS42xTelescopicMiniscope", "RMCM5Bayonet", "RMCAttachmentGyroscopicStabilizer"),
+                    ("RMCWeaponRifleM54CStripped", "RMCAttachmentMagneticHarness", "RMCAttachmentSuppressor", "RMCAttachmentFlashlightGrip"),
+                })
+                {
+                    var gun = server.EntMan.SpawnEntity(model, coords);
+                    var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
+                    var modules = new[] { ("rmc-aslot-rail", rail), ("rmc-aslot-barrel", barrel), ("rmc-aslot-underbarrel", under) };
+                    foreach (var (slot, proto) in modules)
+                        Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, coords), user, slot), Is.True, proto);
+                    Assert.That(hands.TryPickup(user, gun), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    foreach (var (slot, proto) in modules)
+                    {
+                        var module = containers.GetContainer(loaded, slot).ContainedEntities.Single();
+                        Assert.That(server.EntMan.GetComponent<MetaDataComponent>(module).EntityPrototype?.ID, Is.EqualTo(proto));
+                    }
+                    server.EntMan.DeleteEntity(loaded);
+                }
                 var slots = server.System<ItemSlotsSystem>();
                 foreach (var (weapon, magazine, cartridge, capacity) in new[]
                 {
@@ -303,7 +329,7 @@ public sealed class PveStagingTest
                 Assert.That(server.System<StorageSystem>().Insert(bag, injector, out _, out _), Is.True);
                 var gun = server.EntMan.SpawnEntity("CMWeaponPistolM1984", site);
                 var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
-                foreach (var proto in new[] { "RMCAttachmentS5RedDotSight", "RMCAttachmentSuppressor" })
+                foreach (var proto in new[] { "RMCAttachmentS5RedDotSight", "RMCAttachmentSuppressor", "RMCAttachmentLaserSight" })
                     Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, site), user), Is.True, proto);
                 var slots = server.System<ItemSlotsSystem>();
                 Assert.That(slots.TryEject(gun, "gun_magazine", null, out var magOut), Is.True);
