@@ -16,6 +16,7 @@ using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
 using Content.Server.Strip;
 using Content.Server.Voting.Managers;
+using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
 using Content.Shared._RMC14.Attachable.Components;
 using Content.Shared._RMC14.Attachable.Systems;
 using Content.Shared._RMC14.CCVar;
@@ -181,6 +182,46 @@ public sealed class PveStagingTest
                 server.EntMan.DeleteEntity(restored);
 
                 var coords = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                EntityUid Withdraw(EntityUid target)
+                {
+                    var id = server.EntMan.GetComponent<MetaDataComponent>(target).EntityPrototype!.ID;
+                    Assert.That(hands.TryPickup(user, target), Is.True, id);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var result = hands.GetActiveItem(user)!.Value;
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(result).EntityPrototype?.ID, Is.EqualTo(id));
+                    return result;
+                }
+
+                foreach (var id in new[] { "CMCartridgePistol9mm", "CMCartridgeRifle10x24mmAP", "CMCartridge10x20mm", "CMShellShotgunBuckshot1" })
+                    server.EntMan.DeleteEntity(Withdraw(server.EntMan.SpawnEntity(id, coords)));
+
+                var boxes = server.System<BulletBoxSystem>();
+                foreach (var (id, left) in new[] { ("RMCBoxBulletsRifleAP", 37), ("RMCBoxBulletsSMG", 0), ("RMCBoxBulletsPistolEmpty", 13) })
+                {
+                    var supply = server.EntMan.SpawnEntity(id, coords);
+                    Assert.That(boxes.TrySetAmount((supply, server.EntMan.GetComponent<BulletBoxComponent>(supply)), left), Is.True);
+                    var loaded = Withdraw(supply);
+                    Entity<BulletBoxComponent> saved = (loaded, server.EntMan.GetComponent<BulletBoxComponent>(loaded));
+                    if (left > 0)
+                        Assert.That(boxes.TryConsume(saved, left), Is.True);
+                    Assert.That(boxes.TryConsume(saved, 1), Is.False, id);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+
+                foreach (var kind in new[] { "Buckshot", "Slugs", "Incendiary", "Beanbag", "Flechette", "IncendiaryBuckshot" })
+                {
+                    var carton = server.EntMan.SpawnEntity("RMCBoxShotgun" + kind, coords);
+                    var piles = server.EntMan.GetComponent<StorageComponent>(carton).StoredItems.Keys.ToArray();
+                    stacks.SetCount(piles[0], 2);
+                    server.EntMan.DeleteEntity(piles[1]);
+                    var loaded = Withdraw(carton);
+                    var saved = server.EntMan.GetComponent<StorageComponent>(loaded).StoredItems.Keys;
+                    Assert.That(saved.Select(p => stacks.GetCount(p)), Is.EquivalentTo(new[] { 2, 5, 5, 5 }), kind);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+
                 var stripped = server.EntMan.SpawnEntity("RMCWeaponRifleM54CStripped", coords);
                 var shotgun = server.EntMan.SpawnEntity("RMCAttachmentU7UnderbarrelShotgun", coords);
                 Assert.That(attachments.Attach((stripped, server.EntMan.GetComponent<AttachableHolderComponent>(stripped)), shotgun, user), Is.True);
