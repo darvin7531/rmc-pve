@@ -194,6 +194,38 @@ public sealed class PveStagingTest
                 CheckRounds(returned, "CMShellShotgunBuckshot", "CMShellShotgunBuckshot");
                 server.EntMan.DeleteEntity(returned);
 
+                var solutions = server.System<SharedSolutionContainerSystem>();
+                foreach (var (module, tank, reagent, remaining) in new[]
+                {
+                    ("RMCAttachmentMiniFlamethrower", "rmc_flamer_tank", "RMCNapalmUT", 17),
+                    ("RMCAttachmentMiniFlamethrower", "rmc_flamer_tank", "WeldingFuel", 9),
+                    ("RMCAttachmentUnderbarrelExtinguisher", "spray", "Water", 35),
+                    ("RMCAttachmentUnderbarrelExtinguisher", "spray", "Water", 0),
+                })
+                {
+                    var gun = server.EntMan.SpawnEntity("RMCWeaponRifleM54CStripped", coords);
+                    var part = server.EntMan.SpawnEntity(module, coords);
+                    Assert.That(attachments.Attach((gun, server.EntMan.GetComponent<AttachableHolderComponent>(gun)), part, user), Is.True, module);
+                    Assert.That(solutions.TryGetSolution(part, tank, out var source, out var fluid), Is.True);
+                    var amount = FixedPoint2.New(remaining);
+                    if (reagent == "WeldingFuel")
+                    {
+                        solutions.SplitSolution(source!.Value, fluid!.Volume);
+                        Assert.That(solutions.TryAddReagent(source.Value, reagent, amount), Is.True);
+                    }
+                    else
+                        solutions.SplitSolution(source!.Value, fluid!.Volume - amount);
+                    Assert.That(hands.TryPickup(user, gun), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    Assert.That(solutions.TryGetSolution(Underbarrel(loaded), tank, out _, out var contentsAfter), Is.True);
+                    Assert.That(contentsAfter!.Volume, Is.EqualTo(amount), module);
+                    Assert.That(contentsAfter.GetTotalPrototypeQuantity(reagent), Is.EqualTo(amount), reagent);
+                    server.EntMan.DeleteEntity(loaded);
+                }
+
                 foreach (var (model, rail, barrel, under) in new[]
                 {
                     ("CMWeaponPistolM1984", "RMCAttachmentS5MicroRedDotSight", "RMCAttachmentSuppressorCompact", "RMCAttachmentBurstFireAssembly"),
