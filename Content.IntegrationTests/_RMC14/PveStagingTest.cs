@@ -114,6 +114,7 @@ public sealed class PveStagingTest
         EntityUid Magazine(EntityUid gun) => containers.GetContainer(gun, "gun_magazine").ContainedEntities.Single();
         void CheckWeapon(EntityUid gun, EntityUid spare)
         {
+            Assert.That(server.EntMan.GetComponent<MetaDataComponent>(Magazine(gun)).EntityPrototype?.ID, Is.EqualTo("RMCMagazinePistolM1984AP"));
             var round = containers.GetContainer(gun, "rmc_gun_chamber").ContainedEntities.Single();
             Assert.That(server.EntMan.GetComponent<MetaDataComponent>(round).EntityPrototype?.ID, Is.EqualTo("CMCartridgePistol9mm"));
             var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
@@ -150,6 +151,39 @@ public sealed class PveStagingTest
                 foreach (var slot in new[] { "rmc-aslot-stock", "rmc-aslot-underbarrel" })
                     Assert.That(containers.GetContainer(restored, slot).Count, Is.EqualTo(1));
                 server.EntMan.DeleteEntity(restored);
+
+                var coords = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                var slots = server.System<ItemSlotsSystem>();
+                foreach (var (weapon, magazine, cartridge, capacity) in new[]
+                {
+                    ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984AP", "CMCartridgePistolM77AP", 12),
+                    ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984HP", "RMCCartridgePistol9mmHP", 12),
+                    ("CMWeaponPistolM1984Empty", "RMCMagazinePistolM1984Rubber", "RMCCartridgePistol9mmRubber", 12),
+                    ("RMCWeaponRifleM54C", "CMMagazineRifleM54CAP", "CMCartridgeRifle10x24mmAP", 40),
+                    ("RMCWeaponRifleM54C", "RMCMagazineRifleM54CIncendiary", "RMCCartridgeRifle10x24mmIncendiary", 40),
+                    ("RMCWeaponRifleM54C", "RMCMagazineRifleM54CHEAP", "RMCCartridgeRifle10x24mmHEAP", 40),
+                    ("RMCWeaponRifleM54C", "RMCMagazineRifleM54CWP", "RMCCartridgeRifle10x24mmWP", 40),
+                    ("RMCWeaponRifleM54C", "CMMagazineRifleM54CExt", "CMCartridgeRifle10x24mm", 60),
+                })
+                {
+                    var gun = server.EntMan.SpawnEntity(weapon, coords);
+                    var mag = server.EntMan.SpawnEntity(magazine, coords);
+                    Assert.That(slots.TryInsert(gun, "gun_magazine", mag, null), Is.True, magazine);
+                    Assert.That(slots.TryEject(gun, "gun_magazine", null, out _), Is.True);
+                    Assert.That(slots.TryInsert(gun, "gun_magazine", mag, null), Is.True);
+                    Assert.That(hands.TryPickup(user, gun), Is.True);
+                    Stash("put");
+                    var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                    Stash("take", Path.GetFileNameWithoutExtension(entry));
+                    var loaded = hands.GetActiveItem(user)!.Value;
+                    var round = containers.GetContainer(loaded, "rmc_gun_chamber").ContainedEntities.Single();
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(round).EntityPrototype?.ID, Is.EqualTo(cartridge));
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(Magazine(loaded)).EntityPrototype?.ID, Is.EqualTo(magazine));
+                    var ammo = new GetAmmoCountEvent();
+                    server.EntMan.EventBus.RaiseLocalEvent(Magazine(loaded), ref ammo);
+                    Assert.That(ammo.Count, Is.EqualTo(capacity - 1), magazine);
+                    server.EntMan.DeleteEntity(loaded);
+                }
                 foreach (var count in new[] { 3, 7 })
                 {
                     var item = server.EntMan.SpawnEntity("CMGauze10", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
@@ -273,7 +307,9 @@ public sealed class PveStagingTest
                     Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, site), user), Is.True, proto);
                 var slots = server.System<ItemSlotsSystem>();
                 Assert.That(slots.TryEject(gun, "gun_magazine", null, out var magOut), Is.True);
-                Assert.That(slots.TryInsert(gun, "gun_magazine", magOut!.Value, null), Is.True);
+                server.EntMan.DeleteEntity(magOut!.Value);
+                var ap = server.EntMan.SpawnEntity("RMCMagazinePistolM1984AP", site);
+                Assert.That(slots.TryInsert(gun, "gun_magazine", ap, null), Is.True);
                 var spare = server.EntMan.SpawnEntity("CMMagazinePistolM1984", site);
                 foreach (var (mag, count) in new[] { (Magazine(gun), 5), (spare, 9) })
                     guns.SetBallisticUnspawned((mag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(mag)), count);
