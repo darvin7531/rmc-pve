@@ -38,10 +38,12 @@ public sealed partial class PveRaidMapComponent : Component
     public EntityUid? Transit;
     public TimeSpan Arrival;
     public readonly List<EntityUid> Cargo = new();
+    public readonly List<ResPath> Reserves = new();
 }
 
 public sealed partial class PveRaidSystem : EntitySystem
 {
+    [Dependency] private readonly PveStashSystem _stash = default!;
     [Dependency] private readonly GameTicker _ticker = default!;
     [Dependency] private readonly MindSystem _minds = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
@@ -121,8 +123,17 @@ public sealed partial class PveRaidSystem : EntitySystem
                 return false;
             }
             state.FlightLog = Spawn("RMCPvEFlightLog", site);
-            Notify(members, Loc.GetString("cmd-pveraid-disk"));
         }
+
+        if (!_stash.Reserve(state))
+        {
+            _stash.Settle(state);
+            TryEnd(root);
+            Notify(members, Loc.GetString("cmd-pvestash-blocked"));
+            return false;
+        }
+        if (state.FlightLog != null)
+            Notify(members, Loc.GetString("cmd-pveraid-disk"));
 
         state.Home = state.Homes[marine];
         foreach (var member in members)
@@ -284,6 +295,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                     RefreshConnections(raid);
                     if (HasSurvivors(raid))
                         continue;
+                    _stash.Settle(raid);
                     CloseRoster(root, raid, null);
                 }
                 if (TryEnd(root))
@@ -295,6 +307,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
+            // Retire rollback copies before any cargo becomes accessible in the hub.
+            _stash.Settle(raid);
             var logAboard = raid.FlightLog is { } log && Exists(log) && Transform(log).MapUid == transit;
             _maps.SetPaused(transit, false);
             foreach (var item in raid.Cargo)

@@ -1,4 +1,8 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using Content.Shared.GameTicking;
+using Robust.Shared.Containers;
 using Content.Shared._RMCPvE;
 using Content.Shared.Administration;
 using Content.Shared.Chemistry.EntitySystems;
@@ -45,7 +49,87 @@ public sealed partial class PveStashSystem : EntitySystem
     [Dependency] private readonly MobStateSystem _mobs = default!;
     [Dependency] private readonly MapLoaderSystem _loader = default!;
 
+    [Dependency] private readonly SharedContainerSystem _containers = default!;
     private IWritableDirProvider Files => _resources.UserData;
+    private readonly Dictionary<EntityUid, ResPath> _withdrawn = new();
+    private readonly HashSet<ResPath> _active = new();
+
+    public override void Initialize()
+    {
+        EntityManager.EntityDeleted += Forget;
+        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _active.Clear());
+    }
+
+    public override void Shutdown() => EntityManager.EntityDeleted -= Forget;
+
+    private void Forget(Entity<MetaDataComponent> entity) => _withdrawn.Remove(entity.Owner);
+
+    // Only items actually withdrawn from the stash are insured, never the free spawn loadout.
+    internal bool Reserve(PveRaidMapComponent raid)
+    {
+        try
+        {
+            foreach (var (item, path) in _withdrawn)
+            {
+                var holder = item;
+                while (_containers.TryGetContainingContainer(holder, out var container))
+                {
+                    holder = container.Owner;
+                    if (_withdrawn.ContainsKey(holder))
+                        break; // The outer snapshot already includes its contents.
+                }
+                if (!raid.Accounts.ContainsKey(holder))
+                    continue;
+
+                var reserve = path.WithExtension("raid");
+                if (!Supported(item) || Files.Exists(reserve) || !Save(item, reserve))
+                    return false;
+                _active.Add(reserve);
+                raid.Reserves.Add(reserve);
+            }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Cannot reserve PvE gear: {e}");
+            return false;
+        }
+    }
+
+    internal void Settle(PveRaidMapComponent raid)
+    {
+        foreach (var path in raid.Reserves)
+        {
+            Files.Delete(path);
+            _active.Remove(path);
+        }
+        raid.Reserves.Clear();
+    }
+
+    private void Recover(ResPath directory, IConsoleShell shell)
+    {
+        if (!Files.IsDir(directory))
+            return;
+
+        foreach (var name in Files.DirectoryEntries(directory).ToArray())
+        {
+            if (!name.EndsWith(".raid", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var id))
+                continue;
+            var reserve = directory / name;
+            if (_active.Contains(reserve))
+                continue;
+
+            var target = directory / $"{id:N}.yml";
+            if (Files.Exists(target) || Files.IsDir(reserve))
+            {
+                shell.WriteLine(Loc.GetString("cmd-pvestash-review", ("id", id.ToString("N"))));
+                continue;
+            }
+            Files.Rename(reserve, target);
+            shell.WriteLine(Loc.GetString("cmd-pvestash-recovered", ("id", id.ToString("N"))));
+        }
+    }
 
     internal bool Execute(EntityUid user, string[] args, IConsoleShell shell)
     {
@@ -58,6 +142,7 @@ public sealed partial class PveStashSystem : EntitySystem
         var directory = new ResPath($"/pve-stash/{actor.PlayerSession.UserId.UserId:N}");
         try
         {
+            Recover(directory, shell);
             switch (args)
             {
                 case ["list"]:
@@ -70,6 +155,8 @@ public sealed partial class PveStashSystem : EntitySystem
                                 !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var key))
                                 continue;
 
+                            if (Files.Exists(directory / $"{key:N}.raid"))
+                                continue;
                             shell.WriteLine($"pvestash take {key:N}");
                             found = true;
                         }
@@ -166,15 +253,23 @@ public sealed partial class PveStashSystem : EntitySystem
             return false;
         }
 
-        var pending = directory / $"{id:N}.tmp";
+        if (!_hands.TryGetActiveItem(user, out var held) || held != item || !Save(item.Value, directory / $"{id:N}.yml", user))
+            return false;
+        Del(item.Value);
+        return true;
+    }
+
+    private bool Save(EntityUid item, ResPath target, EntityUid? user = null)
+    {
+        var pending = target.Directory / $"{Guid.NewGuid():N}.tmp";
         try
         {
-            if (!_loader.TrySaveEntity(item.Value, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }) ||
-                !_hands.TryGetActiveItem(user, out var held) || held != item)
+            if (!_loader.TrySaveEntity(item, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }))
                 return false;
 
-            Files.Rename(pending, directory / $"{id:N}.yml");
-            Del(item.Value);
+            if (user is { } owner && (!_hands.TryGetActiveItem(owner, out var held) || held != item))
+                return false;
+            Files.Rename(pending, target);
             return true;
         }
         finally
@@ -186,7 +281,8 @@ public sealed partial class PveStashSystem : EntitySystem
 
     private bool Take(EntityUid user, ResPath path)
     {
-        if (!Files.Exists(path) || Files.IsDir(path) || _hands.TryGetActiveItem(user, out _) ||
+        if (Files.Exists(path.WithExtension("raid")) || !Files.Exists(path) || Files.IsDir(path) ||
+            _hands.TryGetActiveItem(user, out _) ||
             !_loader.TryLoadEntity(path, out var loaded))
             return false;
 
@@ -199,6 +295,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 return false;
 
             Files.Delete(path);
+            _withdrawn.Add(item, path);
             committed = true;
             return true;
         }
