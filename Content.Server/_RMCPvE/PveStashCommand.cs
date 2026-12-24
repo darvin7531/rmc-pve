@@ -464,11 +464,29 @@ public sealed partial class PveStashSystem : EntitySystem
 
     private bool BareOrToggle(EntityUid item)
     {
-        if (ItemChildren(item) == 0)
+        var count = ItemChildren(item);
+        if (count == 0)
             return true;
-        return ItemChildren(item) == 1 && _containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) &&
-            actions.ContainedEntities is [var action] && MetaData(action).EntityPrototype?.ID == "CMActionToggleAttachable" &&
-            ItemChildren(action) == 0;
+        if (!_containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) || actions.Count != count)
+            return false;
+
+        // Rail and grip lights also supply native light actions alongside the RMC toggle.
+        var lights = MetaData(item).EntityPrototype?.ID is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip" ? 2 : 0;
+        var toggles = 1;
+        foreach (var action in actions.ContainedEntities)
+        {
+            if (ItemChildren(action) != 0 || !HasComp<ActionComponent>(action))
+                return false;
+            switch (MetaData(action).EntityPrototype?.ID)
+            {
+                case "CMActionToggleAttachable" when toggles-- > 0:
+                case "ActionToggleLight" when lights-- > 0:
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return true;
     }
 
     private bool Firearm(EntityUid gun, bool rifle)
@@ -588,11 +606,13 @@ public sealed partial class PveStashSystem : EntitySystem
             {
                 foreach (var slot in _containers.GetAllContainers(item))
                 {
-                    if (slot.ContainedEntities is [var module] &&
-                        _containers.TryGetContainer(module, ActionsContainerComponent.ContainerId, out var actions) &&
-                        actions.ContainedEntities is [var action] && TryComp(action, out ActionComponent? toggle) &&
-                        toggle.AttachedEntity is { } performer)
+                    if (slot.ContainedEntities is not [var module] ||
+                        !_containers.TryGetContainer(module, ActionsContainerComponent.ContainerId, out var actions))
+                        continue;
+                    foreach (var action in actions.ContainedEntities)
                     {
+                        if (!TryComp(action, out ActionComponent? toggle) || toggle.AttachedEntity is not { } performer)
+                            continue;
                         toggles.Add((performer, module, action));
                         _actions.RemoveAction(action);
                     }
