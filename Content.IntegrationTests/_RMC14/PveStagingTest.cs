@@ -87,7 +87,7 @@ public sealed class PveStagingTest
         await server.WaitPost(() =>
         {
             // Pool servers default to volatile UserData. Mount the engine's real disk provider.
-            resources.GetType().GetMethod("Initialize", new[] { typeof(string) })!.Invoke(resources, new object[] { root! });
+            resources.GetType().GetMethod("Initialize", [typeof(string), typeof(bool)])!.Invoke(resources, [root!, true]);
             using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
