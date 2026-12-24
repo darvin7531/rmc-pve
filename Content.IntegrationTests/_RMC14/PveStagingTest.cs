@@ -4,6 +4,7 @@ using System.Linq;
 using Content.Client.GameTicking.Managers;
 using Content.Server._RMC14.Rules.DistressSignal;
 using Content.Server._RMCPvE;
+using Content.Server.Database;
 using Content.Server.Explosion.EntitySystems;
 using Content.Server.GameTicking;
 using Content.Server.Ghost.Roles;
@@ -344,6 +345,10 @@ public sealed class PveStagingTest
             });
             if (casualties)
             {
+                // Dummy sessions skip the login handshake that records accounts before mid-round joins.
+                var db = server.ResolveDependency<IServerDbManager>();
+                foreach (var peer in peers.Skip(1).Take(2))
+                    await db.UpdatePlayerRecordAsync(peer.UserId, peer.Name, System.Net.IPAddress.Loopback, null);
                 await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(team[2], MobState.Dead));
                 await server.RemoveDummySession(peers[2]);
                 await pair.RunSeconds(2);
