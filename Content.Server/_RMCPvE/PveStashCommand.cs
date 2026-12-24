@@ -470,23 +470,31 @@ public sealed partial class PveStashSystem : EntitySystem
         if (!_containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) || actions.Count != count)
             return false;
 
-        // Rail and grip lights also supply native light actions alongside the RMC toggle.
-        var lights = MetaData(item).EntityPrototype?.ID is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip" ? 2 : 0;
-        var toggles = 1;
+        var module = MetaData(item).EntityPrototype?.ID;
+        var lights = 0;
+        var scopes = 0;
+        var toggles = 0;
         foreach (var action in actions.ContainedEntities)
         {
             if (ItemChildren(action) != 0 || !HasComp<ActionComponent>(action))
                 return false;
             switch (MetaData(action).EntityPrototype?.ID)
             {
-                case "CMActionToggleAttachable" when toggles-- > 0:
-                case "ActionToggleLight" when lights-- > 0:
+                case "CMActionToggleAttachable":
+                    toggles++;
+                    break;
+                case "ActionToggleLight" when module is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip":
+                    lights++;
+                    break;
+                case "CMActionToggleScope" when module is "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope":
+                    scopes++;
                     break;
                 default:
                     return false;
             }
         }
-        return true;
+        // Both light systems can supply a toggle alongside the RMC attachment action.
+        return toggles <= 1 && lights <= 2 && scopes <= 1;
     }
 
     private bool Firearm(EntityUid gun, bool rifle)

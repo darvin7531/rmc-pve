@@ -173,17 +173,7 @@ public sealed class PveStagingTest
                     foreach (var (slot, proto) in modules)
                         Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, coords), user, slot), Is.True, proto);
                     Assert.That(hands.TryPickup(user, gun), Is.True);
-                    string Tree(EntityUid item)
-                    {
-                        var data = server.EntMan.GetComponent<MetaDataComponent>(item);
-                        var children = server.EntMan.GetComponent<TransformComponent>(item).ChildEnumerator;
-                        var text = data.EntityPrototype?.ID ?? data.EntityName;
-                        while (children.MoveNext(out var child))
-                            text += $" [{(containers.TryGetContainingContainer(child, out var c) ? c.ID : "none")}:{Tree(child)}]";
-                        return text;
-                    }
-                    try { Stash("put"); }
-                    catch (Exception e) { Assert.Fail(Tree(gun) + e.Message); }
+                    Stash("put");
                     var entry = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
                     Stash("take", Path.GetFileNameWithoutExtension(entry));
                     var loaded = hands.GetActiveItem(user)!.Value;
