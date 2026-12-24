@@ -112,6 +112,26 @@ public sealed class PveStagingTest
         var attachments = server.System<AttachableHolderSystem>();
         var guns = server.System<SharedGunSystem>();
         EntityUid Magazine(EntityUid gun) => containers.GetContainer(gun, "gun_magazine").ContainedEntities.Single();
+        EntityUid Underbarrel(EntityUid gun) => containers.GetContainer(gun, "rmc-aslot-underbarrel").ContainedEntities.Single();
+        void LoadRound(EntityUid gun, string proto)
+        {
+            var module = Underbarrel(gun);
+            var round = server.EntMan.SpawnEntity(proto, server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+            Assert.That(guns.TryAmmoInsert(module, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(module),
+                round, user, gun, 0), Is.True, proto);
+        }
+        void CheckRounds(EntityUid gun, params string[] expected)
+        {
+            var module = Underbarrel(gun);
+            var ammo = new GetAmmoCountEvent();
+            server.EntMan.EventBus.RaiseLocalEvent(module, ref ammo);
+            Assert.That(ammo.Count, Is.EqualTo(expected.Length));
+            var take = new TakeAmmoEvent(expected.Length, [], server.EntMan.GetComponent<TransformComponent>(user).Coordinates, null);
+            server.EntMan.EventBus.RaiseLocalEvent(module, take);
+            Assert.That(take.Ammo.Select(a => server.EntMan.GetComponent<MetaDataComponent>(a.Entity!.Value).EntityPrototype?.ID), Is.EqualTo(expected));
+            foreach (var round in take.Ammo)
+                server.EntMan.DeleteEntity(round.Entity!.Value);
+        }
         void CheckWeapon(EntityUid gun, EntityUid spare)
         {
             Assert.That(server.EntMan.GetComponent<MetaDataComponent>(Magazine(gun)).EntityPrototype?.ID, Is.EqualTo("RMCMagazinePistolM1984AP"));
@@ -140,6 +160,8 @@ public sealed class PveStagingTest
                 var rifleHolder = server.EntMan.GetComponent<AttachableHolderComponent>(rifle);
                 var brake = server.EntMan.SpawnEntity("RMCAttachmentExtendedCompensator", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
                 Assert.That(attachments.Attach((rifle, rifleHolder), brake, user), Is.True);
+                LoadRound(rifle, "CMGrenadeSmoke");
+                LoadRound(rifle, "CMGrenadeHighExplosive");
                 var rifleMag = Magazine(rifle);
                 guns.SetBallisticUnspawned((rifleMag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(rifleMag)), 0);
                 Assert.That(hands.TryPickup(user, rifle), Is.True);
@@ -155,9 +177,23 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.GetComponent<MetaDataComponent>(muzzle).EntityPrototype?.ID, Is.EqualTo("RMCAttachmentExtendedCompensator"));
                 foreach (var slot in new[] { "rmc-aslot-stock", "rmc-aslot-underbarrel" })
                     Assert.That(containers.GetContainer(restored, slot).Count, Is.EqualTo(1));
+                CheckRounds(restored, "CMGrenadeHighExplosive", "CMGrenadeSmoke");
                 server.EntMan.DeleteEntity(restored);
 
                 var coords = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                var stripped = server.EntMan.SpawnEntity("RMCWeaponRifleM54CStripped", coords);
+                var shotgun = server.EntMan.SpawnEntity("RMCAttachmentU7UnderbarrelShotgun", coords);
+                Assert.That(attachments.Attach((stripped, server.EntMan.GetComponent<AttachableHolderComponent>(stripped)), shotgun, user), Is.True);
+                guns.SetBallisticUnspawned((shotgun, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(shotgun)), 1);
+                LoadRound(stripped, "CMShellShotgunBuckshot");
+                Assert.That(hands.TryPickup(user, stripped), Is.True);
+                Stash("put");
+                var shotgunFile = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
+                Stash("take", Path.GetFileNameWithoutExtension(shotgunFile));
+                var returned = hands.GetActiveItem(user)!.Value;
+                CheckRounds(returned, "CMShellShotgunBuckshot", "CMShellShotgunBuckshot");
+                server.EntMan.DeleteEntity(returned);
+
                 foreach (var (model, rail, barrel, under) in new[]
                 {
                     ("CMWeaponPistolM1984", "RMCAttachmentS5MicroRedDotSight", "RMCAttachmentSuppressorCompact", "RMCAttachmentBurstFireAssembly"),
