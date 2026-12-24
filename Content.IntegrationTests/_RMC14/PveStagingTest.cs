@@ -16,7 +16,13 @@ using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
 using Content.Server.Strip;
 using Content.Server.Voting.Managers;
+using Content.Shared._RMC14.Attachable.Components;
+using Content.Shared._RMC14.Attachable.Systems;
 using Content.Shared._RMC14.CCVar;
+using Content.Shared.Weapons.Ranged.Components;
+using Content.Shared.Weapons.Ranged.Events;
+using Content.Shared.Weapons.Ranged.Systems;
+using Robust.Shared.Containers;
 using Content.Shared._RMC14.Rules;
 using Content.Shared._RMC14.Stamina;
 using Content.Shared._RMC14.Xenonids.Hive;
@@ -101,6 +107,25 @@ public sealed class PveStagingTest
         var files = resources.UserData;
         var directory = new ResPath($"/pve-stash/{account.UserId:N}");
         var phase = Environment.GetEnvironmentVariable("PVE_CRASH_PHASE");
+        var containers = server.System<SharedContainerSystem>();
+        var attachments = server.System<AttachableHolderSystem>();
+        var guns = server.System<SharedGunSystem>();
+        EntityUid Magazine(EntityUid gun) => containers.GetContainer(gun, "gun_magazine").ContainedEntities.Single();
+        void CheckWeapon(EntityUid gun, EntityUid spare)
+        {
+            var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
+            foreach (var (slot, proto) in new[] { ("rmc-aslot-rail", "RMCAttachmentS5RedDotSight"), ("rmc-aslot-barrel", "RMCAttachmentSuppressor") })
+            {
+                Assert.That(attachments.TryGetAttachable((gun, holder), slot, out var mod), Is.True);
+                Assert.That(server.EntMan.GetComponent<MetaDataComponent>(mod.Owner).EntityPrototype?.ID, Is.EqualTo(proto));
+            }
+            foreach (var (mag, count) in new[] { (Magazine(gun), 5), (spare, 9) })
+            {
+                var ammo = new GetAmmoCountEvent();
+                server.EntMan.EventBus.RaiseLocalEvent(mag, ref ammo);
+                Assert.That(ammo.Count, Is.EqualTo(count));
+            }
+        }
         await server.WaitPost(() =>
         {
             var shell = new ConsoleShell(host, player, false);
@@ -146,7 +171,8 @@ public sealed class PveStagingTest
                 var recovered = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
                 var contents = recovered.StoredItems.Keys.ToDictionary(item =>
                     server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype!.ID);
-                Assert.That(contents.Count, Is.EqualTo(5));
+                Assert.That(contents.Count, Is.EqualTo(7));
+                CheckWeapon(contents["CMWeaponPistolM1984"], contents["CMMagazinePistolM1984"]);
                 Assert.That(stacks.GetCount(contents["CMGauze10"]), Is.EqualTo(4));
                 Assert.That(stacks.GetCount(contents["CMOintment10"]), Is.EqualTo(5));
                 Assert.That(stacks.GetCount(contents["CMBurnKit10"]), Is.EqualTo(3));
@@ -157,7 +183,11 @@ public sealed class PveStagingTest
                 Stash("put");
                 var saved = files.DirectoryEntries(directory).Single(f => f.EndsWith(".yml"));
                 Stash("take", Path.GetFileNameWithoutExtension(saved));
-                Assert.That(server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value).StoredItems.Count, Is.EqualTo(5));
+                var unpacked = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
+                Assert.That(unpacked.StoredItems.Count, Is.EqualTo(7));
+                EntityUid Find(string proto) => unpacked.StoredItems.Keys.Single(item =>
+                    server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID == proto);
+                CheckWeapon(Find("CMWeaponPistolM1984"), Find("CMMagazinePistolM1984"));
                 Stash("list");
                 Assert.That(files.DirectoryEntries(directory).Any(f => f.EndsWith(".yml")), Is.False);
 
@@ -219,6 +249,16 @@ public sealed class PveStagingTest
                 Assert.That(solutions.TryGetSolution(injector, "pen", out var dose, out _), Is.True);
                 solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
                 Assert.That(server.System<StorageSystem>().Insert(bag, injector, out _, out _), Is.True);
+                var gun = server.EntMan.SpawnEntity("CMWeaponPistolM1984", site);
+                var holder = server.EntMan.GetComponent<AttachableHolderComponent>(gun);
+                foreach (var proto in new[] { "RMCAttachmentS5RedDotSight", "RMCAttachmentSuppressor" })
+                    Assert.That(attachments.Attach((gun, holder), server.EntMan.SpawnEntity(proto, site), user), Is.True, proto);
+                var spare = server.EntMan.SpawnEntity("CMMagazinePistolM1984", site);
+                foreach (var (mag, count) in new[] { (Magazine(gun), 5), (spare, 9) })
+                    guns.SetBallisticUnspawned((mag, server.EntMan.GetComponent<BallisticAmmoProviderComponent>(mag)), count);
+                CheckWeapon(gun, spare);
+                Assert.That(server.System<StorageSystem>().Insert(bag, gun, out _, out _), Is.True);
+                Assert.That(server.System<StorageSystem>().Insert(bag, spare, out _, out _), Is.True);
                 Assert.That(inventory.TryEquip(user, bag, "back"), Is.True);
                 transform.SetCoordinates(user, new EntityCoordinates(map, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(user), Is.True);
