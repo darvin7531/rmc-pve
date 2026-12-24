@@ -39,6 +39,7 @@ public sealed partial class PveRaidMapComponent : Component
     public TimeSpan Arrival;
     public readonly List<EntityUid> Cargo = new();
     public readonly List<ResPath> Reserves = new();
+    public readonly Guid ReserveId = Guid.NewGuid();
 }
 
 public sealed partial class PveRaidSystem : EntitySystem

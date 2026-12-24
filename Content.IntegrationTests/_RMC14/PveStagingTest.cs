@@ -148,11 +148,11 @@ public sealed class PveStagingTest
             // An interrupted cleanup must not resurrect the unremoved half of a settled raid.
             var snapshots = files.DirectoryEntries(directory).Where(f => f.EndsWith(".raid")).ToArray();
             var stale = directory / snapshots[0];
-            var bytes = File.ReadAllBytes(Path.Combine(root!, stale.ToString().TrimStart('/')));
+            var snapshot = files.ReadAllText(stale);
             await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(user, MobState.Dead));
             await pair.RunTicksSync(5);
             Assert.That(server.EntMan.EntityExists(map), Is.False);
-            File.WriteAllBytes(Path.Combine(root!, stale.ToString().TrimStart('/')), bytes);
+            files.WriteAllText(stale, snapshot);
         }
         await pair.CleanReturnAsync();
     }

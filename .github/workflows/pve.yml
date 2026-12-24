@@ -31,12 +31,14 @@ jobs:
         run: |
           export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
           probe() {
-            PVE_CRASH_PHASE="$1" dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.CrashRecovery -- NUnit.ConsoleOut=0
+            PVE_CRASH_PHASE="$1" dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.CrashRecovery --logger "trx;LogFileName=$1.trx" --results-directory results -- NUnit.ConsoleOut=0
           }
           if probe start; then exit 1; fi
           test -f "$PVE_CRASH_DIR/landed"
           probe recover
+          grep -q 'passed="1"' results/recover.trx
           probe settled
+          grep -q 'passed="1"' results/settled.trx
       - name: Start round, join and restart
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0

@@ -52,7 +52,9 @@ public sealed partial class PveStashSystem : EntitySystem
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     private IWritableDirProvider Files => _resources.UserData;
     private readonly Dictionary<EntityUid, ResPath> _withdrawn = new();
-    private readonly HashSet<ResPath> _active = new();
+    private readonly HashSet<Guid> _active = new();
+
+    private static ResPath Marker(Guid raid) => new($"/pve-stash/{raid:N}.open");
 
     public override void Initialize()
     {
@@ -81,11 +83,17 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (!raid.Accounts.ContainsKey(holder))
                     continue;
 
-                var reserve = path.WithExtension("raid");
-                if (!Supported(item) || Files.Exists(reserve) || !Save(item, reserve))
+                var reserve = path.WithExtension($"{raid.ReserveId:N}.raid");
+                if (!Supported(item) || !Save(item, reserve))
                     return false;
-                _active.Add(reserve);
                 raid.Reserves.Add(reserve);
+            }
+
+            // Publish only after every account's snapshot has been closed on disk.
+            if (raid.Reserves.Count > 0)
+            {
+                using var marker = Files.Open(Marker(raid.ReserveId), FileMode.CreateNew);
+                _active.Add(raid.ReserveId);
             }
             return true;
         }
@@ -98,37 +106,69 @@ public sealed partial class PveStashSystem : EntitySystem
 
     internal void Settle(PveRaidMapComponent raid)
     {
+        if (raid.Reserves.Count == 0)
+            return;
+
+        // One unlink commits the whole raid. Leftover snapshots cannot pay out.
+        Files.Delete(Marker(raid.ReserveId));
+        _active.Remove(raid.ReserveId);
         foreach (var path in raid.Reserves)
-        {
-            Files.Delete(path);
-            _active.Remove(path);
-        }
+            DeleteSnapshot(path);
         raid.Reserves.Clear();
     }
 
-    private void Recover(ResPath directory, IConsoleShell shell)
+    private void DeleteSnapshot(ResPath path)
     {
+        try
+        {
+            Files.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"PvE snapshot cleanup deferred: {e.Message}");
+        }
+    }
+
+    private HashSet<Guid> Recover(ResPath directory, IConsoleShell shell)
+    {
+        var blocked = new HashSet<Guid>();
         if (!Files.IsDir(directory))
-            return;
+            return blocked;
 
         foreach (var name in Files.DirectoryEntries(directory).ToArray())
         {
-            if (!name.EndsWith(".raid", StringComparison.Ordinal) ||
-                !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var id))
+            if (!name.EndsWith(".raid", StringComparison.Ordinal))
+                continue;
+            var parts = name.Split('.');
+            if (parts.Length is not (2 or 3) || !Guid.TryParseExact(parts[0], "N", out var id))
                 continue;
             var reserve = directory / name;
-            if (_active.Contains(reserve))
-                continue;
-
+            if (parts.Length == 3)
+            {
+                if (!Guid.TryParseExact(parts[1], "N", out var raid) || _active.Contains(raid) || Files.IsDir(Marker(raid)))
+                {
+                    blocked.Add(id);
+                    continue;
+                }
+                if (!Files.Exists(Marker(raid)))
+                {
+                    if (!Files.IsDir(reserve))
+                        DeleteSnapshot(reserve);
+                    continue;
+                }
+            }
+            // Legacy <item>.raid snapshots predate the shared commit marker.
             var target = directory / $"{id:N}.yml";
             if (Files.Exists(target) || Files.IsDir(reserve))
             {
+                blocked.Add(id);
                 shell.WriteLine(Loc.GetString("cmd-pvestash-review", ("id", id.ToString("N"))));
                 continue;
             }
             Files.Rename(reserve, target);
             shell.WriteLine(Loc.GetString("cmd-pvestash-recovered", ("id", id.ToString("N"))));
         }
+        return blocked;
     }
 
     internal bool Execute(EntityUid user, string[] args, IConsoleShell shell)
@@ -142,7 +182,7 @@ public sealed partial class PveStashSystem : EntitySystem
         var directory = new ResPath($"/pve-stash/{actor.PlayerSession.UserId.UserId:N}");
         try
         {
-            Recover(directory, shell);
+            var blocked = Recover(directory, shell);
             switch (args)
             {
                 case ["list"]:
@@ -155,7 +195,7 @@ public sealed partial class PveStashSystem : EntitySystem
                                 !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var key))
                                 continue;
 
-                            if (Files.Exists(directory / $"{key:N}.raid"))
+                            if (blocked.Contains(key))
                                 continue;
                             shell.WriteLine($"pvestash take {key:N}");
                             found = true;
@@ -171,7 +211,7 @@ public sealed partial class PveStashSystem : EntitySystem
                     shell.WriteLine(Loc.GetString("cmd-pvestash-stored", ("id", id.ToString("N"))));
                     return true;
                 case ["take", var token] when Guid.TryParseExact(token, "N", out var entry):
-                    if (!Take(user, directory / $"{entry:N}.yml"))
+                    if (blocked.Contains(entry) || !Take(user, directory / $"{entry:N}.yml"))
                         return false;
                     shell.WriteLine(Loc.GetString("cmd-pvestash-taken"));
                     return true;
@@ -281,7 +321,7 @@ public sealed partial class PveStashSystem : EntitySystem
 
     private bool Take(EntityUid user, ResPath path)
     {
-        if (Files.Exists(path.WithExtension("raid")) || !Files.Exists(path) || Files.IsDir(path) ||
+        if (!Files.Exists(path) || Files.IsDir(path) ||
             _hands.TryGetActiveItem(user, out _) ||
             !_loader.TryLoadEntity(path, out var loaded))
             return false;
