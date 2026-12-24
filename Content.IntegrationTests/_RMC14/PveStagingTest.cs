@@ -71,6 +71,7 @@ public sealed class PveStagingTest
             Destructive = true, InLobby = true, Map = string.Empty,
         });
         var server = pair.Server;
+        var votes = server.ResolveDependency<IVoteManager>();
         var resources = server.ResolveDependency<IResourceManager>();
         var ticker = server.System<GameTicker>();
         var host = server.ResolveDependency<IConsoleHost>();
@@ -82,7 +83,6 @@ public sealed class PveStagingTest
             using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
-            var votes = server.ResolveDependency<IVoteManager>();
             foreach (var vote in votes.ActiveVotes.ToArray())
                 vote.Cancel();
             votes.Update();
@@ -145,9 +145,14 @@ public sealed class PveStagingTest
                 File.WriteAllText(Path.Combine(root!, "landed"), "ready");
                 System.Diagnostics.Process.GetCurrentProcess().Kill();
             }
+            // An interrupted cleanup must not resurrect the unremoved half of a settled raid.
+            var snapshots = files.DirectoryEntries(directory).Where(f => f.EndsWith(".raid")).ToArray();
+            var stale = directory / snapshots[0];
+            var bytes = File.ReadAllBytes(Path.Combine(root!, stale.ToString().TrimStart('/')));
             await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(user, MobState.Dead));
             await pair.RunTicksSync(5);
             Assert.That(server.EntMan.EntityExists(map), Is.False);
+            File.WriteAllBytes(Path.Combine(root!, stale.ToString().TrimStart('/')), bytes);
         }
         await pair.CleanReturnAsync();
     }
