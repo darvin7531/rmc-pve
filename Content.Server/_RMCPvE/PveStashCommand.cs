@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Content.Shared.GameTicking;
+using Content.Shared.Explosion.Components;
+using Content.Shared.Weapons.Ranged.Components;
 using Robust.Shared.Containers;
 using Content.Shared._RMCPvE;
 using Content.Shared.Actions;
@@ -462,15 +464,43 @@ public sealed partial class PveStashSystem : EntitySystem
         return true;
     }
 
-    private bool BareOrToggle(EntityUid item)
+    private bool ModuleContents(EntityUid item)
     {
+        var module = MetaData(item).EntityPrototype?.ID;
         var count = ItemChildren(item);
+        if (module is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentU7UnderbarrelShotgun")
+        {
+            var launcher = module == "RMCAttachmentU1GrenadeLauncher";
+            var ammo = new GetAmmoCountEvent();
+            RaiseLocalEvent(item, ref ammo);
+            // U1 stores every grenade physically. U7 also has unspawned factory shells.
+            if (!_containers.TryGetContainer(item, "ballistic-ammo", out var rounds) ||
+                ammo.Capacity != (launcher ? 3 : 5) || ammo.Count > ammo.Capacity ||
+                rounds.Count > ammo.Count || (launcher && rounds.Count != ammo.Count))
+                return false;
+
+            foreach (var round in rounds.ContainedEntities)
+            {
+                var proto = MetaData(round).EntityPrototype?.ID;
+                if (ItemChildren(round) != 0 || HasComp<ActiveTimerTriggerComponent>(round))
+                    return false;
+                if (launcher)
+                {
+                    if (proto is not ("CMGrenadeSmoke" or "CMGrenadeHighExplosive" or "CMGrenadeFrag" or "RMCGrenadeTraining"))
+                        return false;
+                }
+                else if (proto is not ("CMShellShotgunBuckshot" or "CMShellShotgunBuckshot1") ||
+                         !TryComp(round, out StackComponent? stack) || stack.Count != 1 || stack.Unlimited ||
+                         !TryComp(round, out CartridgeAmmoComponent? shell) || shell.Spent)
+                    return false;
+            }
+            count -= rounds.Count;
+        }
         if (count == 0)
             return true;
         if (!_containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) || actions.Count != count)
             return false;
 
-        var module = MetaData(item).EntityPrototype?.ID;
         var lights = 0;
         var scopes = 0;
         var toggles = 0;
@@ -521,12 +551,12 @@ public sealed partial class PveStashSystem : EntitySystem
                            : proto is "RMCAttachmentRecoilCompensator" or "RMCAttachmentSuppressorCompact"),
                 "rmc-aslot-stock" when rifle => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
                 "rmc-aslot-underbarrel" => proto == "RMCAttachmentLaserSight" ||
-                    (rifle ? proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip"
+                    (rifle ? proto is "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentU7UnderbarrelShotgun" or "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip"
                                 or "RMCAttachmentBipod" or "RMCAttachmentGyroscopicStabilizer" or "RMCAttachmentFlashlightGrip"
                            : proto == "RMCAttachmentBurstFireAssembly"),
                 _ => false,
             };
-            if (!valid || (slot.ID != "gun_magazine" && !BareOrToggle(item)))
+            if (!valid || (slot.ID != "gun_magazine" && !ModuleContents(item)))
                 return false;
             children++;
         }

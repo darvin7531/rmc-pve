@@ -281,12 +281,24 @@ public sealed class PveStagingTest
                 }
 
                 var originalFile = File.ReadAllText(Path.Combine(root!, "personal"));
-                Assert.That(entries, Has.Length.EqualTo(2), "Restore only the passenger's held stack and recovered pack");
+                Assert.That(entries, Has.Length.EqualTo(3), "Restore both held items and the worn pack");
                 Assert.That(entries, Does.Contain(originalFile));
                 Stash("take", Path.GetFileNameWithoutExtension(originalFile));
                 Assert.That(stacks.GetCount(hands.GetActiveItem(user)!.Value), Is.EqualTo(2));
                 Assert.That(hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last()), Is.True);
-                Stash("take", Path.GetFileNameWithoutExtension(entries.Single(f => f != originalFile)));
+                var gear = entries.Where(f => f != originalFile).ToArray();
+                Stash("take", Path.GetFileNameWithoutExtension(gear[0]));
+                var first = hands.GetActiveItem(user)!.Value;
+                Assert.That(hands.TryDrop(user, first), Is.True);
+                Stash("take", Path.GetFileNameWithoutExtension(gear[1]));
+                var second = hands.GetActiveItem(user)!.Value;
+                var firstIsPack = server.EntMan.HasComponent<StorageComponent>(first);
+                CheckRounds(firstIsPack ? second : first, "CMGrenadeSmoke", "CMGrenadeFrag");
+                if (firstIsPack)
+                {
+                    Assert.That(hands.TryDrop(user, second), Is.True);
+                    Assert.That(hands.TryPickup(user, first), Is.True);
+                }
                 var recovered = server.EntMan.GetComponent<StorageComponent>(hands.GetActiveItem(user)!.Value);
                 var contents = recovered.StoredItems.Keys.ToDictionary(item =>
                     server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype!.ID);
@@ -384,6 +396,10 @@ public sealed class PveStagingTest
                 Assert.That(server.System<StorageSystem>().Insert(bag, gun, out _, out _), Is.True);
                 Assert.That(server.System<StorageSystem>().Insert(bag, spare, out _, out _), Is.True);
                 Assert.That(inventory.TryEquip(user, bag, "back"), Is.True);
+                var rifle = server.EntMan.SpawnEntity("RMCWeaponRifleM54CFilled", site);
+                LoadRound(rifle, "CMGrenadeFrag");
+                LoadRound(rifle, "CMGrenadeSmoke");
+                Assert.That(hands.TryPickupAnyHand(user, rifle), Is.True);
                 transform.SetCoordinates(user, new EntityCoordinates(map, 8.5f, 14.5f));
                 Assert.That(raids.TryCall(user), Is.True);
             });
