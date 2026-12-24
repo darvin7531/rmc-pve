@@ -656,8 +656,30 @@ public sealed class PveStagingTest
                     Assert.That(bag.StoredItems[item], Is.EqualTo(slot));
                     Assert.That(files.DirectoryEntries(directory), Is.Empty);
                 });
-                await server.WaitPost(() => Assert.That(hands.TryDrop(pair.Player!.AttachedEntity!.Value), Is.True));
-                await Reject("pvestash", "cmd-pvestash-failed", "take", id);
+                // Interrupt an active deployment after consuming supplies, before settlement.
+                await pair.WaitClientCommand("pveraid drop");
+                await pair.RunSeconds(6);
+                await server.WaitPost(() =>
+                {
+                    var user = pair.Player!.AttachedEntity!.Value;
+                    Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value), Is.True);
+                    Assert.That(hands.TryGetActiveItem(user, out var held), Is.True);
+                    server.System<SharedStackSystem>().SetCount(KitItem(held!.Value, "CMGauze10"), 1);
+                    ticker.RestartRound();
+                });
+                await pair.RunTicksSync(5);
+                await pair.WaitClientCommand("toggleready True");
+                await pair.WaitCommand("startround");
+                await pair.WaitClientCommand("pvestash list");
+                await pair.WaitClientCommand("pvestash list");
+                Assert.That(files.DirectoryEntries(directory).ToArray(), Is.EqualTo(new[] { entry }),
+                    "An interrupted raid must restore the original stash ID once");
+                await pair.WaitClientCommand($"pvestash take {id}");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var held), Is.True);
+                    Assert.That(server.System<SharedStackSystem>().GetCount(KitItem(held!.Value, "CMGauze10")), Is.EqualTo(3));
+                });
 
                 // A solo death has no surviving caller to close the raid.
                 await pair.WaitClientCommand("pveraid drop");
@@ -680,6 +702,8 @@ public sealed class PveStagingTest
                     Assert.That(replacement, Is.Not.EqualTo(last));
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(replacement).MapID, Is.EqualTo(ticker.DefaultMap));
                 });
+                await pair.WaitClientCommand("pvestash list");
+                await Reject("pvestash", "cmd-pvestash-failed", "take", id);
             }
         }
         finally
