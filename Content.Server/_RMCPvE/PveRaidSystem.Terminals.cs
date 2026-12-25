@@ -4,7 +4,9 @@ using Content.Server.Administration.Systems;
 using Content.Shared._RMCPvE;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Hands.EntitySystems;
-using Content.Shared.Storage;
+using Content.Shared.Stacks;
+using Content.Shared.Weapons.Ranged.Components;
+using Content.Server.Stack;
 using Robust.Shared.Player;
 
 namespace Content.Server._RMCPvE;
@@ -16,17 +18,97 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly ActionBlockerSystem _blocker = default!;
     [Dependency] private readonly RejuvenateSystem _medical = default!;
 
+    [Dependency] private readonly StackSystem _stacks = default!;
     [Dependency] private readonly IPrototypeManager _catalog = default!;
 
-    private static readonly Dictionary<PveService, string[]> Supplies = new()
+    // Free goods have no resale value; everything else is bought back at half price.
+    internal static readonly Dictionary<PveService, (string Category, string Id, int Price)[]> Supplies = new()
     {
-        [PveService.Arms] = ["RMCWeaponRifleM54CStripped", "CMMagazineRifleM54C", "CMWeaponPistolM1984", "CMMagazinePistolM1984"],
-        [PveService.Gear] = ["CMBackpackMarine", "CMSatchelMarine", "ArmorHelmetM10", "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy",
-            "CMBeltMarine", "RMCPouchMagazine", "CMHeadsetAlpha", "RMCFlashlight", "JumpsuitMarine", "CMBootsBlackFilled", "CMHandsBlackMarine"],
-        [PveService.Food] = ["CMMRE", "CMDrinkWEYAWaterBottle30"],
-        [PveService.Med] = ["CMGauze10", "CMOintment10", "CMTricordrazineAutoInjectorNoSkill", "CMInaprovalineAutoInjector"],
-        [PveService.Trade] = ["RMCWeaponSMGM63ExtendedFilled", "CMMagazineSMGM63Ext", "RMCWeaponShotgunM42A2Filled", "CMMagazineRifleM54CAP"],
+        [PveService.Arms] =
+        [
+            ("Винтовки", "RMCWeaponRifleM54CStripped", 0),
+            ("Пистолеты", "CMWeaponPistolM1984", 0),
+            ("Пистолеты-пулемёты", "WeaponSMGM63", 350),
+            ("Пистолеты-пулемёты", "RMCWeaponSMGM63ExtendedFilled", 450),
+            ("Дробовики", "WeaponShotgunM42A1", 300),
+            ("Дробовики", "RMCWeaponShotgunM42A2Filled", 400),
+        ],
+        [PveService.Ammo] =
+        [
+            ("M54C", "CMMagazineRifleM54C", 0),
+            ("M54C", "CMMagazineRifleM54CExt", 60),
+            ("M54C", "CMMagazineRifleM54CAP", 80),
+            ("M54C", "RMCMagazineRifleM54CIncendiary", 120),
+            ("M54C", "RMCMagazineRifleM54CHEAP", 150),
+            ("M1984", "CMMagazinePistolM1984", 0),
+            ("M1984", "RMCMagazinePistolM1984HP", 30),
+            ("M1984", "RMCMagazinePistolM1984AP", 40),
+            ("M63", "CMMagazineSMGM63", 30),
+            ("M63", "CMMagazineSMGM63Ext", 60),
+            ("M63", "CMMagazineSMGM63AP", 80),
+            ("Дробь", "CMShellShotgunBuckshot", 20),
+            ("Дробь", "CMShellShotgunSlugs", 20),
+        ],
+        [PveService.Mods] =
+        [
+            ("Прицелы", "RMCAttachmentS5RedDotSight", 100),
+            ("Прицелы", "RMCAttachmentS6ReflexSight", 100),
+            ("Прицелы", "RMCAttachmentS5MicroRedDotSight", 80),
+            ("Прицелы", "RMCAttachmentS42xTelescopicMiniscope", 180),
+            ("Прицелы", "RMCAttachmentS84xTelescopicScope", 250),
+            ("Прицелы", "RMCAttachmentRailFlashlight", 40),
+            ("Прицелы", "RMCAttachmentMagneticHarness", 150),
+            ("Ствол", "RMCAttachmentSuppressor", 120),
+            ("Ствол", "RMCAttachmentSuppressorCompact", 90),
+            ("Ствол", "RMCAttachmentExtendedBarrel", 150),
+            ("Ствол", "RMCAttachmentBarrelCharger", 200),
+            ("Ствол", "RMCAttachmentRecoilCompensator", 150),
+            ("Ствол", "RMCAttachmentShotgunChoke", 120),
+            ("Рукояти", "RMCAttachmentVerticalGrip", 100),
+            ("Рукояти", "RMCAttachmentAngledGrip", 100),
+            ("Рукояти", "RMCAttachmentLaserSight", 100),
+            ("Рукояти", "RMCAttachmentBipod", 120),
+            ("Рукояти", "RMCAttachmentGyroscopicStabilizer", 180),
+            ("Подствольные", "RMCAttachmentU1GrenadeLauncher", 400),
+            ("Подствольные", "RMCAttachmentU7UnderbarrelShotgun", 350),
+            ("Подствольные", "RMCAttachmentMiniFlamethrower", 350),
+            ("Приклады", "RMCAttachmentM54CStockCollapsible", 80),
+            ("Приклады", "RMCAttachmentM54CStockSolid", 80),
+            ("Приклады", "RMCAttachmentM63StockCollapsible", 80),
+            ("Приклады", "RMCAttachmentM42A2CollapsibleStock", 80),
+        ],
+        [PveService.Gear] =
+        [
+            ("Сумки", "CMBackpackMarine", 0),
+            ("Сумки", "CMSatchelMarine", 0),
+            ("Сумки", "CMBeltMarine", 0),
+            ("Сумки", "RMCPouchMagazine", 0),
+            ("Броня", "ArmorHelmetM10", 0),
+            ("Броня", "CMArmorM3Light", 0),
+            ("Броня", "CMArmorM3Medium", 0),
+            ("Броня", "CMArmorM3Heavy", 0),
+            ("Форма", "JumpsuitMarine", 0),
+            ("Форма", "CMBootsBlackFilled", 0),
+            ("Форма", "CMHandsBlackMarine", 0),
+            ("Форма", "CMHeadsetAlpha", 0),
+            ("Форма", "RMCFlashlight", 0),
+        ],
+        [PveService.Food] =
+        [
+            ("Питание", "CMMRE", 0),
+            ("Питание", "CMDrinkWEYAWaterBottle30", 0),
+        ],
+        [PveService.Med] =
+        [
+            ("Перевязка", "CMGauze10", 0),
+            ("Перевязка", "CMOintment10", 0),
+            ("Инъекторы", "CMTricordrazineAutoInjectorNoSkill", 0),
+            ("Инъекторы", "CMInaprovalineAutoInjector", 0),
+            ("Аптечки", "CMFirstAidKitFilled", 1000),
+        ],
     };
+
+    private static readonly Dictionary<string, int> Prices = Supplies.Values.SelectMany(s => s).ToDictionary(s => s.Id, s => s.Price);
 
     private bool InDropship(EntityUid user, EntityUid terminal)
     {
@@ -35,16 +117,36 @@ public sealed partial class PveRaidSystem
             xf.LocalPosition is { X: >= 23 and < 26, Y: >= 17 and < 24 };
     }
 
-    private bool Issue(EntityUid user, PveService service, string prototype)
+    internal int ResaleValue(EntityUid item)
     {
-        if (!Supplies.TryGetValue(service, out var stock) || !stock.Contains(prototype))
+        // Cash left inside a sold kit goes back to the seller.
+        if (TryComp(item, out StackComponent? bills) && bills.StackTypeId == "Dollar")
+            return bills.Count;
+        var id = MetaData(item).EntityPrototype?.ID;
+        var value = id == null ? 0 : Prices.GetValueOrDefault(id) / 2;
+        if (id != null && Supplies[PveService.Ammo].Any(s => s.Id == id))
+        {
+            if (TryComp(item, out BallisticAmmoProviderComponent? magazine))
+                value = magazine.Capacity > 0 ? value * magazine.Count / magazine.Capacity : 0;
+            else if (TryComp(item, out StackComponent? shells))
+                value = value * shells.Count / 5;
+        }
+        foreach (var container in _containers.GetAllContainers(item))
+        {
+            foreach (var child in container.ContainedEntities)
+                value += ResaleValue(child);
+        }
+        return value;
+    }
+
+    private bool Buy(EntityUid user, PveService service, string prototype)
+    {
+        var offer = Supplies[service].FirstOrDefault(s => s.Id == prototype);
+        if (offer.Id == null)
             return false;
 
-        var payment = _hands.GetActiveItem(user);
-        if (service == PveService.Trade && (payment == null ||
-            MetaData(payment.Value).EntityPrototype?.ID != "CMFirstAidKitFilled" ||
-            !TryComp(payment, out StorageComponent? kit) || kit.Container.ContainedEntities.Count != 0 ||
-            !_hands.CanDrop(user, payment.Value)))
+        var cash = _stash.Cash(user);
+        if (cash.Sum(c => (long) c.Comp.Count) < offer.Price)
             return false;
 
         var item = Spawn(prototype, Transform(user).Coordinates);
@@ -53,9 +155,30 @@ public sealed partial class PveRaidSystem
             Del(item);
             return false;
         }
-        if (service == PveService.Trade)
-            Del(payment!.Value);
+
+        var due = offer.Price;
+        foreach (var bills in cash)
+        {
+            var paid = Math.Min(due, bills.Comp.Count);
+            _stacks.SetCount(bills, bills.Comp.Count - paid, bills.Comp);
+            due -= paid;
+        }
         return true;
+    }
+
+    private int Sell(EntityUid user, PveService service)
+    {
+        if (_hands.GetActiveItem(user) is not { } item || !_hands.CanDrop(user, item) || !_stash.Supported(item) ||
+            Supplies[service].All(s => s.Id != MetaData(item).EntityPrototype?.ID))
+            return 0;
+
+        var value = ResaleValue(item);
+        if (value <= 0)
+            return 0;
+
+        Del(item);
+        _stacks.TryMergeToHands(_stacks.Spawn(value, "Dollar", Transform(user).Coordinates), user);
+        return value;
     }
 
     private void OnSelect(Entity<PveTerminalComponent> ent, ref PveSelect msg)
@@ -179,12 +302,20 @@ public sealed partial class PveRaidSystem
                         result = "Лечение завершено";
                     }
                 }
-                if (service == PveService.Trade)
-                    brief = "Цена за позицию — один пустой футляр контрактной\nаптечки в активной руке. Освободите вторую руку.";
-                foreach (var id in Supplies[service])
-                    Add(_catalog.Index<EntityPrototype>(id).Name, "issue", id);
                 if (action == "issue")
-                    result = Issue(user, service, value) ? "Предмет выдан" : "Проверьте свободную руку и условия выдачи.";
+                    result = Buy(user, service, value) ? "Предмет получен" : "Не хватает денег или нет свободной руки.";
+                else if (action == "sell")
+                {
+                    var paid = Sell(user, service);
+                    result = paid > 0 ? $"Продано за ${paid}" : "Этот предмет здесь не купят.";
+                }
+                var balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
+                brief = $"Наличные: ${balance}";
+                if (_hands.GetActiveItem(user) is { } offered && _stash.Supported(offered) &&
+                    Supplies[service].Any(s => s.Id == MetaData(offered).EntityPrototype?.ID) && ResaleValue(offered) is > 0 and var worth)
+                    Add($"Продать из руки: {Name(offered)} за ${worth}", "sell");
+                foreach (var (category, id, price) in Supplies[service])
+                    rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance >= price ? "issue" : "", id, id, price.ToString(), category]);
                 break;
         }
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,

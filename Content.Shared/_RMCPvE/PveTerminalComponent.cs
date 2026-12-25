@@ -8,7 +8,7 @@ public sealed partial class PveTerminalComponent : Component
     [DataField(required: true)] public PveService Service;
 }
 
-public enum PveService { Ops, Launch, Locker, Med, Arms, Gear, Trade, Food, Call, Return }
+public enum PveService { Ops, Launch, Locker, Med, Arms, Ammo, Mods, Gear, Food, Call, Return }
 
 [Serializable, NetSerializable]
 public enum PveTerminalKey { Main }
@@ -20,6 +20,7 @@ public sealed class PveSelect(string action = "", string value = "") : BoundUser
     public readonly string Value = value;
 }
 
+// Shop rows append prototype, price and category to label, action and value.
 [Serializable, NetSerializable]
 public sealed class PvePanel(string title, string briefing, string result, string[][] rows) : BoundUserInterfaceMessage
 {

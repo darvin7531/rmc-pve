@@ -96,6 +96,24 @@ public sealed partial class PveStashSystem : EntitySystem
             yield return item;
     }
 
+    internal List<Entity<StackComponent>> Cash(EntityUid user)
+    {
+        var found = new List<Entity<StackComponent>>();
+        void Search(EntityUid item)
+        {
+            if (TryComp(item, out StackComponent? stack) && stack.StackTypeId == "Dollar" && !stack.Unlimited)
+                found.Add((item, stack));
+            if (TryComp(item, out StorageComponent? storage))
+            {
+                foreach (var child in storage.Container.ContainedEntities)
+                    Search(child);
+            }
+        }
+        foreach (var item in Equipment(user))
+            Search(item);
+        return found;
+    }
+
     private void MarkIssued(EntityUid item)
     {
         _issued.Add(item);
@@ -683,6 +701,9 @@ public sealed partial class PveStashSystem : EntitySystem
             return Loads.Any(load => load.Cartridge == proto);
         }
 
+        if (TryComp(item, out StackComponent? bills) && bills.StackTypeId == "Dollar")
+            return ItemChildren(item) == 0 && bills.Count > 0 && !bills.Unlimited;
+
         if (proto == "CMHealthAnalyzer")
             return ItemChildren(item) == 0;
 
@@ -708,7 +729,7 @@ public sealed partial class PveStashSystem : EntitySystem
             stack.StackTypeId == type && stack.Count is > 0 and <= 10 && !stack.Unlimited;
     }
 
-    private bool Supported(EntityUid item)
+    internal bool Supported(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
         var shell = proto switch

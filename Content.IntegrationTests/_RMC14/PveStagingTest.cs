@@ -834,12 +834,12 @@ public sealed class PveStagingTest
 
                 foreach (var (terminal, item, dy) in new[]
                          {
-                             ("PveGear", "CMBeltMarine", 1), ("PveArms", "RMCWeaponRifleM54CStripped", -1),
-                             ("PveFood", "CMMRE", -1), ("PveMed", "CMGauze10", -1),
+                             ("PveGear", "CMBeltMarine", 2), ("PveArms", "RMCWeaponRifleM54CStripped", -2),
+                             ("PveFood", "CMMRE", -2), ("PveMed", "CMGauze10", -2), ("PveAmmo", "CMMagazineRifleM54C", -2),
                          })
                 {
                     var panel = await Visit(terminal, dy);
-                    await Select(panel, "issue", "CMFirstAidKitFilled");
+                    await Select(panel, "issue", "RMCSpaceCash1000");
                     Assert.That(deckHands.GetActiveItem(user), Is.Null, "Do not accept arbitrary prototypes");
                     if (terminal == "PveMed")
                         await Select(panel, "heal");
@@ -851,28 +851,50 @@ public sealed class PveStagingTest
                         Assert.That(deckHands.TryDrop(user, held), Is.True);
                     });
                 }
-                var trade = await Visit("PveTrade");
-                EntityUid payment = default;
+                // Every paid item must be accepted back, never for more than it cost.
+                await server.WaitAssertion(() =>
+                {
+                    foreach (var (_, id, price) in PveRaidSystem.Supplies.Values.SelectMany(x => x).Where(x => x.Price > 0))
+                    {
+                        var goods = server.EntMan.SpawnEntity(id, server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                        Assert.That(server.System<PveStashSystem>().Supported(goods), Is.True, id);
+                        Assert.That(server.System<PveRaidSystem>().ResaleValue(goods), Is.InRange(1, price - 1), id);
+                        server.EntMan.DeleteEntity(goods);
+                    }
+                });
+                int Cash() => server.System<PveStashSystem>().Cash(user).Sum(c => c.Comp.Count);
+                EntityUid Held(string id) => deckHands.EnumerateHeld(user).Single(x =>
+                    server.EntMan.GetComponent<MetaDataComponent>(x).EntityPrototype?.ID == id);
+                var medic = await Visit("PveMed", -2);
                 await server.WaitPost(() =>
                 {
-                    payment = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
-                    Assert.That(deckHands.TryPickup(user, payment), Is.True);
+                    var kit = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                    Assert.That(deckHands.TryPickup(user, kit), Is.True);
                 });
-                await Select(trade, "issue", "CMMagazineRifleM54CAP");
-                await server.WaitAssertion(() =>
+                await Select(medic, "sell");
+                Assert.That(Cash(), Is.EqualTo(500));
+                await Select(medic, "issue", "CMFirstAidKitFilled");
+                Assert.That(Cash(), Is.EqualTo(500), "Do not sell on credit");
+                Assert.That(deckHands.EnumerateHeld(user).Count(), Is.EqualTo(1));
+                var mods = await Visit("PveMods", -2);
+                await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
+                Assert.That(Cash(), Is.EqualTo(400));
+                await server.WaitPost(() =>
                 {
-                    Assert.That(deckHands.EnumerateHeld(user).Single(), Is.EqualTo(payment));
-                    var contents = server.EntMan.GetComponent<StorageComponent>(payment).Container.ContainedEntities;
-                    foreach (var child in contents.ToArray())
-                        server.EntMan.DeleteEntity(child);
+                    var sight = Held("RMCAttachmentS5RedDotSight");
+                    foreach (var hand in deckHands.EnumerateHands(user).ToArray())
+                    {
+                        deckHands.TrySetActiveHand(user, hand);
+                        if (deckHands.GetActiveItem(user) == sight)
+                            break;
+                    }
                 });
-                await Select(trade, "issue", "CMMagazineRifleM54CAP");
-                await server.WaitAssertion(() =>
+                await Select(mods, "sell");
+                Assert.That(Cash(), Is.EqualTo(450));
+                await server.WaitPost(() =>
                 {
-                    Assert.That(server.EntMan.EntityExists(payment), Is.False);
-                    var magazine = deckHands.EnumerateHeld(user).Single();
-                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(magazine).EntityPrototype?.ID, Is.EqualTo("CMMagazineRifleM54CAP"));
-                    Assert.That(deckHands.TryDrop(user, magazine), Is.True);
+                    foreach (var item in deckHands.EnumerateHeld(user).ToArray())
+                        server.EntMan.DeleteEntity(item);
                 });
                 operations = await Visit("PveOps");
                 await Select(operations, "invite", peers[0].Name);
