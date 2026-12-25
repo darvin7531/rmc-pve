@@ -333,6 +333,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Update(float frameTime)
     {
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        List<EntityUid>? finished = null;
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
         while (raids.MoveNext(out var root, out var raid))
         {
@@ -362,8 +363,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _stash.Settle(raid);
                     CloseRoster(root, raid, null);
                 }
-                if (Transform(root).ChildCount <= CleanupBatch && TryEnd(root))
-                    break;
+                if (Transform(root).ChildCount <= CleanupBatch)
+                    (finished ??= new()).Add(root);
                 continue;
             }
 
@@ -415,8 +416,14 @@ public sealed partial class PveRaidSystem : EntitySystem
 
             raid.Transit = null;
             Del(transit);
-            // Leave final map deletion to the next tick.
-            break;
+        }
+        // Never skip a later flight's landing guard by deleting a map during enumeration.
+        if (finished == null)
+            return;
+        foreach (var map in finished)
+        {
+            if (!WithinBudget(start) || TryEnd(map))
+                break;
         }
     }
 

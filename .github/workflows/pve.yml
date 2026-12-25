@@ -57,6 +57,8 @@ jobs:
           probe unloaded
           grep -q 'passed="1"' results/unloaded.trx
       - name: Start round, join and restart
+        env:
+          DOTNET_gcServer: 1
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
           grep -E 'PvE ticks |PvE parallel deployment:' results/pve.trx

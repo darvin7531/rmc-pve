@@ -18,7 +18,7 @@ public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly ISerializationManager _serialization = default!;
 
-    private const int CleanupBatch = 32;
+    private const int CleanupBatch = 24;
     private const string ColonyPath = "/Maps/_RMCPvE/lv624.yml";
     private const string ShipPath = "/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml";
     private MappingDataNode? _terrain;
@@ -71,6 +71,9 @@ public sealed partial class PveRaidSystem
                 if (!_loader.TrySaveEntity(item, System.IO.TextWriter.Null))
                     throw new InvalidOperationException($"Cannot serialize {id}");
             }
+            // Exercise the first spawn and shutdown of each colony prototype before the flight.
+            foreach (var id in _placements.Select(p => p.Prototype).Distinct())
+                Del(Spawn(id, site));
             Spawn("RMCPvERunner", site);
             Spawn("RMCCrateAmmo", site);
             Spawn("RMCCrateGreen", site);
@@ -112,7 +115,7 @@ public sealed partial class PveRaidSystem
             Spawn(id, new EntityCoordinates(root, pos));
             raid.Placement++;
         }
-        if (raid.Placement == _placements.Count)
+        if (raid.Placement == _placements.Count && WithinBudget(start))
         {
             raid.Placement = -1;
             StartPatrols(root, raid);

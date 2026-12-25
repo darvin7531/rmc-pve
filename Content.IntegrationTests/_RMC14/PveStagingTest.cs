@@ -958,15 +958,19 @@ public sealed class PveStagingTest
             }
             else
                 await pair.WaitClientCommand("pveraid drop");
+
             async Task MeasureTicks(string phase, int seconds)
             {
                 var period = server.Timing.TickPeriod.TotalMilliseconds;
                 var samples = new double[(int) Math.Ceiling(seconds * 1000 / period)];
                 for (var i = 0; i < samples.Length; i++)
                 {
+                    var gc = GC.GetTotalPauseDuration();
                     var start = System.Diagnostics.Stopwatch.GetTimestamp();
                     await server.WaitRunTicks(1);
                     samples[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    if (samples[i] > period)
+                        TestContext.Out.WriteLine($"PvE ticks {phase} #{i}: {samples[i]:F2} ms, GC {(GC.GetTotalPauseDuration() - gc).TotalMilliseconds:F2} ms");
                     await pair.Client.WaitRunTicks(1);
                 }
                 Array.Sort(samples);
@@ -994,7 +998,10 @@ public sealed class PveStagingTest
             Assert.That(targets.All(t => t.EntityId == root), Is.True);
             Assert.That(targets.Distinct().Count(), Is.EqualTo(4));
             if (colony)
+            {
+                TestContext.Out.WriteLine($"PvE ticks server GC: {System.Runtime.GCSettings.IsServerGC}");
                 await MeasureTicks("overlap", 6);
+            }
             else
                 await pair.RunSeconds(6);
             if (colony)
