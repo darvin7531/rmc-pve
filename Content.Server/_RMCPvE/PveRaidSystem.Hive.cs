@@ -14,15 +14,18 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly NPCSteeringSystem _steering = default!;
     [Dependency] private readonly HTNSystem _htn = default!;
 
-    private void StartPatrols(EntityUid root, PveRaidMapComponent raid)
+    private void StartPatrols(EntityUid root, PveRaidMapComponent raid, bool ambush = false)
     {
         // Lab, service road, archive, perimeter, infirmary and north road.
-        (int X, int Y, int EndX, int EndY)[] routes =
+        (int X, int Y, int EndX, int EndY)[] routes = ambush ?
+        [
+            (2, 3, 13, 12), (13, 3, 2, 12), (2, 12, 13, 3), (13, 12, 2, 3),
+        ] :
         [
             (22, 3, 22, -9), (22, -26, 22, -16), (45, -29, 30, -29),
             (45, -17, 45, 3), (5, -15, 5, -5), (41, 3, 25, 3),
         ];
-        foreach (var (x, y, endX, endY) in routes.AsSpan(0, raid.Accounts.Count + 2))
+        foreach (var (x, y, endX, endY) in routes.AsSpan(0, raid.Accounts.Count + (ambush ? 0 : 2)))
         {
             var start = new Vector2(x + 0.5f, y + 0.5f);
             var runner = Spawn("RMCPvERunner", new EntityCoordinates(root, start));
@@ -30,6 +33,18 @@ public sealed partial class PveRaidSystem
             _htn.SetHTNEnabled((runner, Comp<HTNComponent>(runner)), false);
             raid.Patrols.Add((runner, start, new Vector2(endX + 0.5f, endY + 0.5f)));
         }
+    }
+
+    private void StopPatrols(PveRaidMapComponent raid)
+    {
+        raid.AmbushAt = null;
+        raid.Contact = null;
+        foreach (var (runner, _, _) in raid.Patrols)
+        {
+            if (Exists(runner))
+                Del(runner); // Includes pursuers that boarded the departing ship.
+        }
+        raid.Patrols.Clear();
     }
 
     private void UpdatePatrols(EntityUid root, PveRaidMapComponent raid)
@@ -44,19 +59,26 @@ public sealed partial class PveRaidSystem
         for (var i = raid.Patrols.Count - 1; i >= 0; i--)
         {
             var runner = raid.Patrols[i].Runner;
-            if (!Exists(runner) || !_mobs.IsAlive(runner) || Transform(runner).MapUid != root)
+            if (!Exists(runner) || Transform(runner).MapUid != root || !_mobs.IsAlive(runner))
             {
+                if (Exists(runner))
+                {
+                    RemComp<NPCMeleeCombatComponent>(runner);
+                    _steering.Unregister(runner);
+                }
                 raid.Patrols.RemoveAt(i);
                 continue;
             }
 
+            // Patrol waypoints are map-local, even when a runner boards the Alamo.
+            var here = _transform.GetWorldPosition(runner);
             EntityUid? target = null;
             var distance = 8f * 8f;
             foreach (var marine in raid.Accounts.Keys)
             {
                 if (!Exists(marine) || !_mobs.IsAlive(marine) || Transform(marine).ParentUid != root)
                     continue;
-                var d = Vector2.DistanceSquared(Transform(runner).LocalPosition, Transform(marine).LocalPosition);
+                var d = Vector2.DistanceSquared(here, Transform(marine).LocalPosition);
                 if (d >= distance || !_interaction.InRangeUnobstructed(runner, marine, 8f, CollisionGroup.Opaque))
                     continue;
                 distance = d;
@@ -86,7 +108,7 @@ public sealed partial class PveRaidSystem
             var (runner, start, end) = raid.Patrols[i];
             if (HasComp<NPCMeleeCombatComponent>(runner))
                 continue;
-            var here = Transform(runner).LocalPosition;
+            var here = _transform.GetWorldPosition(runner);
             // Distant guards stay on their route, so drawing a patrol doesn't empty the archive.
             if (raid.Contact is { } report && Vector2.DistanceSquared(here, report.Position) <= 26 * 26)
             {

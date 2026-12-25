@@ -1002,6 +1002,8 @@ public sealed class PveStagingTest
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
                     Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
+                    Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(248));
+                    Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(248));
                     Assert.That(hive.Patrols.Count, Is.EqualTo(6));
                     Assert.That(Pos(solo).MapUid, Is.EqualTo(parallel));
                     Assert.That(parallel, Is.Not.EqualTo(root));
@@ -1099,6 +1101,8 @@ public sealed class PveStagingTest
                 if (!colony)
                     Assert.That(raids.TryCall(team[1]), Is.True);
             });
+            var operation = server.EntMan.GetComponent<PveRaidMapComponent>(root);
+            var enemies = FindItems("RMCPvERunner", root);
             if (colony)
                 await Select(await OpenPanel(FindItems("PveCall", root).Single()), "flight");
             await pair.RunSeconds(3);
@@ -1133,8 +1137,6 @@ public sealed class PveStagingTest
             });
             if (colony)
                 await Select(await OpenPanel(FindItems("PveReturn", root).Single()), "flight");
-            var operation = server.EntMan.GetComponent<PveRaidMapComponent>(root);
-            var enemies = FindItems("RMCPvERunner", root);
             if (casualties)
             {
                 // Dummy sessions skip the login handshake that records accounts before mid-round joins.
@@ -1157,6 +1159,9 @@ public sealed class PveStagingTest
                 await server.WaitPost(() => Assert.That(raids.TryReturn(team[0]), Is.True,
                     "A casualty and a disconnected teammate must not trap the crew"));
             }
+            Assert.That(operation.Patrols, Is.Empty);
+            Assert.That(operation.Contact, Is.Null);
+            Assert.That(operation.AmbushAt, Is.Null);
             var transitMap = operation.Transit!.Value;
             var dropship = operation.Alamo!.Value;
             await pair.RunSeconds(6);

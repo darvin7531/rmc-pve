@@ -1,0 +1,116 @@
+using System.Diagnostics;
+using System.Linq;
+using System.Numerics;
+using Content.Server.GameTicking;
+using Content.Shared._RMC14.ParaDrop;
+using Robust.Shared.Prototypes;
+using Robust.Shared.EntitySerialization;
+using Robust.Shared.Map;
+using Robust.Shared.Serialization.Manager;
+using Robust.Shared.Serialization.Markdown.Mapping;
+using Robust.Shared.Serialization.Markdown.Sequence;
+using Robust.Shared.Serialization.Markdown.Value;
+using Robust.Shared.Utility;
+
+namespace Content.Server._RMCPvE;
+
+public sealed partial class PveRaidSystem
+{
+    [Dependency] private readonly ISerializationManager _serialization = default!;
+
+    private const string ColonyPath = "/Maps/_RMCPvE/lv624.yml";
+    private const string ShipPath = "/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml";
+    private MappingDataNode? _terrain;
+    private MappingDataNode? _ship;
+    private readonly List<(string Prototype, Vector2 Position)> _placements = new();
+
+    private void ReadTemplates(PostGameMapLoad ev)
+    {
+        if (ev.GameMap.ID != "RMCPvEStaging")
+            return;
+
+        if (!_loader.TryReadFile(new ResPath(ColonyPath), out _terrain) ||
+            !_loader.TryReadFile(new ResPath(ShipPath), out _ship))
+            throw new InvalidOperationException("Cannot read PvE maps");
+
+        // The native loader owns the terrain. Only independent, position-only props can be streamed.
+        _placements.Clear();
+        var groups = _terrain.Get<SequenceDataNode>("entities");
+        foreach (var group in groups.Cast<MappingDataNode>().Skip(1))
+        {
+            var id = group.Get<ValueDataNode>("proto").Value;
+            foreach (var entity in group.Get<SequenceDataNode>("entities").Cast<MappingDataNode>())
+            {
+                var components = entity.Get<SequenceDataNode>("components");
+                if (entity.Count != 2 || components.Count != 1 || components[0] is not MappingDataNode xf ||
+                    xf.Count != 3 || xf.Get<ValueDataNode>("type").Value != "Transform" ||
+                    xf.Get<ValueDataNode>("parent").Value != "1" || !_catalog.HasIndex<EntityPrototype>(id))
+                    throw new InvalidOperationException($"Unsupported placement in {ColonyPath}: {id}");
+                _placements.Add((id, _serialization.Read<Vector2>(xf["pos"])));
+            }
+        }
+        _terrain["entities"] = new SequenceDataNode(groups[0]);
+    }
+
+    private bool LoadTerrain(out EntityUid root)
+    {
+        root = default;
+        if (_terrain == null || !_loader.TryLoadGeneric(_terrain.Copy(), ColonyPath, out var loaded,
+                new MapLoadOptions { ExpectedCategory = FileCategory.Map }))
+            return false;
+        root = loaded.Maps.Single().Owner;
+        return true;
+    }
+
+    private bool LoadShip(MapId map, out EntityUid ship)
+    {
+        ship = default;
+        var options = new MapLoadOptions { ExpectedCategory = FileCategory.Grid, MergeMap = map, Offset = new Vector2(8, 21) };
+        if (_ship == null || !_loader.TryLoadGeneric(_ship.Copy(), ShipPath, out var loaded, options))
+            return false;
+        ship = loaded.Grids.Single().Owner;
+        return true;
+    }
+
+    // Share the time slice across all flights. Never land on an unfinished colony.
+    private static bool WithinBudget(long start) => Stopwatch.GetElapsedTime(start).TotalMilliseconds < 4;
+
+    private void Populate(EntityUid root, PveRaidMapComponent raid, long start, float frameTime)
+    {
+        while (raid.Placement < _placements.Count && WithinBudget(start))
+        {
+            var (id, pos) = _placements[raid.Placement];
+            Spawn(id, new EntityCoordinates(root, pos));
+            raid.Placement++;
+        }
+        if (raid.Placement == _placements.Count)
+        {
+            raid.Placement = -1;
+            StartPatrols(root, raid);
+            return;
+        }
+
+        foreach (var member in raid.Accounts.Keys)
+        {
+            if (TryComp(member, out SkyFallingComponent? fall) && fall.RemainingTime <= frameTime * 2)
+            {
+                fall.RemainingTime += 0.25f;
+                Dirty(member, fall);
+            }
+        }
+    }
+
+    private void TrimMap(EntityUid root, long start)
+    {
+        var xf = Transform(root);
+        if (xf.ChildCount <= 48 || !WithinBudget(start) || Occupied(root))
+            return;
+        Span<EntityUid> batch = stackalloc EntityUid[48];
+        var children = xf.ChildEnumerator;
+        var count = 0;
+        while (count < batch.Length && children.MoveNext(out var child))
+            batch[count++] = child;
+        for (var i = 0; i < count && WithinBudget(start); i++)
+            Del(batch[i]);
+    }
+}

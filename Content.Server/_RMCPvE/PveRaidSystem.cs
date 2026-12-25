@@ -32,6 +32,8 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, NetUserId> Accounts = new();
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
+    public double BuildMs, TrimMs;
+    public int Placement = -1;
     public EntityUid? FlightLog;
     public TimeSpan? AmbushAt;
     public readonly List<(EntityUid Runner, Vector2 A, Vector2 B)> Patrols = new();
@@ -70,6 +72,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Initialize()
     {
         InitializeSquads();
+        SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
         SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
         SubscribeLocalEvent<ParaDroppableComponent, ParaDropFinishedEvent>(OnLanded);
     }
@@ -150,7 +153,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
         if (colony)
         {
-            StartPatrols(root, state);
+            state.Placement = 0;
             Notify(members, Loc.GetString("cmd-pveraid-lv624"));
         }
         else if (squad?.Contract == "ambush")
@@ -186,12 +189,9 @@ public sealed partial class PveRaidSystem : EntitySystem
 
         // The aft door at (0.5, -4.5) meets the north edge of the staging pad at y=16.
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        if (!_loader.TryLoadGrid(xform.MapID, new ResPath("/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml"),
-                out var grid, offset: new Vector2(8, 21)))
+        if (!LoadShip(xform.MapID, out var ship))
             return false;
-
         Log.Info($"PvE timing call: {watch.Elapsed.TotalMilliseconds:F2} ms");
-        var ship = grid.Value.Owner;
         _shuttles.Disable(ship);
         var children = Transform(ship).ChildEnumerator;
         while (children.MoveNext(out var child))
@@ -286,6 +286,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     private void CloseRoster(EntityUid root, PveRaidMapComponent raid, EntityUid? ship)
     {
         raid.Closed = true;
+        StopPatrols(raid);
         foreach (var (member, user) in raid.Accounts)
         {
             var present = Exists(member);
@@ -335,9 +336,15 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     public override void Update(float frameTime)
     {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
         while (raids.MoveNext(out var root, out var raid))
         {
+            if (raid.Closed)
+            {
+                TrimMap(root, start);
+                raid.TrimMs = Math.Max(raid.TrimMs, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            }
             if (raid.Transit is not { } transit)
             {
                 if (raid.Accounts.Count == 0)
@@ -347,13 +354,17 @@ public sealed partial class PveRaidSystem : EntitySystem
                     RefreshConnections(raid);
                     if (HasSurvivors(raid))
                     {
+                        if (raid.Placement >= 0)
+                        {
+                            Populate(root, raid, start, frameTime);
+                            raid.BuildMs = Math.Max(raid.BuildMs, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                        }
                         if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
                             UpdatePatrols(root, raid);
                         if (raid.AmbushAt is { } time && _timing.CurTime >= time)
                         {
                             raid.AmbushAt = null;
-                            for (var i = 0; i < raid.Accounts.Count; i++)
-                                Spawn("RMCPvERunner", new EntityCoordinates(root, i % 2 == 0 ? 2.5f : 13.5f, i < 2 ? 3.5f : 12.5f));
+                            StartPatrols(root, raid, ambush: true);
                             Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-contact"));
                         }
                         continue;
@@ -361,7 +372,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _stash.Settle(raid);
                     CloseRoster(root, raid, null);
                 }
-                if (TryEnd(root))
+                if (Transform(root).ChildCount <= 48 && TryEnd(root))
                     break;
                 continue;
             }
@@ -370,6 +381,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
+            var delivery = System.Diagnostics.Stopwatch.StartNew();
             if (!raid.Unloading)
             {
                 _maps.SetPaused(transit, false);
@@ -409,7 +421,9 @@ public sealed partial class PveRaidSystem : EntitySystem
 
             raid.Transit = null;
             Del(transit);
-            TryEnd(root);
+            Log.Info($"PvE timing delivery: {delivery.Elapsed.TotalMilliseconds:F2} ms");
+            if (Transform(root).ChildCount <= 48)
+                TryEnd(root);
             // Deleting the raid invalidates the component enumerator.
             break;
         }
@@ -418,17 +432,25 @@ public sealed partial class PveRaidSystem : EntitySystem
     // The map root identifies one live raid. Never persist its EntityUid across restarts.
     public bool TryStart(EntityUid hub, out EntityUid raid, bool colony = false)
     {
-        var path = colony ? "/Maps/_RMCPvE/lv624.yml" : "/Maps/_RMCPvE/raid.yml";
         raid = default;
-        if (!HasComp<PveHubMapComponent>(hub) ||
-            !_loader.TryLoadMap(new ResPath(path), out var map, out _))
+        if (!HasComp<PveHubMapComponent>(hub))
             return false;
 
-        var root = map.Value.Owner;
+        EntityUid root;
+        if (colony)
+        {
+            if (!LoadTerrain(out root))
+                return false;
+        }
+        else if (_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))
+            root = map.Value.Owner;
+        else
+            return false;
+
         try
         {
             AddComp<PveRaidMapComponent>(root);
-            _maps.InitializeMap((root, map.Value.Comp));
+            _maps.InitializeMap(root);
             Spawn("PveCall", new EntityCoordinates(root, 7.5f, 13.5f));
             raid = root;
             return true;
@@ -458,6 +480,7 @@ public sealed partial class PveRaidSystem : EntitySystem
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Del(raid);
+        Log.Info($"PvE timing slices: {state.BuildMs:F2} / {state.TrimMs:F2} ms");
         Log.Info($"PvE timing unload: {watch.Elapsed.TotalMilliseconds:F2} ms");
         return true;
     }
