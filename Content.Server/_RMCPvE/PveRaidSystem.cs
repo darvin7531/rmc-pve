@@ -74,13 +74,6 @@ public sealed partial class PveRaidSystem : EntitySystem
         InitializeSquads();
         SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
         SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
-        SubscribeLocalEvent<ParaDroppableComponent, ParaDropFinishedEvent>(OnLanded);
-    }
-
-    private void OnLanded(Entity<ParaDroppableComponent> ent, ref ParaDropFinishedEvent args)
-    {
-        if (TryComp(Transform(ent).MapUid, out PveRaidMapComponent? raid) && raid.Homes.ContainsKey(ent.Owner))
-            RemCompDeferred<ParaDroppableComponent>(ent.Owner);
     }
 
     private bool CanTravel(EntityUid marine) => HasComp<ActorComponent>(marine) &&
@@ -172,7 +165,12 @@ public sealed partial class PveRaidSystem : EntitySystem
         foreach (var member in members)
             _squads.Remove(member);
         for (var i = 0; i < members.Count; i++)
-            _drops.StartParaDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]));
+        {
+            // Clear the parachute wherever the fall ends, or the marine can never deploy again.
+            var chute = AddComp<ParaDroppableComponent>(members[i]);
+            chute.RemoveComponentAfterDrop = true;
+            _drops.StartParaDrop(members[i], landings[i], chute);
+        }
         raid = root;
         return true;
     }
@@ -226,7 +224,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             var passenger = Transform(member);
             if (passenger.ParentUid == ship && InCabin(passenger) && !_buckle.IsBuckled(member))
                 continue;
-            if (MustWait(raid, member))
+            if (MustWait(root, raid, member))
                 return false;
         }
 
@@ -286,15 +284,19 @@ public sealed partial class PveRaidSystem : EntitySystem
         return true;
     }
 
-    private bool MustWait(PveRaidMapComponent raid, EntityUid member) =>
-        Exists(member) && !_mobs.IsDead(member) && !Abandoned(member) &&
+    // The fall starts on the hub, so a marine still heading for the sector counts as present.
+    private bool InSector(EntityUid root, EntityUid member) => Transform(member).MapUid == root ||
+        TryComp(member, out SkyFallingComponent? fall) && fall.TargetCoordinates?.EntityId == root;
+
+    private bool MustWait(EntityUid root, PveRaidMapComponent raid, EntityUid member) =>
+        Exists(member) && InSector(root, member) && !_mobs.IsDead(member) && !Abandoned(member) &&
         (!raid.Disconnected.TryGetValue(member, out var deadline) || _timing.CurTime < deadline);
 
-    private bool HasSurvivors(PveRaidMapComponent raid)
+    private bool HasSurvivors(EntityUid root, PveRaidMapComponent raid)
     {
         foreach (var member in raid.Accounts.Keys)
         {
-            if (MustWait(raid, member))
+            if (MustWait(root, raid, member))
                 return true;
         }
         return false;
@@ -367,7 +369,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 if (!raid.Closed)
                 {
                     RefreshConnections(raid);
-                    if (HasSurvivors(raid))
+                    if (HasSurvivors(root, raid))
                     {
                         if (raid.Placement >= 0)
                             Populate(root, raid, start, frameTime);
@@ -397,7 +399,11 @@ public sealed partial class PveRaidSystem : EntitySystem
             {
                 _maps.SetPaused(transit, false);
                 if (raid.Snapshots.Count == 0)
+                {
+                    // Cargo lost in flight must not fail every save and strand the crew.
+                    raid.Cargo.RemoveAll(item => !Exists(item) || Transform(item).MapUid != transit);
                     PrepareReward(raid, transit);
+                }
                 var saved = _stash.SaveDelivery(raid, transit);
                 _maps.SetPaused(transit, true);
                 if (!saved)

@@ -1329,6 +1329,7 @@ public sealed class PveStagingTest
             EntityUid gauze = default;
             EntityUid stowed = default;
             EntityUid leftBehind = default;
+            EntityUid lostCargo = default;
             await server.WaitPost(() =>
             {
                 var bay = new EntityCoordinates(alamo, 0.5f, -3.5f);
@@ -1347,6 +1348,7 @@ public sealed class PveStagingTest
                 }
                 Assert.That(stowed, Is.Not.EqualTo(default(EntityUid)));
                 leftBehind = server.EntMan.SpawnEntity("CMGauze1", new EntityCoordinates(destination, 8.5f, 15.5f));
+                lostCargo = server.EntMan.SpawnEntity("CMGauze1", new EntityCoordinates(alamo, 0.5f, -2.5f));
             });
             await pair.WaitClientCommand("pveraid return");
             EntityUid transit = default;
@@ -1363,6 +1365,11 @@ public sealed class PveStagingTest
                 Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits));
             });
             await Reject("pveraid", "cmd-pveraid-failed", "return");
+            await server.WaitPost(() =>
+            {
+                Assert.That(server.EntMan.GetComponent<PveRaidMapComponent>(destination).Cargo, Does.Contain(lostCargo));
+                server.EntMan.DeleteEntity(lostCargo);
+            });
             await pair.RunSeconds(6);
             await server.WaitAssertion(() =>
             {
@@ -1556,6 +1563,32 @@ public sealed class PveStagingTest
                 await pair.WaitClientCommand($"joingame {Rifleman.Id} {lobby.StationNames.Keys.Single()}");
                 await server.WaitAssertion(() => Assert.That(server.EntMan.GetComponent<TransformComponent>(
                     pair.Player!.AttachedEntity!.Value).MapID, Is.EqualTo(ticker.DefaultMap)));
+
+                // Leaving without the Alamo, even under a parachute, unloads the sector but keeps the marine deployable.
+                var leaver = pair.Player!.AttachedEntity!.Value;
+                var berth = server.EntMan.GetComponent<TransformComponent>(leaver).Coordinates;
+                foreach (var seconds in new[] { 2, 6 })
+                {
+                    await pair.WaitClientCommand("pveraid drop");
+                    await pair.RunSeconds(seconds);
+                    EntityUid left = default;
+                    await server.WaitPost(() =>
+                    {
+                        left = server.EntMan.GetComponent<TransformComponent>(leaver).MapUid!.Value;
+                        Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(left), Is.True);
+                        Assert.That(server.EntMan.HasComponent<ParaDroppingComponent>(leaver), Is.EqualTo(seconds == 2));
+                        server.System<SharedTransformSystem>().SetCoordinates(leaver, berth);
+                    });
+                    await pair.RunSeconds(5);
+                    await server.WaitAssertion(() =>
+                    {
+                        Assert.That(server.EntMan.EntityExists(left), Is.False);
+                        Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero);
+                        Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(leaver));
+                        Assert.That(server.EntMan.HasComponent<ParaDroppableComponent>(leaver), Is.False);
+                        Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
+                    });
+                }
             }
         }
         finally
