@@ -22,8 +22,11 @@ assert index['gameMapPool', game['map_pool']]['maps'] == [game['map']]
 hub = index['gameMap', game['map']]
 world = (resources / hub['mapPath'].lstrip('/')).read_text()
 assert '- proto: SpawnPointLatejoin\n' in world
-station = hub['stations']['Dev']
-assert 'type: BecomesStation\n      id: Dev' in world and '- proto: CMSpawnPointRifleman\n' in world
+assert hub['mapPath'] == '/Maps/_RMCPvE/waypoint.yml'
+for service in ('Arms', 'Gear', 'Med', 'Food', 'Ops', 'Locker', 'Trade', 'RangeTarget', 'Launch'):
+    assert f'- proto: Pve{service}\n' in world, service
+station = hub['stations']['Waypoint']
+assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']
 jobs = next(x for x in station['components'] if x['type'] == 'StationJobs')
 assert jobs['availableJobs'] == {'CMRifleman': [-1, -1]}

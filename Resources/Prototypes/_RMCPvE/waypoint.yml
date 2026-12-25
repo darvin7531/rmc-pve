@@ -1,0 +1,138 @@
+- type: entity
+  parent: RMCTargetXeno
+  id: PveRangeTarget
+  name: мишень тира
+  components:
+  - type: Transform
+    anchored: true
+  - type: Physics
+    bodyType: Static
+
+- type: entity
+  abstract: true
+  parent: BaseStructure
+  id: PveTerminal
+  description: Откройте свободной рукой или через меню взаимодействий.
+  components:
+  - type: InteractionOutline
+  - type: UserInterface
+    interfaces:
+      enum.PveTerminalKey.Main:
+        type: PveTerminalBui
+  - type: ActivatableUI
+    key: enum.PveTerminalKey.Main
+    blockSpectators: true
+  - type: PointLight
+    color: "#68dff4"
+    radius: 2.5
+    energy: 0.7
+
+- type: entity
+  parent: PveTerminal
+  id: PveOps
+  name: Центр операций
+  components:
+  - type: PveTerminal
+    service: Ops
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: map
+
+- type: entity
+  parent: PveTerminal
+  id: PveLaunch
+  name: Аламо · высадка
+  components:
+  - type: PveTerminal
+    service: Launch
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: shuttle
+
+- type: entity
+  parent: PveTerminal
+  id: PveLocker
+  name: Личный шкаф
+  components:
+  - type: PveTerminal
+    service: Locker
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/gear.rsi
+    state: base
+
+- type: entity
+  parent: PveTerminal
+  id: PveMed
+  name: Медблок
+  components:
+  - type: PveTerminal
+    service: Med
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/medical_equipment.rsi
+    state: base
+
+- type: entity
+  parent: PveTerminal
+  id: PveArms
+  name: Оружейная
+  components:
+  - type: PveTerminal
+    service: Arms
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/guns.rsi
+    state: base
+
+- type: entity
+  parent: PveTerminal
+  id: PveGear
+  name: Экипировка
+  components:
+  - type: PveTerminal
+    service: Gear
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/clothing.rsi
+    state: base
+
+- type: entity
+  parent: PveTerminal
+  id: PveTrade
+  name: Обмен трофеев
+  components:
+  - type: PveTerminal
+    service: Trade
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/requisition_guns.rsi
+    state: base
+
+- type: entity
+  parent: PveTerminal
+  id: PveFood
+  name: Камбуз
+  components:
+  - type: PveTerminal
+    service: Food
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/food.rsi
+    state: base
+
+- type: entity
+  parent: PveTerminal
+  id: PveCall
+  name: Маяк эвакуации
+  components:
+  - type: PveTerminal
+    service: Call
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: terminal
+
+- type: entity
+  parent: PveTerminal
+  id: PveReturn
+  name: Аламо · возвращение
+  components:
+  - type: PveTerminal
+    service: Return
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: shuttle

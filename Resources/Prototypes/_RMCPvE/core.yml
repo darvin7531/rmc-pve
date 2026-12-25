@@ -10,20 +10,19 @@
   id: RMCPvEPool
   maps: [RMCPvEStaging]
 
-# Reuse the development grid, not the warship's jobs, events or evacuation.
 - type: gameMap
   id: RMCPvEStaging
-  mapName: PvE Staging
-  mapPath: /Maps/_RMC14/Test/dev_map.yml
+  mapName: UNMC Waypoint
+  mapPath: /Maps/_RMCPvE/waypoint.yml
   minPlayers: 0
   maxRandomOffset: 0
   randomRotation: false
   stations:
-    Dev:
+    Waypoint:
       stationProto: RMCPvEStation
       components:
       - type: StationNameSetup
-        mapNameTemplate: PvE Staging
+        mapNameTemplate: UNMC Waypoint
       - type: StationJobs
         availableJobs:
           CMRifleman: [-1, -1]

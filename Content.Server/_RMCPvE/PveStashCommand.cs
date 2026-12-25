@@ -1,5 +1,10 @@
 using System.Collections.Generic;
 using System.IO;
+using Robust.Shared.Prototypes;
+using Robust.Shared.Serialization.Markdown;
+using Robust.Shared.Serialization.Markdown.Mapping;
+using Robust.Shared.Serialization.Markdown.Sequence;
+using Robust.Shared.Serialization.Markdown.Value;
 using System.Linq;
 using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
 using Content.Shared.GameTicking;
@@ -43,7 +48,7 @@ public sealed class PveStashCommand : IConsoleCommand
         }
 
         var stash = IoCManager.Resolve<IEntityManager>().System<PveStashSystem>();
-        if (!stash.Execute(user, args, shell))
+        if (!stash.Execute(user, args, shell.Player, text => shell.WriteLine(text)))
             shell.WriteError(Loc.GetString("cmd-pvestash-failed"));
     }
 }
@@ -319,7 +324,7 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
-    private HashSet<Guid> Recover(ResPath directory, IConsoleShell shell)
+    private HashSet<Guid> Recover(ResPath directory, Action<string> report)
     {
         var blocked = new HashSet<Guid>();
         if (!Files.IsDir(directory))
@@ -352,27 +357,28 @@ public sealed partial class PveStashSystem : EntitySystem
             if (Files.Exists(target) || Files.IsDir(reserve))
             {
                 blocked.Add(id);
-                shell.WriteLine(Loc.GetString("cmd-pvestash-review", ("id", id.ToString("N"))));
+                report(Loc.GetString("cmd-pvestash-review", ("id", id.ToString("N"))));
                 continue;
             }
             Files.Rename(reserve, target);
-            shell.WriteLine(Loc.GetString("cmd-pvestash-recovered", ("id", id.ToString("N"))));
+            report(Loc.GetString("cmd-pvestash-recovered", ("id", id.ToString("N"))));
         }
         return blocked;
     }
 
-    internal bool Execute(EntityUid user, string[] args, IConsoleShell shell)
+    internal bool Execute(EntityUid user, string[] args, Robust.Shared.Player.ICommonSession? session,
+        Action<string> report, Action<Guid, string>? list = null)
     {
         if (!HasComp<PveHubMapComponent>(Transform(user).MapUid) || HasComp<ParaDroppingComponent>(user) ||
             HasComp<SkyFallingComponent>(user) ||
             !_mobs.IsAlive(user) || !TryComp(user, out Robust.Shared.Player.ActorComponent? actor) ||
-            actor.PlayerSession != shell.Player)
+            actor.PlayerSession != session)
             return false;
 
         var directory = new ResPath($"/pve-stash/{actor.PlayerSession.UserId.UserId:N}");
         try
         {
-            var blocked = Recover(directory, shell);
+            var blocked = Recover(directory, report);
             switch (args)
             {
                 case ["list"]:
@@ -387,23 +393,26 @@ public sealed partial class PveStashSystem : EntitySystem
 
                             if (blocked.Contains(key))
                                 continue;
-                            shell.WriteLine($"pvestash take {key:N}");
+                            if (list == null)
+                                report($"pvestash take {key:N}");
+                            else
+                                list(key, StoredName(directory / name));
                             found = true;
                         }
                     }
                     if (!found)
-                        shell.WriteLine(Loc.GetString("cmd-pvestash-empty"));
+                        report(Loc.GetString("cmd-pvestash-empty"));
                     return true;
                 case ["put"]:
                     var id = Guid.NewGuid();
                     if (!Store(user, directory, id))
                         return false;
-                    shell.WriteLine(Loc.GetString("cmd-pvestash-stored", ("id", id.ToString("N"))));
+                    report(Loc.GetString("cmd-pvestash-stored", ("id", id.ToString("N"))));
                     return true;
                 case ["take", var token] when Guid.TryParseExact(token, "N", out var entry):
                     if (blocked.Contains(entry) || !Take(user, directory / $"{entry:N}.yml"))
                         return false;
-                    shell.WriteLine(Loc.GetString("cmd-pvestash-taken"));
+                    report(Loc.GetString("cmd-pvestash-taken"));
                     return true;
                 default:
                     return false;
@@ -724,6 +733,30 @@ public sealed partial class PveStashSystem : EntitySystem
                 return false;
         }
         return true;
+    }
+
+    [Dependency] private readonly IPrototypeManager _prototypes = default!;
+
+    // Read the root prototype without spawning the saved entity or its contents.
+    private string StoredName(ResPath file)
+    {
+        using var stream = Files.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var reader = new StreamReader(stream);
+        var doc = (MappingDataNode) DataNodeParser.ParseYamlStream(reader).First().Root;
+        var roots = doc.Get<SequenceDataNode>("orphans");
+        if (roots.Count == 0)
+            roots = doc.Get<SequenceDataNode>("nullspace");
+        if (roots.Count == 1 && roots[0] is ValueDataNode root)
+        {
+            foreach (var group in doc.Get<SequenceDataNode>("entities").OfType<MappingDataNode>())
+            {
+                if (group.Get<SequenceDataNode>("entities").OfType<MappingDataNode>().Any(e =>
+                        e.Get<ValueDataNode>("uid").Value == root.Value) &&
+                    _prototypes.TryIndex<EntityPrototype>(group.Get<ValueDataNode>("proto").Value, out var proto))
+                    return proto.Name;
+            }
+        }
+        return "Предмет";
     }
 
     private bool Store(EntityUid user, ResPath directory, Guid id)

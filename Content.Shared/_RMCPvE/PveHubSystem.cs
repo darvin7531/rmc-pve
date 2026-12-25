@@ -58,7 +58,7 @@ public sealed class PveHubSystem : EntitySystem
     private void OnDamage(Entity<DamageableComponent> ent, ref DamageModifyAfterResistEvent args)
     {
         // Mixed effects can heal one type and damage another. Never mutate the caller's specifier.
-        if (InHub(ent.Owner) && args.Damage.AnyPositive())
+        if (InHub(ent.Owner) && !HasComp<Content.Shared._RMC14.ShootingTarget.RMCTargetComponent>(ent.Owner) && args.Damage.AnyPositive())
             args.Damage = DamageSpecifier.GetNegative(args.Damage);
     }
 

@@ -69,6 +69,7 @@ namespace Content.Client.Lobby
                 ? Loc.GetString("ui-lobby-title", ("serverName", serverName))
                 : lobbyNameCvar;
 
+            Lobby.Waypoint.Visible = lobbyNameCvar == "RMC PvE  /  WAYPOINT";
             var width = _cfg.GetCVar(CCVars.ServerLobbyRightPanelWidth);
             Lobby.RightSide.SetWidth = width;
 

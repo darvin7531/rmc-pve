@@ -70,6 +70,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Initialize()
     {
         InitializeSquads();
+        SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
         SubscribeLocalEvent<ParaDroppableComponent, ParaDropFinishedEvent>(OnLanded);
     }
 
@@ -194,6 +195,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             if (MetaData(child).EntityPrototype?.ID != "CMAlamoDoorAft" || !_doors.TryOpenAndBolt(child))
                 continue;
 
+            Spawn("PveReturn", new EntityCoordinates(ship, -0.5f, -2.5f));
             raid.Alamo = ship;
             Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-board"));
             return true;
@@ -423,6 +425,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         {
             AddComp<PveRaidMapComponent>(root);
             _maps.InitializeMap((root, map.Value.Comp));
+            Spawn("PveCall", new EntityCoordinates(root, 7.5f, 13.5f));
             raid = root;
             return true;
         }

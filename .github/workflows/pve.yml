@@ -35,6 +35,13 @@ jobs:
           name: LV-624
           path: ${{ runner.temp }}/sector/lv624/*.png
           if-no-files-found: error
+      - name: Render Waypoint
+        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/waypoint.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Waypoint
+          path: ${{ runner.temp }}/sector/waypoint/*.png
+          if-no-files-found: error
       - name: Kill the raid host and recover on disk
         run: |
           export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")

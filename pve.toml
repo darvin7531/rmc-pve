@@ -1,5 +1,4 @@
 # From repository root: dotnet run --project Content.Server -- --config-file "$PWD/pve.toml"
-# M0 local staging: Rifleman, pveraid drop/call/return, pvestash put/list/take.
 [net]
 bindto = "127.0.0.1"
 
@@ -11,6 +10,9 @@ enabled = false
 
 [config]
 preset_development = false
+
+[server]
+lobby_name = "RMC PvE  /  WAYPOINT"
 
 [game]
 lobbyenabled = true
