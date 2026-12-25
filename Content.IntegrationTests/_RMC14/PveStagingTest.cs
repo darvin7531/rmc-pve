@@ -448,7 +448,7 @@ public sealed class PveStagingTest
                 }
                 Assert.That(cargo, Is.EqualTo(1), "Missing or duplicated cargo after unloading crash");
                 Assert.That(kits, Is.EqualTo(1), "Missing or duplicated contract payout");
-                Assert.That(files.DirectoryEntries(directory.Directory).Any(f => f.EndsWith(".delivery")), Is.False);
+                Assert.That(files.DirectoryEntries(directory.Directory).Any(f => f.EndsWith(".txt")), Is.False);
                 return;
             }
             Assert.That(entries, Has.Length.EqualTo(2));
@@ -537,7 +537,7 @@ public sealed class PveStagingTest
             await pair.RunSeconds(6);
             var map = server.EntMan.GetComponent<TransformComponent>(user).MapUid!.Value;
             Assert.That(server.EntMan.HasComponent<PveRaidMapComponent>(map), Is.True);
-            Assert.That(files.DirectoryEntries(directory).Count(f => f.EndsWith(".raid")), Is.EqualTo(2));
+            Assert.That(files.DirectoryEntries(directory).Count(f => f.EndsWith(".sav")), Is.EqualTo(2));
             if (phase == "start")
             {
                 await server.WaitPost(() => stacks.SetCount(hands.GetActiveItem(user)!.Value, 1));
@@ -545,7 +545,7 @@ public sealed class PveStagingTest
                 System.Diagnostics.Process.GetCurrentProcess().Kill();
             }
             // An interrupted cleanup must not resurrect the unremoved half of a settled raid.
-            var snapshots = files.DirectoryEntries(directory).Where(f => f.EndsWith(".raid")).ToArray();
+            var snapshots = files.DirectoryEntries(directory).Where(f => f.EndsWith(".sav")).ToArray();
             var stale = directory / snapshots[0];
             var snapshot = files.ReadAllText(stale);
             await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(user, MobState.Dead));

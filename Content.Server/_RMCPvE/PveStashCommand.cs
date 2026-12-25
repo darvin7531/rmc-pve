@@ -70,7 +70,8 @@ public sealed partial class PveStashSystem : EntitySystem
     private readonly HashSet<EntityUid> _issued = new();
     private readonly HashSet<Guid> _active = new();
 
-    private static ResPath Marker(Guid raid) => new($"/pve-stash/{raid:N}.open");
+    // UserData only accepts approved extensions. Keep reading pre-298.0.5 saves.
+    private static ResPath Marker(Guid raid) => new($"/pve-stash/{raid:N}.dat");
 
     public override void Initialize()
     {
@@ -134,7 +135,7 @@ public sealed partial class PveStashSystem : EntitySystem
             var key = _withdrawn.TryGetValue(item, out var original)
                 ? $"{original.Directory.Filename}.{original.FilenameWithoutExtension}"
                 : $"{owner:N}.{Guid.NewGuid():N}";
-            raid.Snapshots.Enqueue((item, directory / $"{key}.personal"));
+            raid.Snapshots.Enqueue((item, directory / $"{key}.sav"));
             return;
         }
 
@@ -162,7 +163,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (!raid.Accounts.ContainsKey(holder))
                     continue;
 
-                var reserve = path.WithExtension($"{raid.ReserveId:N}.raid");
+                var reserve = path.WithExtension($"{raid.ReserveId:N}.sav");
                 if (!Supported(item) || !Save(item, reserve))
                     return false;
                 raid.Reserves.Add(reserve);
@@ -183,8 +184,8 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
-    private static ResPath Delivery(Guid id) => Marker(id).WithExtension("delivery");
-    private static ResPath CargoDir(Guid id) => Marker(id).WithExtension("cargo");
+    private static ResPath Delivery(Guid id) => Marker(id).WithExtension("txt");
+    private static ResPath CargoDir(Guid id) => Marker(id).WithExtension("bin");
 
     // A snapshot is one indivisible item tree. Keep the pre-drop marker until every tree is durable.
     internal bool SaveDelivery(PveRaidMapComponent raid, EntityUid transit)
@@ -244,13 +245,13 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
-    internal void FinishDelivery(Guid id)
+    internal void FinishDelivery(Guid id, bool legacy = false)
     {
         if (!_active.Contains(id))
             return;
-        Files.Delete(Delivery(id));
+        Files.Delete(legacy ? Marker(id).WithExtension("delivery") : Delivery(id));
         _active.Remove(id);
-        DeleteSnapshot(CargoDir(id));
+        DeleteSnapshot(legacy ? Marker(id).WithExtension("cargo") : CargoDir(id));
     }
 
     private void RestoreDeliveries(PlayerSpawnCompleteEvent ev)
@@ -266,20 +267,22 @@ public sealed partial class PveStashSystem : EntitySystem
 
         foreach (var name in Files.DirectoryEntries(directory).ToArray())
         {
-            if (!name.EndsWith(".delivery", StringComparison.Ordinal) ||
+            var legacy = name.EndsWith(".delivery", StringComparison.Ordinal);
+            if ((!legacy && !name.EndsWith(".txt", StringComparison.Ordinal)) ||
                 !Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var id) || !_active.Add(id))
                 continue;
 
+            var cargoDir = legacy ? Marker(id).WithExtension("cargo") : CargoDir(id);
             var cargo = new List<EntityUid>();
             try
             {
-                var manifest = Files.ReadAllText(CargoDir(id) / "manifest").Split('\n');
+                var manifest = Files.ReadAllText(cargoDir / "manifest").Split('\n');
                 if (!manifest.Skip(1).Contains(ev.Player.UserId.UserId.ToString("N")) ||
                     !int.TryParse(manifest[0], out var count) || count < 0)
                     continue;
                 for (var i = 0; i < count; i++)
                 {
-                    if (!_loader.TryLoadEntity(CargoDir(id) / $"{i}.yml", out var item))
+                    if (!_loader.TryLoadEntity(cargoDir / $"{i}.yml", out var item))
                         break;
                     cargo.Add(item.Value.Owner);
                 }
@@ -287,9 +290,9 @@ public sealed partial class PveStashSystem : EntitySystem
                     continue;
 
                 // Rename, never copy: a second crash resumes with only the files still pending.
-                foreach (var file in Files.DirectoryEntries(CargoDir(id)).ToArray())
+                foreach (var file in Files.DirectoryEntries(cargoDir).ToArray())
                 {
-                    if (!file.EndsWith(".personal", StringComparison.Ordinal))
+                    if (!file.EndsWith(legacy ? ".personal" : ".sav", StringComparison.Ordinal))
                         continue;
                     if (file.Split('.') is not [var owner, var key, _] || !Guid.TryParseExact(owner, "N", out _) ||
                         !Guid.TryParseExact(key, "N", out _))
@@ -299,11 +302,11 @@ public sealed partial class PveStashSystem : EntitySystem
                     var target = stash / $"{key}.yml";
                     if (Files.Exists(target))
                         throw new IOException($"Conflicting stash entry {key}");
-                    Files.Rename(CargoDir(id) / file, target);
+                    Files.Rename(cargoDir / file, target);
                 }
                 foreach (var item in cargo)
                     _transform.SetCoordinates(item, hub.Coordinates);
-                FinishDelivery(id);
+                FinishDelivery(id, legacy);
                 cargo.Clear();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -352,20 +355,27 @@ public sealed partial class PveStashSystem : EntitySystem
 
         foreach (var name in Files.DirectoryEntries(directory).ToArray())
         {
-            if (!name.EndsWith(".raid", StringComparison.Ordinal))
+            var legacy = name.EndsWith(".raid", StringComparison.Ordinal);
+            if (!legacy && !name.EndsWith(".sav", StringComparison.Ordinal))
                 continue;
             var parts = name.Split('.');
-            if (parts.Length is not (2 or 3) || !Guid.TryParseExact(parts[0], "N", out var id))
+            if ((parts.Length != 3 && !(legacy && parts.Length == 2)) || !Guid.TryParseExact(parts[0], "N", out var id))
                 continue;
             var reserve = directory / name;
             if (parts.Length == 3)
             {
-                if (!Guid.TryParseExact(parts[1], "N", out var raid) || _active.Contains(raid) || Files.IsDir(Marker(raid)))
+                if (!Guid.TryParseExact(parts[1], "N", out var raid))
                 {
                     blocked.Add(id);
                     continue;
                 }
-                if (!Files.Exists(Marker(raid)))
+                var marker = legacy ? Marker(raid).WithExtension("open") : Marker(raid);
+                if (_active.Contains(raid) || Files.IsDir(marker))
+                {
+                    blocked.Add(id);
+                    continue;
+                }
+                if (!Files.Exists(marker))
                 {
                     if (!Files.IsDir(reserve))
                         DeleteSnapshot(reserve);
