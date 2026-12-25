@@ -11,6 +11,12 @@
     rootTask:
       task: XenoCompound
   - type: CombatMode
+  - type: XenoLeap
+    delay: 0
+    knockdownTime: 1
+    lastHitRange: 1.5
+    ignoredCollisionGroupSmall: None
+    leapSound: /Audio/_RMC14/Xeno/alien_pounce.ogg
   - type: MeleeWeapon
     damage:
       types:

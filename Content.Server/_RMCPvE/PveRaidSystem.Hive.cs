@@ -3,16 +3,81 @@ using Content.Server.Interaction;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
 using Content.Server.NPC.Systems;
+using Content.Shared._RMC14.Xenonids.Leap;
+using Content.Shared.Actions;
+using Content.Shared.Movement.Components;
 using Content.Shared.Physics;
+using Content.Shared.Standing;
+using Robust.Shared.Audio.Components;
 using Robust.Shared.Map;
+using Robust.Shared.Player;
+using Robust.Shared.Prototypes;
 
 namespace Content.Server._RMCPvE;
+
+[RegisterComponent]
+public sealed partial class PveRunnerComponent : Component
+{
+    public EntityUid? Leap;
+    public EntityCoordinates? Ambush;
+    public TimeSpan ListenUntil;
+}
+
+public sealed partial class PveFootstepSystem : EntitySystem
+{
+    [Dependency] private readonly PveRaidSystem _raids = default!;
+
+    public override void Initialize()
+    {
+        SubscribeLocalEvent<AudioComponent, EntParentChangedMessage>(OnSound);
+    }
+
+    private void OnSound(Entity<AudioComponent> sound, ref EntParentChangedMessage args)
+    {
+        // PlayPredicted attaches the resolved step to the walker. Silent boots have zero range.
+        var file = sound.Comp.FileName;
+        if (sound.Comp.Params.MaxDistance <= 0 || !file.StartsWith("/Audio/Effects/Footsteps/", StringComparison.Ordinal))
+            return;
+
+        var marine = Transform(sound).ParentUid;
+        if (!HasComp<ActorComponent>(marine) || !TryComp(marine, out InputMoverComponent? mover) || mover.WishDir == Vector2.Zero)
+            return;
+
+        _raids.HearStep(marine, mover, sound.Comp.Params.MaxDistance);
+    }
+}
 
 public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly InteractionSystem _interaction = default!;
     [Dependency] private readonly NPCSteeringSystem _steering = default!;
     [Dependency] private readonly HTNSystem _htn = default!;
+    [Dependency] private readonly SharedActionsSystem _actions = default!;
+    [Dependency] private readonly StandingStateSystem _standing = default!;
+    private static readonly EntProtoId LeapAction = "ActionXenoLeap";
+
+    internal void HearStep(EntityUid marine, InputMoverComponent mover, float maxDistance)
+    {
+        var step = Transform(marine).Coordinates;
+        if (!TryComp(step.EntityId, out PveRaidMapComponent? raid) || raid.Closed || raid.Patrols.Count == 0 ||
+            !raid.Accounts.ContainsKey(marine) || !_mobs.IsAlive(marine))
+            return;
+
+        var ambush = step.Offset(Vector2.Normalize(mover.WishDir) * 2);
+        if (!ClearTile(ambush) || !_interaction.InRangeUnobstructed(marine, ambush, 2.1f, CollisionGroup.MobMask))
+            ambush = step;
+
+        var radius = MathF.Min(maxDistance, mover.Sprinting ? 12f : 5f);
+        foreach (var (runner, _, _) in raid.Patrols)
+        {
+            if (!TryComp(runner, out PveRunnerComponent? hunter) || Transform(runner).MapUid != step.EntityId ||
+                Vector2.DistanceSquared(_transform.GetWorldPosition(runner), step.Position) > radius * radius)
+                continue;
+
+            hunter.Ambush = ambush;
+            hunter.ListenUntil = _timing.CurTime + TimeSpan.FromSeconds(3);
+        }
+    }
 
     private void StartPatrols(EntityUid root, PveRaidMapComponent raid, bool ambush = false)
     {
@@ -31,6 +96,7 @@ public sealed partial class PveRaidSystem
             var runner = Spawn("RMCPvERunner", new EntityCoordinates(root, start));
             // Only these runners take orders from the hive instead of the generic idle planner.
             _htn.SetHTNEnabled((runner, Comp<HTNComponent>(runner)), false);
+            AddComp<PveRunnerComponent>(runner).Leap = _actions.AddAction(runner, LeapAction);
             raid.Patrols.Add((runner, start, new Vector2(endX + 0.5f, endY + 0.5f)));
         }
     }
@@ -93,7 +159,19 @@ public sealed partial class PveRaidSystem
                 continue;
             }
 
+            var hunter = Comp<PveRunnerComponent>(runner);
+            hunter.Ambush = null;
             EnsureComp<NPCMeleeCombatComponent>(runner).Target = seen;
+            if (distance >= 2.5f * 2.5f && distance <= 6 * 6 && _blocker.CanMove(runner) &&
+                !_standing.IsDown(seen) && !HasComp<LeapIncapacitatedComponent>(seen) &&
+                _actions.GetAction(hunter.Leap) is { } action && _actions.ValidAction(action) &&
+                _interaction.InRangeUnobstructed(runner, seen, 6f, CollisionGroup.MobMask) &&
+                _actions.GetEvent(action.Owner) is XenoLeapActionEvent leap)
+            {
+                leap.Target = Transform(seen).Coordinates;
+                _actions.PerformAction(runner, action, leap, predicted: false);
+            }
+
             if (distance >= closest)
                 continue;
             closest = distance;
@@ -109,6 +187,13 @@ public sealed partial class PveRaidSystem
             if (HasComp<NPCMeleeCombatComponent>(runner))
                 continue;
             var here = _transform.GetWorldPosition(runner);
+            var hunter = Comp<PveRunnerComponent>(runner);
+            if (hunter.Ambush is { } ambush && now < hunter.ListenUntil)
+            {
+                _steering.Register(runner, ambush).Range = 0.6f;
+                continue;
+            }
+            hunter.Ambush = null;
             // Distant guards stay on their route, so drawing a patrol doesn't empty the archive.
             if (raid.Contact is { } report && Vector2.DistanceSquared(here, report.Position) <= 26 * 26)
             {

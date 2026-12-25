@@ -1124,6 +1124,7 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(scout, Site(22, -5));
                     transform.SetCoordinates(wing, Site(22, -20));
                     transform.SetCoordinates(team[0], Site(19, -5));
+                    manager.GetComponent<PveRaidMapComponent>(root).NextScan = default;
                 });
                 await pair.RunSeconds(1);
                 await server.WaitAssertion(() =>
@@ -1135,6 +1136,11 @@ public sealed class PveStagingTest
                     Assert.That(neighbor.Patrols.All(p => Pos(p.Runner).MapUid == parallel &&
                         !manager.HasComponent<NPCMeleeCombatComponent>(p.Runner)), Is.True);
                     Assert.That(manager.GetComponent<NPCMeleeCombatComponent>(scout).Target, Is.EqualTo(team[0]));
+                    var actions = server.System<Content.Shared.Actions.SharedActionsSystem>();
+                    var leap = actions.GetAction(manager.GetComponent<PveRunnerComponent>(scout).Leap);
+                    Assert.That(actions.ValidAction(leap!.Value), Is.False, "A clear three-tile pounce spends the native cooldown");
+                    Assert.That(manager.GetComponent<Content.Shared._RMC14.Xenonids.Leap.XenoLeapComponent>(scout).LastHit,
+                        Is.EqualTo(team[0]), "The leap must actually connect");
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(wing), Is.False);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates, Is.EqualTo(hive.Contact!.Value));
                 });
@@ -1168,7 +1174,37 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(team[0], Site(19, 2));
                     Assert.That(server.System<Content.Server.Interaction.InteractionSystem>().InRangeUnobstructed(
                         scout, team[0], 8f, CollisionGroup.Opaque), Is.False);
+                    transform.SetCoordinates(wing, Site(22, -20));
+                    Assert.That(manager.GetComponent<PveRunnerComponent>(scout).Ambush, Is.Null, "Teleporting makes no step");
+                });
+                void Step(bool enabled) => server.System<SharedMoverController>().SetVelocityDirection(
+                    (team[0], manager.GetComponent<InputMoverComponent>(team[0])), Direction.East, 0, enabled);
+                await server.WaitPost(() => Step(true));
+                await pair.RunTicksSync(2);
+                await server.WaitPost(() =>
+                {
+                    Step(false);
                     transform.SetCoordinates(team[0], targets[0]);
+                });
+                await pair.RunSeconds(1);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contact, Is.Null);
+                    Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(scout), Is.False);
+                    Assert.That(manager.GetComponent<PveRunnerComponent>(wing).Ambush, Is.Null);
+                    var intercept = manager.GetComponent<PveRunnerComponent>(scout).Ambush;
+                    Assert.That(intercept, Is.Not.Null);
+                    Assert.That(intercept!.Value.Position.X, Is.EqualTo(21.5f).Within(0.1f));
+                    Assert.That(intercept.Value.Position.Y, Is.EqualTo(2.5f).Within(0.1f));
+                    Assert.That(manager.GetComponent<NPCSteeringComponent>(scout).Coordinates, Is.EqualTo(intercept.Value),
+                        "Intercept ahead of the audible step, not the marine's new position");
+                });
+                await pair.RunSeconds(3);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(manager.GetComponent<PveRunnerComponent>(scout).Ambush, Is.Null);
+                    Assert.That(manager.GetComponent<NPCSteeringComponent>(scout).Coordinates.Position.X, Is.EqualTo(22.5f),
+                        "Resume the scout's original north-south patrol");
                 });
             }
             if (contract == "ambush")
