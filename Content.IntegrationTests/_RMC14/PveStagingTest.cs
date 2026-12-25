@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using Robust.Client.UserInterface;
+using Robust.Client.UserInterface.Controls;
 using System.Linq;
 using Content.Client.GameTicking.Managers;
 using Content.Server._RMC14.Rules.DistressSignal;
@@ -91,6 +93,7 @@ public sealed class PveStagingTest
         var cfg = server.ResolveDependency<IConfigurationManager>();
         await server.WaitPost(() =>
         {
+            server.System<PveRaidSystem>().TrainingEnabled = true;
             // Pool servers default to volatile UserData. Mount the engine's real disk provider.
             resources.GetType().GetMethod("Initialize", [typeof(string), typeof(bool), typeof(ResPath[])])!
                 .Invoke(resources, [root!, true, Array.Empty<ResPath>()]);
@@ -594,6 +597,7 @@ public sealed class PveStagingTest
         await pair.SetJobPriority(Rifleman, JobPriority.High);
         await server.WaitPost(() =>
         {
+            server.System<PveRaidSystem>().TrainingEnabled = contract != "lv624";
             using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
@@ -807,6 +811,19 @@ public sealed class PveStagingTest
             var floor = server.EntMan.GetComponent<TransformComponent>(member).ParentUid;
             server.System<SharedTransformSystem>().SetCoordinates(member, new EntityCoordinates(floor, 24.5f, 20.5f));
         }
+        var windows = pair.Client.ResolveDependency<IUserInterfaceManager>();
+        static System.Collections.Generic.IEnumerable<Control> Controls(Control parent)
+        {
+            foreach (var child in parent.Children)
+            {
+                yield return child;
+                foreach (var nested in Controls(child))
+                    yield return nested;
+            }
+        }
+        Content.Client._RMCPvE.PveTerminalWindow PanelWindow() => windows.WindowRoot.Children
+            .OfType<Content.Client._RMCPvE.PveTerminalWindow>().Single(w => w.IsOpen);
+
         async Task<BoundUserInterface> OpenPanel(EntityUid terminal)
         {
             await pair.RunTicksSync(10);
@@ -815,6 +832,16 @@ public sealed class PveStagingTest
             await pair.RunTicksSync(15);
             var clientId = pair.ToClientUid(terminal);
             var ui = pair.Client.EntMan.GetComponent<UserInterfaceComponent>(clientId);
+            await pair.Client.WaitAssertion(() =>
+            {
+                var window = PanelWindow();
+                Assert.That(window.Title, Does.StartWith("WAYPOINT"));
+                var buttons = Controls(window.Contents).OfType<Button>().Where(button => button.VisibleInTree)
+                    .Select(button => button.Text).ToArray();
+                Assert.That(buttons, Is.Not.Empty, "Panel must populate before the first click");
+                Assert.That(buttons, Does.Not.Contain("Обновить"));
+                Assert.That(buttons.Any(text => text?.Contains("Учебная зона") == true), Is.False);
+            });
             return ui.ClientOpenInterfaces[PveTerminalKey.Main];
         }
 
@@ -909,7 +936,11 @@ public sealed class PveStagingTest
                     foreach (var item in deckHands.EnumerateHeld(user).ToArray())
                         server.EntMan.DeleteEntity(item);
                 });
+                await Reject("pveraid", "cmd-pveraid-failed", "contract", "disk");
+                await Reject("pveraid", "cmd-pveraid-failed", "contract", "free");
+                await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
                 operations = await Visit("PveOps");
+                await Select(operations, "contract", contract);
                 await Select(operations, "invite", peers[0].Name);
             }
             else
@@ -1465,6 +1496,13 @@ public sealed class PveStagingTest
                 await Select(personal, "put");
                 Assert.That(server.EntMan.EntityExists(reward), Is.False);
                 var fullId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(), Is.EqualTo(2));
+                    Assert.That(controls.OfType<Button>().Count(button => button.Text == "Забрать"), Is.EqualTo(2));
+                    Assert.That(controls.OfType<Button>().Any(button => button.Text?.Contains(fullId[..6]) == true), Is.False);
+                });
                 await Select(personal, "take", fullId);
                 await server.WaitPost(() =>
                 {

@@ -14,9 +14,13 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly IPlayerManager _players = default!;
     [Dependency] private readonly IChatManager _chat = default!;
 
-    private sealed class Squad(EntityUid leader)
+    // The small test grid remains available to integration fixtures only.
+    internal bool TrainingEnabled;
+    private string DefaultContract => TrainingEnabled ? "free" : "lv624";
+
+    private sealed class Squad(EntityUid leader, string contract)
     {
-        public string Contract = "free";
+        public string Contract = contract;
         public readonly List<EntityUid> Members = [leader];
         public readonly HashSet<EntityUid> Invitations = new();
         public readonly HashSet<EntityUid> Ready = new();
@@ -35,7 +39,7 @@ public sealed partial class PveRaidSystem
                 continue;
 
             if (squad == null)
-                squad = new Squad(member) { Contract = raid.Contract };
+                squad = new Squad(member, raid.Contract);
             else
                 squad.Members.Add(member);
             _squads.Add(member, squad);
@@ -131,7 +135,9 @@ public sealed partial class PveRaidSystem
         switch (args)
         {
             case ["contract", "disk" or "free" or "ambush" or "lv624"] when squad == null || squad.Members[0] == uid:
-                squad ??= _squads[uid] = new Squad(uid);
+                if (!TrainingEnabled && args[1] != "lv624")
+                    return false;
+                squad ??= _squads[uid] = new Squad(uid, args[1]);
                 squad.Contract = args[1];
                 squad.Ready.Clear();
                 break;
@@ -142,7 +148,7 @@ public sealed partial class PveRaidSystem
                     squad != null && (squad.Members[0] != uid || squad.Members.Count >= 4))
                     return false;
 
-                squad ??= _squads[uid] = new Squad(uid);
+                squad ??= _squads[uid] = new Squad(uid, DefaultContract);
                 squad.Invitations.Add(target);
                 _chat.DispatchServerMessage(guest, Loc.GetString("cmd-pveraid-invited", ("leader", Username(uid))));
                 break;

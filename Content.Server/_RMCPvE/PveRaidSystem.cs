@@ -104,12 +104,13 @@ public sealed partial class PveRaidSystem : EntitySystem
                 return false;
         }
 
-        var colony = squad?.Contract == "lv624";
+        var contract = squad?.Contract ?? DefaultContract;
+        var colony = contract == "lv624";
         if (!TryStart(hub, out var root, colony, stream: true))
             return false;
 
         var state = Comp<PveRaidMapComponent>(root);
-        state.Contract = squad?.Contract ?? "free";
+        state.Contract = contract;
         var landings = new EntityCoordinates[members.Count];
         for (var i = 0; i < members.Count; i++)
         {

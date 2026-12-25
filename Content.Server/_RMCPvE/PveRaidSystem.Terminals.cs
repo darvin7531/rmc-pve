@@ -119,7 +119,7 @@ public sealed partial class PveRaidSystem
         var terminals = EntityQueryEnumerator<PveTerminalComponent>();
         while (terminals.MoveNext(out var uid, out var terminal))
         {
-            if (terminal.Service is not (PveService.Ops or PveService.Launch or PveService.Return))
+            if (terminal.Service is PveService.Locker or PveService.Call)
                 continue;
             foreach (var player in _players.Sessions)
             {
@@ -251,8 +251,7 @@ public sealed partial class PveRaidSystem
                 }
                 break;
             case PveService.Locker:
-                brief = "Личный шкаф  /  Оружие, боезапас, медицина, сумки\nДля выдачи освободите активную руку.";
-                Add("Убрать предмет из активной руки", "put");
+                Add("Положить из активной руки", "put");
                 if (action is "put" or "take")
                 {
                     string[] order = action == "put" ? ["put"] : ["take", value];
@@ -263,10 +262,10 @@ public sealed partial class PveRaidSystem
                     {
                         if (text != Loc.GetString("cmd-pvestash-empty"))
                             _chat.DispatchServerMessage(actor.PlayerSession, text);
-                    }, (id, name) => Add($"Забрать  ·  {name}  /  {id.ToString("N")[..6]}", "take", id.ToString("N"))))
+                    }, (id, proto) => rows.Add([proto?.Name ?? "Предмет", "take", id.ToString("N"), proto?.ID ?? ""])))
                     result = "Хранилище недоступно";
-                else if (rows.Count == 1 && result == "")
-                    result = "Шкаф пуст";
+                brief = rows.Count == 1 ? "Шкаф пуст. Возьмите предмет в руку, чтобы сохранить его." :
+                    $"На хранении: {rows.Count - 1}    ·    Для выдачи освободите активную руку.";
                 break;
             case PveService.Ops:
             case PveService.Launch:
@@ -274,7 +273,7 @@ public sealed partial class PveRaidSystem
                 if (action is "invite" or "join" or "contract" or "leave" or "ready" or "unready")
                 {
                     if (!SquadOrder(user, action is "invite" or "join" or "contract" ? [action, value] : [action]))
-                        result = "Состав изменился. Обновите список.";
+                        result = "Состав изменился. Выберите действие ещё раз.";
                     else if (action == "invite")
                         result = $"Приглашение отправлено: {value}";
                 }
@@ -324,14 +323,8 @@ public sealed partial class PveRaidSystem
                     else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user))
                         Add($"Вступить  ·  {player.Name}", "join", player.Name);
                 }
-                if (leader)
-                {
-                    foreach (var contract in new[] { "disk", "ambush", "lv624", "free" })
-                    {
-                        if (contract != squad?.Contract)
-                            Add(ContractName(contract), "contract", contract);
-                    }
-                }
+                if (leader && squad == null)
+                    Add(ContractName("lv624"), "contract", "lv624");
                 break;
             default:
                 if (service == PveService.Med)

@@ -397,7 +397,7 @@ public sealed partial class PveStashSystem : EntitySystem
     }
 
     internal bool Execute(EntityUid user, string[] args, Robust.Shared.Player.ICommonSession? session,
-        Action<string> report, Action<Guid, string>? list = null)
+        Action<string> report, Action<Guid, EntityPrototype?>? list = null)
     {
         if (!HasComp<PveHubMapComponent>(Transform(user).MapUid) || HasComp<ParaDroppingComponent>(user) ||
             HasComp<SkyFallingComponent>(user) ||
@@ -426,7 +426,7 @@ public sealed partial class PveStashSystem : EntitySystem
                             if (list == null)
                                 report($"pvestash take {key:N}");
                             else
-                                list(key, StoredName(directory / name));
+                                list(key, StoredPrototype(directory / name));
                             found = true;
                         }
                     }
@@ -774,7 +774,7 @@ public sealed partial class PveStashSystem : EntitySystem
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
 
     // Read the root prototype without spawning the saved entity or its contents.
-    private string StoredName(ResPath file)
+    private EntityPrototype? StoredPrototype(ResPath file)
     {
         using var stream = Files.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var reader = new StreamReader(stream);
@@ -789,10 +789,10 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (group.Get<SequenceDataNode>("entities").OfType<MappingDataNode>().Any(e =>
                         e.Get<ValueDataNode>("uid").Value == root.Value) &&
                     _prototypes.TryIndex<EntityPrototype>(group.Get<ValueDataNode>("proto").Value, out var proto))
-                    return proto.Name;
+                    return proto;
             }
         }
-        return "Предмет";
+        return null;
     }
 
     private bool Store(EntityUid user, ResPath directory, Guid id)
