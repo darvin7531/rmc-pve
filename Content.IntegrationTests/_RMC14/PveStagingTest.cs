@@ -110,9 +110,11 @@ public sealed class PveStagingTest
         await server.WaitPost(() => ticker.ToggleReadyAll(true));
         await pair.WaitCommand("startround");
         var user = player.AttachedEntity!.Value;
-        var deck = server.EntMan.GetComponent<TransformComponent>(user).ParentUid;
-        await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(user,
-            new EntityCoordinates(deck, 24.5f, 20.5f)));
+        void BoardAtHub()
+        {
+            var deck = server.EntMan.GetComponent<TransformComponent>(user).ParentUid;
+            server.System<SharedTransformSystem>().SetCoordinates(user, new EntityCoordinates(deck, 24.5f, 20.5f));
+        }
         var hands = server.System<SharedHandsSystem>();
         var stacks = server.System<SharedStackSystem>();
         var files = resources.UserData;
@@ -383,6 +385,7 @@ public sealed class PveStagingTest
                     var raids = server.System<PveRaidSystem>();
                     Assert.That(raids.SquadOrder(user, new[] { "contract", "disk" }), Is.True);
                     Assert.That(raids.SquadOrder(user, new[] { "ready" }), Is.True);
+                    BoardAtHub();
                     Assert.That(raids.TryDeploy(user, out _), Is.True);
                     return;
                 }
@@ -460,6 +463,7 @@ public sealed class PveStagingTest
                 hands.TrySetActiveHand(user, hands.EnumerateHands(user).Last());
             }
             Assert.That(counts, Is.EquivalentTo(new[] { 3, 7 }));
+            BoardAtHub();
             Assert.That(server.System<PveRaidSystem>().TryDeploy(user, out _), Is.True);
         });
         if (phase == "settled")
