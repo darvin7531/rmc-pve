@@ -707,6 +707,9 @@ public sealed partial class PveStashSystem : EntitySystem
         if (proto == "CMHealthAnalyzer")
             return ItemChildren(item) == 0;
 
+        if (PveRaidSystem.Supplies[PveService.Mods].Any(s => s.Id == proto))
+            return ModuleContents(item);
+
         if (proto is "CMTricordrazineAutoInjectorNoSkill" or "CMInaprovalineAutoInjector")
         {
             var reagent = proto == "CMInaprovalineAutoInjector" ? "CMInaprovaline" : "CMTricordrazine";
@@ -806,20 +809,26 @@ public sealed partial class PveStashSystem : EntitySystem
         try
         {
             // A held module's action points outside the saved tree to its current user.
+            var modules = new List<EntityUid> { item };
             if (HasComp<Content.Shared._RMC14.Attachable.Components.AttachableHolderComponent>(item))
             {
                 foreach (var slot in _containers.GetAllContainers(item))
                 {
-                    if (slot.ContainedEntities is not [var module] ||
-                        !_containers.TryGetContainer(module, ActionsContainerComponent.ContainerId, out var actions))
+                    if (slot.ContainedEntities is [var module])
+                        modules.Add(module);
+                }
+            }
+            foreach (var module in modules)
+            {
+                if (!HasComp<ContainerManagerComponent>(module) ||
+                    !_containers.TryGetContainer(module, ActionsContainerComponent.ContainerId, out var actions))
+                    continue;
+                foreach (var action in actions.ContainedEntities)
+                {
+                    if (!TryComp(action, out ActionComponent? toggle) || toggle.AttachedEntity is not { } performer)
                         continue;
-                    foreach (var action in actions.ContainedEntities)
-                    {
-                        if (!TryComp(action, out ActionComponent? toggle) || toggle.AttachedEntity is not { } performer)
-                            continue;
-                        toggles.Add((performer, module, action));
-                        _actions.RemoveAction(action);
-                    }
+                    toggles.Add((performer, module, action));
+                    _actions.RemoveAction(action);
                 }
             }
             if (!_loader.TrySaveEntity(item, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }))
