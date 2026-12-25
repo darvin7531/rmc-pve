@@ -1016,18 +1016,28 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     var turf = server.System<TurfSystem>();
-                    for (var y = 6; y <= 20; y++)
+                    void CheckAisle(int x, int y)
                     {
-                        var site = new EntityCoordinates(deck, 24.5f, y + 0.5f);
+                        var site = new EntityCoordinates(deck, x + 0.5f, y + 0.5f);
                         Assert.That(turf.TryGetTileRef(site, out var tile) && !turf.IsSpace(tile.Value) &&
-                            !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Boarding blocked at {site}");
+                            !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Waypoint aisle blocked at {site}");
                     }
+                    for (var y = 6; y <= 20; y++) CheckAisle(24, y);
+                    for (var x = 7; x <= 40; x++)
+                    {
+                        CheckAisle(x, 7);
+                        CheckAisle(x, 12);
+                    }
+                    for (var y = 7; y <= 29; y++) CheckAisle(40, y);
+                    for (var y = 7; y <= 20; y++) CheckAisle(7, y);
                     transform.SetCoordinates(team[0], new EntityCoordinates(deck, 24.5f, 20.5f));
                 });
                 var launch = await OpenPanel(console);
                 await Select(launch, "launch");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
                 Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(team[0]), Is.False);
+                await pair.Client.WaitAssertion(() => Assert.That(
+                    overlays.HasOverlay<Content.Client._RMCPvE.PveDepartureOverlay>(), Is.False));
                 await server.WaitPost(() =>
                 {
                     for (var i = 1; i < team.Length; i++)
