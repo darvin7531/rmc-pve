@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Shared._RMC14.ParaDrop;
 using Robust.Shared.Prototypes;
 using Content.Server.Administration.Systems;
 using Content.Shared._RMCPvE;
@@ -111,10 +112,28 @@ public sealed partial class PveRaidSystem
 
     private static readonly Dictionary<string, int> Prices = Supplies.Values.SelectMany(s => s).ToDictionary(s => s.Id, s => s.Price);
 
-    private bool InDropship(EntityUid user, EntityUid terminal)
+    private TimeSpan _nextBriefing;
+
+    private void RefreshPanels()
+    {
+        var terminals = EntityQueryEnumerator<PveTerminalComponent>();
+        while (terminals.MoveNext(out var uid, out var terminal))
+        {
+            if (terminal.Service is not (PveService.Ops or PveService.Launch or PveService.Return))
+                continue;
+            foreach (var player in _players.Sessions)
+            {
+                if (player.AttachedEntity is { } user && _ui.IsUiOpen(uid, PveTerminalKey.Main, user))
+                    ShowPanel((uid, terminal), user, "", "");
+            }
+        }
+    }
+
+    private bool InDropship(EntityUid user, EntityUid deck)
     {
         var xf = Transform(user);
-        return xf.ParentUid == Transform(terminal).ParentUid &&
+        return xf.ParentUid == deck && xf.GridUid == deck && CanTravel(user) &&
+            !HasComp<ParaDroppableComponent>(user) &&
             xf.LocalPosition is { X: >= 23 and < 26, Y: >= 17 and < 24 };
     }
 
@@ -185,8 +204,10 @@ public sealed partial class PveRaidSystem
     }
 
     private void OnSelect(Entity<PveTerminalComponent> ent, ref PveSelect msg)
+        => ShowPanel(ent, msg.Actor, msg.Action, msg.Value);
+
+    private void ShowPanel(Entity<PveTerminalComponent> ent, EntityUid user, string action, string value)
     {
-        var user = msg.Actor;
         var service = ent.Comp.Service;
         if (!_ui.IsUiOpen(ent.Owner, PveTerminalKey.Main, user) || !CanTravel(user) ||
             !_blocker.CanInteract(user, ent.Owner) || !_interaction.InRangeUnobstructed(user, ent.Owner) ||
@@ -198,8 +219,6 @@ public sealed partial class PveRaidSystem
 
         var rows = new List<string[]>();
         void Add(string label, string action, string value = "") => rows.Add([label, action, value]);
-        var action = msg.Action;
-        var value = msg.Value;
         var result = "";
         var brief = "Выберите предмет. Нужна свободная рука.";
         switch (service)
@@ -209,6 +228,17 @@ public sealed partial class PveRaidSystem
                 var call = service == PveService.Call;
                 brief = call ? "Северная полоса  /  Встаньте между огнями.\nЗаберите диск до отправления." :
                     "Все выжившие должны стоять в проходе.\nГруз — в шкафы или на пол прохода.\nЧерез 30 с без связи боец останется на планете.";
+                if (!call && Transform(user).MapUid is { } sector && TryComp(sector, out PveRaidMapComponent? flight) && flight.Alamo is { } ship)
+                {
+                    foreach (var passenger in flight.Accounts.Keys)
+                    {
+                        if (!MustWait(sector, flight, passenger))
+                            continue;
+                        var pos = Transform(passenger);
+                        if (pos.ParentUid != ship || !InCabin(pos) || _buckle.IsBuckled(passenger))
+                            brief += $"\nЖдём в проходе: {Name(passenger)}";
+                    }
+                }
                 Add(call ? "Вызвать «Аламо»" : "Вернуться на Waypoint", "flight");
                 if (action == "flight")
                 {
@@ -252,7 +282,7 @@ public sealed partial class PveRaidSystem
                 var leader = squad == null || squad.Members[0] == user;
                 if (aboard && action == "launch" && squad != null && leader)
                 {
-                    if (squad.Members.All(member => InDropship(member, ent.Owner)) && TryDeploy(user, out _))
+                    if (TryDeploy(user, out _))
                     {
                         _ui.CloseUi(ent.Owner, PveTerminalKey.Main, user);
                         return;
@@ -263,16 +293,24 @@ public sealed partial class PveRaidSystem
                 if (squad != null)
                 {
                     brief += $"\n{ContractName(squad.Contract)}  ·  {squad.Ready.Count}/{squad.Members.Count} готовы";
+                    var boarded = true;
                     foreach (var member in squad.Members)
-                        brief += $"\n{(squad.Ready.Contains(member) ? "✓" : "–")} {Username(member)}{(member == squad.Members[0] ? "  ·  лидер" : "")}";
+                    {
+                        var missing = aboard && !InDropship(member, Transform(ent.Owner).ParentUid);
+                        boarded &= !missing;
+                        brief += $"\n{(squad.Ready.Contains(member) ? "✓" : "–")} {Username(member)}{(member == squad.Members[0] ? "  ·  лидер" : "")}{(missing ? "  ·  ждём в проходе" : "")}";
+                    }
                     var ready = squad.Ready.Contains(user);
+                    var allReady = squad.Ready.SetEquals(squad.Members);
                     Add(ready ? "Снять готовность" : "Готов к высадке", ready ? "unready" : "ready");
                     if (leader && aboard)
-                        Add("Начать высадку", "launch");
+                        Add(!boarded ? "Ждём отряд в проходе" : allReady ?
+                            "Начать высадку" : "Ждём подтверждения готовности",
+                            boarded && allReady ? "launch" : "");
                     Add("Покинуть отряд", "leave");
                 }
                 else
-                    brief += "\nВыберите задание для себя или примите приглашение.";
+                    brief += "\nВыберите задание или вступите в отряд по приглашению.";
                 foreach (var player in _players.Sessions)
                 {
                     if (player.AttachedEntity is not { } target || target == user || !CanTravel(target) ||
@@ -288,7 +326,7 @@ public sealed partial class PveRaidSystem
                 }
                 if (leader)
                 {
-                    foreach (var contract in new[] { "lv624", "ambush", "disk", "free" })
+                    foreach (var contract in new[] { "disk", "ambush", "lv624", "free" })
                     {
                         if (contract != squad?.Contract)
                             Add(ContractName(contract), "contract", contract);
@@ -329,7 +367,7 @@ public sealed partial class PveRaidSystem
     {
         "lv624" => "LV-624  /  Южная колония · диск · патрули",
         "ambush" => "Засада  /  Диск · контакт через 12 секунд",
-        "disk" => "Учебная зона  /  Забрать диск без боя",
+        "disk" => "Учебная зона  /  Первый вылет · диск без боя",
         _ => "Свободная высадка  /  Без награды",
     };
 }

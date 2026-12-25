@@ -33,6 +33,8 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
     public int Placement = -1;
+    public string Contract = "free";
+    public EntityUid? Carrier;
     public EntityUid? FlightLog;
     public TimeSpan? AmbushAt;
     public readonly List<(EntityUid Runner, Vector2 A, Vector2 B)> Patrols = new();
@@ -98,7 +100,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         List<EntityUid> members = squad?.Members ?? [marine];
         foreach (var member in members)
         {
-            if (!CanTravel(member) || HasComp<ParaDroppableComponent>(member) || Transform(member).MapUid != hub)
+            if (!InDropship(member, Transform(marine).ParentUid) || Transform(member).MapUid != hub)
                 return false;
         }
 
@@ -107,6 +109,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             return false;
 
         var state = Comp<PveRaidMapComponent>(root);
+        state.Contract = squad?.Contract ?? "free";
         var landings = new EntityCoordinates[members.Count];
         for (var i = 0; i < members.Count; i++)
         {
@@ -158,8 +161,8 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.AmbushAt = _timing.CurTime + TimeSpan.FromSeconds(12);
             Notify(members, Loc.GetString("cmd-pveraid-ambush"));
         }
-        else if (state.FlightLog != null)
-            Notify(members, Loc.GetString("cmd-pveraid-disk"));
+        else
+            Notify(members, Loc.GetString(state.FlightLog != null ? "cmd-pveraid-disk" : "cmd-pveraid-explore"));
 
         state.Home = state.Homes[marine];
         foreach (var member in members)
@@ -356,6 +359,12 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Update(float frameTime)
     {
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var refresh = _timing.CurTime >= _nextBriefing;
+        if (refresh)
+        {
+            _nextBriefing = _timing.CurTime + TimeSpan.FromSeconds(1);
+            RefreshPanels();
+        }
         List<EntityUid>? finished = null;
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
         while (raids.MoveNext(out var root, out var raid))
@@ -371,6 +380,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                     RefreshConnections(raid);
                     if (HasSurvivors(root, raid))
                     {
+                        if (refresh && raid.FlightLog is { } disk)
+                            TrackDisk(raid, disk);
                         if (raid.Placement >= 0)
                             Populate(root, raid, start, frameTime);
                         if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
@@ -438,8 +449,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 continue;
 
             _stash.FinishDelivery(raid.ReserveId);
-            if (raid.FlightLog != null)
-                Notify(raid.Homes.Keys, Loc.GetString(raid.LogDelivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost"));
+            Debrief(raid);
 
             raid.Transit = null;
             Del(transit);

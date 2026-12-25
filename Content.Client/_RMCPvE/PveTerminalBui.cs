@@ -48,11 +48,14 @@ public sealed class PveTerminalBui(EntityUid owner, Enum uiKey) : BoundUserInter
         if (message is not PvePanel panel || _window == null)
             return;
 
+        var unchanged = _panel != null && _panel.Rows.Length == panel.Rows.Length &&
+            _panel.Rows.Zip(panel.Rows).All(pair => pair.First.SequenceEqual(pair.Second));
         _panel = panel;
         _window.Title = $"WAYPOINT   /   {panel.Title}";
         _briefing.Text = panel.Briefing;
         _result.Text = panel.Result;
-        Populate();
+        if (!unchanged)
+            Populate();
     }
 
     private void Populate()

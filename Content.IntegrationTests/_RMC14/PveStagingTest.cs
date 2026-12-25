@@ -109,6 +109,9 @@ public sealed class PveStagingTest
         await server.WaitPost(() => ticker.ToggleReadyAll(true));
         await pair.WaitCommand("startround");
         var user = player.AttachedEntity!.Value;
+        var deck = server.EntMan.GetComponent<TransformComponent>(user).ParentUid;
+        await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(user,
+            new EntityCoordinates(deck, 24.5f, 20.5f)));
         var hands = server.System<SharedHandsSystem>();
         var stacks = server.System<SharedStackSystem>();
         var files = resources.UserData;
@@ -794,6 +797,11 @@ public sealed class PveStagingTest
         }
 
         var hubMap = server.System<SharedMapSystem>().GetMap(ticker.DefaultMap);
+        void BoardAtHub(EntityUid member)
+        {
+            var floor = server.EntMan.GetComponent<TransformComponent>(member).ParentUid;
+            server.System<SharedTransformSystem>().SetCoordinates(member, new EntityCoordinates(floor, 24.5f, 20.5f));
+        }
         async Task<BoundUserInterface> OpenPanel(EntityUid terminal)
         {
             await pair.RunTicksSync(10);
@@ -924,13 +932,21 @@ public sealed class PveStagingTest
                 });
             }
             await Reject("pveraid", "cmd-pveraid-failed", "invite", peers[3].Name);
+            if (!colony)
+            {
+                await server.WaitPost(() =>
+                {
+                    for (var i = 0; i < team.Length; i++)
+                        transform.SetCoordinates(team[i], new EntityCoordinates(homes[i].EntityId, 24.5f, 18.5f + i));
+                });
+            }
             await pair.WaitClientCommand("pveraid ready");
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
             await server.WaitPost(() =>
             {
                 Order(0, "ready");
                 Order(1, "ready");
-                var item = server.EntMan.SpawnEntity("CMGauze1", homes[1]);
+                var item = server.EntMan.SpawnEntity("CMGauze1", server.EntMan.GetComponent<TransformComponent>(team[1]).Coordinates);
                 Assert.That(server.System<SharedHandsSystem>().TryPickup(team[1], item), Is.True);
             });
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
@@ -970,6 +986,7 @@ public sealed class PveStagingTest
                 });
                 var launch = await OpenPanel(console);
                 await Select(launch, "launch");
+                await Reject("pveraid", "cmd-pveraid-failed", "drop");
                 Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(team[0]), Is.False);
                 await server.WaitPost(() =>
                 {
@@ -1006,6 +1023,7 @@ public sealed class PveStagingTest
             {
                 await server.WaitPost(() =>
                 {
+                    BoardAtHub(solo);
                     Order(3, "contract", "lv624");
                     Order(3, "ready");
                     var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -1235,7 +1253,12 @@ public sealed class PveStagingTest
                     Assert.That(server.System<MindSystem>().TryGetMind(peers[2].UserId, out _, out _), Is.False);
                 }
                 foreach (var member in team.Take(casualties ? 2 : team.Length))
+                {
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(member).MapID, Is.EqualTo(ticker.DefaultMap));
+                    Assert.That(raids.SquadOrder(member, ["status"]), Is.True);
+                }
+                Assert.That(raids.SquadOrder(team[1], ["contract", "free"]), Is.False);
+                Assert.That(raids.TryDeploy(team[0], out _), Is.False, "Confirm readiness again after returning");
             });
             if (casualties)
             {
@@ -1255,6 +1278,8 @@ public sealed class PveStagingTest
             EntityUid marine = default;
             EntityUid destination = default;
             EntityUid disk = default;
+            await Reject("pveraid", "cmd-pveraid-failed", "drop");
+            await server.WaitPost(() => BoardAtHub(pair.Player!.AttachedEntity!.Value));
             await pair.WaitClientCommand("pveraid contract disk");
             await pair.WaitClientCommand("pveraid ready");
             await pair.WaitClientCommand("pveraid drop");
@@ -1496,6 +1521,7 @@ public sealed class PveStagingTest
                     Assert.That(files.DirectoryEntries(directory), Is.Empty);
                 });
                 // Interrupt an active deployment after consuming supplies, before settlement.
+                await server.WaitPost(() => BoardAtHub(pair.Player!.AttachedEntity!.Value));
                 await pair.WaitClientCommand("pveraid drop");
                 await pair.RunSeconds(6);
                 await server.WaitPost(() =>
@@ -1521,6 +1547,7 @@ public sealed class PveStagingTest
                 });
 
                 // A solo death has no surviving caller to close the raid.
+                await server.WaitPost(() => BoardAtHub(pair.Player!.AttachedEntity!.Value));
                 await pair.WaitClientCommand("pveraid drop");
                 await pair.RunSeconds(6);
                 var last = pair.Player!.AttachedEntity!.Value;
@@ -1546,6 +1573,7 @@ public sealed class PveStagingTest
 
                 // Neither ghosting out of a living body nor observing may lock a player out of the hub.
                 await Reject("pveraid", "cmd-pveraid-failed", "lobby");
+                await server.WaitPost(() => BoardAtHub(pair.Player!.AttachedEntity!.Value));
                 await pair.WaitClientCommand("pveraid drop");
                 await pair.RunSeconds(6);
                 await pair.WaitClientCommand("ghost");
@@ -1569,6 +1597,7 @@ public sealed class PveStagingTest
                 var berth = server.EntMan.GetComponent<TransformComponent>(leaver).Coordinates;
                 foreach (var seconds in new[] { 2, 6 })
                 {
+                    await server.WaitPost(() => BoardAtHub(pair.Player!.AttachedEntity!.Value));
                     await pair.WaitClientCommand("pveraid drop");
                     await pair.RunSeconds(seconds);
                     EntityUid left = default;

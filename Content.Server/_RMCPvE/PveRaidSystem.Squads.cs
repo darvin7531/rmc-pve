@@ -24,6 +24,44 @@ public sealed partial class PveRaidSystem
 
     private readonly Dictionary<EntityUid, Squad> _squads = new();
 
+    private void Debrief(PveRaidMapComponent raid)
+    {
+        Squad? squad = null;
+        foreach (var (member, account) in raid.Accounts)
+        {
+            if (!TryComp(member, out ActorComponent? actor) || actor.PlayerSession.UserId != account ||
+                Transform(member).MapUid != Transform(raid.Home.EntityId).MapUid || _mobs.IsDead(member) ||
+                _squads.ContainsKey(member))
+                continue;
+
+            if (squad == null)
+                squad = new Squad(member) { Contract = raid.Contract };
+            else
+                squad.Members.Add(member);
+            _squads.Add(member, squad);
+        }
+        if (squad == null)
+            return;
+
+        var outcome = raid.FlightLog == null ? "cmd-pveraid-free" :
+            raid.LogDelivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost";
+        Notify(squad.Members, Loc.GetString("cmd-pveraid-report", ("count", squad.Members.Count),
+            ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", Loc.GetString(outcome))));
+    }
+
+    private void TrackDisk(PveRaidMapComponent raid, EntityUid disk)
+    {
+        var root = disk;
+        while (Exists(root) && _containers.TryGetContainingContainer(root, out var container))
+            root = container.Owner;
+        EntityUid? carrier = raid.Accounts.ContainsKey(root) ? root : null;
+        if (carrier == raid.Carrier)
+            return;
+        raid.Carrier = carrier;
+        Notify(raid.Accounts.Keys, carrier == null ? Loc.GetString("cmd-pveraid-dropped") :
+            Loc.GetString("cmd-pveraid-carrier", ("name", Name(root))));
+    }
+
     private void InitializeSquads()
     {
         SubscribeLocalEvent<PlayerSpawnCompleteEvent>(ev =>
@@ -64,7 +102,7 @@ public sealed partial class PveRaidSystem
     private void Status(Squad squad)
     {
         var names = squad.Members.Select(uid => squad.Ready.Contains(uid) ? $"✓ {Username(uid)}" : Username(uid));
-        var plan = Loc.GetString($"cmd-pveraid-{squad.Contract}");
+        var plan = ContractName(squad.Contract);
         Notify(squad.Members, Loc.GetString("cmd-pveraid-roster", ("members", string.Join(", ", names)), ("plan", plan)));
     }
 
