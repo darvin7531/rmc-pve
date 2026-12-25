@@ -62,6 +62,10 @@ using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
 using Robust.Shared.Map;
+using Robust.Shared.Map.Components;
+using Content.Shared.Light.Components;
+using Content.Shared.Light.EntitySystems;
+using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
@@ -73,6 +77,42 @@ namespace Content.IntegrationTests._RMC14;
 public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
+
+    [Test]
+    public async Task ExportStrip()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var tiles = server.ResolveDependency<ITileDefinitionManager>();
+        var files = server.ResolveDependency<IResourceManager>().UserData;
+        await server.WaitAssertion(() =>
+        {
+            var loader = server.System<MapLoaderSystem>();
+            Assert.That(loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/lv624.yml"), out var map, out _), Is.True);
+            var uid = map!.Value.Owner;
+            var grid = server.EntMan.GetComponent<MapGridComponent>(uid);
+            var roof = server.EntMan.GetComponent<RoofComponent>(uid);
+            var roofs = server.System<SharedRoofSystem>();
+            var maps = server.System<SharedMapSystem>();
+            var floor = new System.Collections.Generic.List<(Vector2i, Tile)>();
+            for (var y = 16; y <= 31; y++)
+            for (var x = 0; x <= 15; x++)
+            {
+                var index = new Vector2i(x, y);
+                var id = x is 2 or 14 ? "CMFloorStriped0" :
+                    x == 8 && y % 3 == 1 ? "CMFloorCargoArrowUp" :
+                    x is 7 or 8 or 9 ? "CMFloorCargo" : "CMFloorPlating";
+                floor.Add((index, new Tile(tiles[id].TileId)));
+                roofs.SetRoof((uid, grid, roof), index, true);
+            }
+            maps.SetTiles(uid, grid, floor);
+            var target = new ResPath("/strip.yml");
+            Assert.That(loader.TrySaveMap(map.Value.Comp.MapId, target));
+            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "strip.yml"), files.ReadAllText(target));
+            maps.DeleteMap(map.Value.Comp.MapId);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task CrashRecovery()
@@ -1096,6 +1136,18 @@ public sealed class PveStagingTest
                             !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Route blocked at {x},{y}");
                     }
                     for (var y = 3; y <= 15; y++) Walkable(8, y);
+                    var roof = manager.GetComponent<RoofComponent>(root);
+                    var grid = manager.GetComponent<MapGridComponent>(root);
+                    var roofs = server.System<SharedRoofSystem>();
+                    for (var y = 16; y <= 31; y++)
+                    for (var x = 0; x <= 15; x++)
+                    {
+                        Assert.That(turf.TryGetTileRef(Site(x, y), out var pad) && !turf.IsSpace(pad.Value),
+                            Is.True, $"Open space on Alamo pad at {x},{y}");
+                        Assert.That(roofs.IsRooved((root, grid, roof), new Vector2i(x, y)), Is.True);
+                        if (x is 0 or 15 || y == 31)
+                            Assert.That(turf.IsTileBlocked(root, new Vector2i(x, y), CollisionGroup.MobMask), Is.True);
+                    }
                     for (var x = 8; x <= 45; x++) Walkable(x, 3);
                     for (var y = -29; y <= 3; y++)
                     {
