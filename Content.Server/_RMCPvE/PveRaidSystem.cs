@@ -107,6 +107,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
 
         var colony = squad?.Contract == "lv624";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         if (!TryStart(hub, out var root, colony))
             return false;
 
@@ -170,6 +171,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             _squads.Remove(member);
         for (var i = 0; i < members.Count; i++)
             _drops.StartParaDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]));
+        Log.Info($"PvE timing drop: {watch.Elapsed.TotalMilliseconds:F2} ms");
         raid = root;
         return true;
     }
@@ -183,10 +185,12 @@ public sealed partial class PveRaidSystem : EntitySystem
             return false;
 
         // The aft door at (0.5, -4.5) meets the north edge of the staging pad at y=16.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         if (!_loader.TryLoadGrid(xform.MapID, new ResPath("/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml"),
                 out var grid, offset: new Vector2(8, 21)))
             return false;
 
+        Log.Info($"PvE timing call: {watch.Elapsed.TotalMilliseconds:F2} ms");
         var ship = grid.Value.Owner;
         _shuttles.Disable(ship);
         var children = Transform(ship).ChildEnumerator;
@@ -452,7 +456,9 @@ public sealed partial class PveRaidSystem : EntitySystem
         if (Occupied(raid))
             return false;
 
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Del(raid);
+        Log.Info($"PvE timing unload: {watch.Elapsed.TotalMilliseconds:F2} ms");
         return true;
     }
 

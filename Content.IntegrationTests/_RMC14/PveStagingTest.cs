@@ -958,6 +958,19 @@ public sealed class PveStagingTest
             }
             else
                 await pair.WaitClientCommand("pveraid drop");
+            EntityUid parallel = default;
+            var solo = peers[3].AttachedEntity!.Value;
+            if (colony)
+            {
+                await server.WaitPost(() =>
+                {
+                    Order(3, "contract", "lv624");
+                    Order(3, "ready");
+                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    Assert.That(raids.TryDeploy(solo, out parallel), Is.True);
+                    TestContext.Out.WriteLine($"PvE parallel deployment: {timer.Elapsed.TotalMilliseconds:F2} ms");
+                });
+            }
             var targets = team.Select(uid => server.EntMan.GetComponent<SkyFallingComponent>(uid).TargetCoordinates!.Value).ToArray();
             var root = targets[0].EntityId;
             Assert.That(targets.All(t => t.EntityId == root), Is.True);
@@ -990,6 +1003,9 @@ public sealed class PveStagingTest
                     Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
                     Assert.That(hive.Patrols.Count, Is.EqualTo(6));
+                    Assert.That(Pos(solo).MapUid, Is.EqualTo(parallel));
+                    Assert.That(parallel, Is.Not.EqualTo(root));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(3));
                     Assert.That(hive.Contact, Is.Null);
                     scout = hive.Patrols[0].Runner;
                     wing = hive.Patrols[1].Runner;
@@ -1008,6 +1024,10 @@ public sealed class PveStagingTest
                 {
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
                     Assert.That(hive.Contact, Is.Not.Null);
+                    var neighbor = manager.GetComponent<PveRaidMapComponent>(parallel);
+                    Assert.That(neighbor.Contact, Is.Null);
+                    Assert.That(neighbor.Patrols.All(p => Pos(p.Runner).MapUid == parallel &&
+                        !manager.HasComponent<NPCMeleeCombatComponent>(p.Runner)), Is.True);
                     Assert.That(manager.GetComponent<NPCMeleeCombatComponent>(scout).Target, Is.EqualTo(team[0]));
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(wing), Is.False);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates, Is.EqualTo(hive.Contact!.Value));
@@ -1026,9 +1046,14 @@ public sealed class PveStagingTest
                     Assert.That(report.HasValue && report.Value.Position.Y < 0, Is.True, "Keep the last sighting, not the hidden marine");
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(scout), Is.False);
                 });
+                await server.ResolveDependency<IServerDbManager>().UpdatePlayerRecordAsync(peers[3].UserId,
+                    peers[3].Name, System.Net.IPAddress.Loopback, null);
+                await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(solo, MobState.Dead));
                 await pair.RunSeconds(9);
                 await server.WaitAssertion(() =>
                 {
+                    Assert.That(manager.EntityExists(parallel), Is.False);
+                    Assert.That(FindItems("RMCPvERunner", parallel), Is.Empty);
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contact, Is.Null);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates.Position.Y, Is.LessThan(-10));
                     // The metal wall between these cells must block a report even at close range.
@@ -1050,6 +1075,8 @@ public sealed class PveStagingTest
                 await server.WaitAssertion(() =>
                 {
                     Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(4));
+                    Assert.That(server.EntMan.GetComponent<PveRaidMapComponent>(root).Patrols, Has.Count.EqualTo(4),
+                        "Ambush runners must belong to this operation's coordinator");
                     Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
                 });
                 await pair.RunSeconds(5);
@@ -1106,6 +1133,8 @@ public sealed class PveStagingTest
             });
             if (colony)
                 await Select(await OpenPanel(FindItems("PveReturn", root).Single()), "flight");
+            var operation = server.EntMan.GetComponent<PveRaidMapComponent>(root);
+            var enemies = FindItems("RMCPvERunner", root);
             if (casualties)
             {
                 // Dummy sessions skip the login handshake that records accounts before mid-round joins.
@@ -1128,10 +1157,16 @@ public sealed class PveStagingTest
                 await server.WaitPost(() => Assert.That(raids.TryReturn(team[0]), Is.True,
                     "A casualty and a disconnected teammate must not trap the crew"));
             }
+            var transitMap = operation.Transit!.Value;
+            var dropship = operation.Alamo!.Value;
             await pair.RunSeconds(6);
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
+                Assert.That(server.EntMan.EntityExists(transitMap), Is.False);
+                Assert.That(server.EntMan.EntityExists(dropship), Is.False);
+                Assert.That(enemies.Any(id => server.EntMan.EntityExists(id)), Is.False);
+                Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero);
                 Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(recover ? kits + 1 : kits), "Pay only for the original flight log");
                 if (casualties)
                 {
