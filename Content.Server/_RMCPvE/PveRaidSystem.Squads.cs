@@ -26,6 +26,11 @@ public sealed partial class PveRaidSystem
 
     private void InitializeSquads()
     {
+        SubscribeLocalEvent<PlayerSpawnCompleteEvent>(ev =>
+        {
+            if (HasComp<PveHubMapComponent>(Transform(ev.Mob).MapUid))
+                _chat.DispatchServerMessage(ev.Player, Loc.GetString("rmc-pve-waypoint"));
+        });
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _squads.Clear());
         SubscribeLocalEvent<PlayerDetachedEvent>(ev => Leave(ev.Entity));
         SubscribeLocalEvent<EntInsertedIntoContainerMessage>(ev => GearChanged(ev.Container.Owner));

@@ -30,3 +30,4 @@ cmd-pveraid-retry = Cargo save failed. The Alamo will retry unloading in five se
 cmd-pveraid-flight = Alamo departing. You and your cargo will reach the hub in five seconds.
 cmd-pveraid-failed = Check pveraid status before launching. Only the leader can launch a ready squad. Call at the north edge and gather all survivors in the aisle before returning.
 rmc-pve-briefing = RIFLEMAN    /    Оружейная ←    ·    ↑ Операции и ангар    ·    → Медблок
+rmc-pve-waypoint = Waypoint · В центре — личные шкафы и пульты операций. Слева — броня, оружие, обмен и тир. Справа — камбуз и медблок. Выберите задание, затем пройдите на север в салон «Аламо». Терминалы открываются пустой рукой или через меню правой кнопки.

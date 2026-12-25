@@ -4,7 +4,6 @@ using Content.Server.Administration.Systems;
 using Content.Shared._RMCPvE;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Hands.EntitySystems;
-using Content.Shared.Interaction;
 using Content.Shared.Storage;
 using Robust.Shared.Player;
 
@@ -14,9 +13,10 @@ public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly SharedUserInterfaceSystem _ui = default!;
     [Dependency] private readonly SharedHandsSystem _hands = default!;
-    [Dependency] private readonly SharedInteractionSystem _interaction = default!;
     [Dependency] private readonly ActionBlockerSystem _blocker = default!;
     [Dependency] private readonly RejuvenateSystem _medical = default!;
+
+    [Dependency] private readonly IPrototypeManager _catalog = default!;
 
     private static readonly Dictionary<PveService, string[]> Supplies = new()
     {
@@ -180,7 +180,7 @@ public sealed partial class PveRaidSystem
                 if (service == PveService.Trade)
                     brief = "Цена за позицию — один пустой футляр контрактной\nаптечки в активной руке. Освободите вторую руку.";
                 foreach (var id in Supplies[service])
-                    Add(_catalog.Index<Robust.Shared.Prototypes.EntityPrototype>(id).Name, "issue", id);
+                    Add(_catalog.Index<EntityPrototype>(id).Name, "issue", id);
                 if (action == "issue")
                     result = Issue(user, service, value) ? "Предмет выдан" : "Проверьте свободную руку и условия выдачи.";
                 break;
@@ -188,8 +188,6 @@ public sealed partial class PveRaidSystem
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,
             new PvePanel(Name(ent.Owner), brief, result, rows.ToArray()), user);
     }
-
-    [Dependency] private readonly Robust.Shared.Prototypes.IPrototypeManager _catalog = default!;
 
     private static string ContractName(string contract) => contract switch
     {

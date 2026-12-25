@@ -13,6 +13,8 @@ using Content.Server.Maps;
 using Content.Server.Mind;
 using Content.Server.NPC.Components;
 using Content.Shared.Maps;
+using Content.Shared._RMCPvE;
+using Content.Shared.UserInterface;
 using Content.Shared.Physics;
 using Content.Server.Roles.Jobs;
 using Content.Server.Station.Systems;
@@ -423,7 +425,7 @@ public sealed class PveStagingTest
                 Stash("list");
                 Assert.That(files.DirectoryEntries(directory).Any(f => f.EndsWith(".yml")), Is.False);
 
-                // The development hub already has a stocked kit elsewhere on the same grid.
+                // Count only the payout unloaded at this spawn.
                 var spawn = server.EntMan.GetComponent<TransformComponent>(user);
                 var restored = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
                 var kits = 0;
@@ -661,6 +663,9 @@ public sealed class PveStagingTest
             var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } };
             var health = server.EntMan.GetComponent<DamageableComponent>(body);
             var initial = health.TotalDamage;
+            var targetDummy = FindItems("PveRangeTarget", server.System<SharedMapSystem>().GetMap(ticker.DefaultMap)).First();
+            damage.TryChangeDamage(targetDummy, hit, ignoreResistances: true);
+            Assert.That(server.EntMan.GetComponent<DamageableComponent>(targetDummy).TotalDamage > 0, Is.True);
             damage.TryChangeDamage(body, hit, ignoreResistances: true);
             Assert.That(health.TotalDamage, Is.EqualTo(initial));
             var staminaSystem = server.System<RMCStaminaSystem>();
@@ -789,6 +794,23 @@ public sealed class PveStagingTest
         }
 
         var hubMap = server.System<SharedMapSystem>().GetMap(ticker.DefaultMap);
+        async Task<BoundUserInterface> OpenPanel(EntityUid terminal)
+        {
+            await pair.RunTicksSync(10);
+            await server.WaitAssertion(() => Assert.That(server.System<ActivatableUISystem>()
+                .InteractUI(pair.Player!.AttachedEntity!.Value, terminal), Is.True));
+            await pair.RunTicksSync(15);
+            var clientId = pair.ToClientUid(terminal);
+            var ui = pair.Client.EntMan.GetComponent<UserInterfaceComponent>(clientId);
+            return ui.ClientOpenInterfaces[PveTerminalKey.Main];
+        }
+
+        async Task Select(BoundUserInterface panel, string action, string value = "")
+        {
+            await pair.Client.WaitPost(() => panel.SendMessage(new PveSelect(action, value)));
+            await pair.RunTicksSync(12);
+        }
+
         var existingKits = FindItems("CMFirstAidKitFilled", hubMap);
         var kits = existingKits.Length;
         EntityUid reward = default;
@@ -843,7 +865,33 @@ public sealed class PveStagingTest
                 });
                 await pair.WaitClientCommand("pveraid ready");
             }
-            await pair.WaitClientCommand("pveraid drop");
+            if (colony)
+            {
+                var console = FindItems("PveLaunch", hubMap).First();
+                var deck = server.EntMan.GetComponent<TransformComponent>(console).ParentUid;
+                await server.WaitPost(() =>
+                {
+                    var turf = server.System<TurfSystem>();
+                    for (var y = 6; y <= 20; y++)
+                    {
+                        var site = new EntityCoordinates(deck, 24.5f, y + 0.5f);
+                        Assert.That(turf.TryGetTileRef(site, out var tile) && !turf.IsSpace(tile.Value) &&
+                            !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Boarding blocked at {site}");
+                    }
+                    transform.SetCoordinates(team[0], new EntityCoordinates(deck, 24.5f, 20.5f));
+                });
+                var launch = await OpenPanel(console);
+                await Select(launch, "launch");
+                Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(team[0]), Is.False);
+                await server.WaitPost(() =>
+                {
+                    for (var i = 1; i < team.Length; i++)
+                        transform.SetCoordinates(team[i], new EntityCoordinates(deck, 22.5f + i, 19.5f));
+                });
+                await Select(launch, "launch");
+            }
+            else
+                await pair.WaitClientCommand("pveraid drop");
             var targets = team.Select(uid => server.EntMan.GetComponent<SkyFallingComponent>(uid).TargetCoordinates!.Value).ToArray();
             var root = targets[0].EntityId;
             Assert.That(targets.All(t => t.EntityId == root), Is.True);
@@ -955,8 +1003,11 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(team[0], new EntityCoordinates(root, 8.5f, 14.5f));
                 }
                 transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
-                Assert.That(raids.TryCall(team[1]), Is.True);
+                if (!colony)
+                    Assert.That(raids.TryCall(team[1]), Is.True);
             });
+            if (colony)
+                await Select(await OpenPanel(FindItems("PveCall", root).Single()), "flight");
             await pair.RunSeconds(3);
             if (colony)
             {
@@ -982,9 +1033,13 @@ public sealed class PveStagingTest
                         Assert.That(raids.TryReturn(team[0]), Is.False);
                     transform.SetCoordinates(team[i], new EntityCoordinates(ship, i % 2 + 0.5f, -3.5f + i / 2));
                 }
-                if (!casualties)
+                if (colony)
+                    transform.SetCoordinates(team[0], new EntityCoordinates(ship, 0.5f, -2.5f));
+                else if (!casualties)
                     Assert.That(raids.TryReturn(team[2]), Is.True);
             });
+            if (colony)
+                await Select(await OpenPanel(FindItems("PveReturn", root).Single()), "flight");
             if (casualties)
             {
                 // Dummy sessions skip the login handshake that records accounts before mid-round joins.
@@ -1202,10 +1257,18 @@ public sealed class PveStagingTest
                 });
                 var packFile = files.DirectoryEntries(directory).Single();
                 await server.WaitPost(() => Assert.That(hands.TryPickup(pair.Player!.AttachedEntity!.Value, reward), Is.True));
-                await pair.WaitClientCommand("pvestash put");
+                var locker = FindItems("PveLocker", hubMap).First();
+                await server.WaitPost(() =>
+                {
+                    var position = server.EntMan.GetComponent<TransformComponent>(locker);
+                    server.System<SharedTransformSystem>().SetCoordinates(pair.Player!.AttachedEntity!.Value,
+                        new EntityCoordinates(position.ParentUid, position.LocalPosition.X, position.LocalPosition.Y - 1));
+                });
+                var personal = await OpenPanel(locker);
+                await Select(personal, "put");
                 Assert.That(server.EntMan.EntityExists(reward), Is.False);
                 var fullId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
-                await pair.WaitClientCommand($"pvestash take {fullId}");
+                await Select(personal, "take", fullId);
                 await server.WaitPost(() =>
                 {
                     Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var full), Is.True);
