@@ -817,7 +817,68 @@ public sealed class PveStagingTest
         if (!late)
         {
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
-            await pair.WaitClientCommand($"pveraid invite {peers[0].Name}");
+            var colony = contract == "lv624";
+            BoundUserInterface? operations = null;
+            if (colony)
+            {
+                var user = pair.Player!.AttachedEntity!.Value;
+                var deckHands = server.System<SharedHandsSystem>();
+                async Task<BoundUserInterface> Visit(string prototype, int offset = -1)
+                {
+                    var terminal = FindItems(prototype, hubMap).First();
+                    var xf = server.EntMan.GetComponent<TransformComponent>(terminal);
+                    await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(user,
+                        new EntityCoordinates(xf.ParentUid, xf.LocalPosition.X, xf.LocalPosition.Y + offset)));
+                    return await OpenPanel(terminal);
+                }
+
+                foreach (var (terminal, item, dy) in new[]
+                         {
+                             ("PveGear", "CMBeltMarine", 1), ("PveArms", "RMCWeaponRifleM54CStripped", -1),
+                             ("PveFood", "CMMRE", -1), ("PveMed", "CMGauze10", -1),
+                         })
+                {
+                    var panel = await Visit(terminal, dy);
+                    await Select(panel, "issue", "CMFirstAidKitFilled");
+                    Assert.That(deckHands.GetActiveItem(user), Is.Null, "Do not accept arbitrary prototypes");
+                    if (terminal == "PveMed")
+                        await Select(panel, "heal");
+                    await Select(panel, "issue", item);
+                    await server.WaitAssertion(() =>
+                    {
+                        var held = deckHands.GetActiveItem(user)!.Value;
+                        Assert.That(server.EntMan.GetComponent<MetaDataComponent>(held).EntityPrototype?.ID, Is.EqualTo(item));
+                        Assert.That(deckHands.TryDrop(user, held), Is.True);
+                    });
+                }
+                var trade = await Visit("PveTrade");
+                EntityUid payment = default;
+                await server.WaitPost(() =>
+                {
+                    payment = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                    Assert.That(deckHands.TryPickup(user, payment), Is.True);
+                });
+                await Select(trade, "issue", "CMMagazineRifleM54CAP");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(deckHands.EnumerateHeld(user).Single(), Is.EqualTo(payment));
+                    var contents = server.EntMan.GetComponent<StorageComponent>(payment).Container.ContainedEntities;
+                    foreach (var child in contents.ToArray())
+                        server.EntMan.DeleteEntity(child);
+                });
+                await Select(trade, "issue", "CMMagazineRifleM54CAP");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(server.EntMan.EntityExists(payment), Is.False);
+                    var magazine = deckHands.EnumerateHeld(user).Single();
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(magazine).EntityPrototype?.ID, Is.EqualTo("CMMagazineRifleM54CAP"));
+                    Assert.That(deckHands.TryDrop(user, magazine), Is.True);
+                });
+                operations = await Visit("PveOps");
+                await Select(operations, "invite", peers[0].Name);
+            }
+            else
+                await pair.WaitClientCommand($"pveraid invite {peers[0].Name}");
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
             var leader = pair.Player!;
             var team = peers.Take(3).Prepend(leader).Select(p => p.AttachedEntity!.Value).ToArray();
@@ -852,18 +913,23 @@ public sealed class PveStagingTest
             });
             await Reject("pveraid", "cmd-pveraid-failed", "drop");
             await server.WaitPost(() => Order(0, "ready"));
-            var colony = contract == "lv624";
             var recover = contract is "ambush" or "lv624";
             if (contract != "free")
             {
-                await pair.WaitClientCommand($"pveraid contract {contract}");
+                if (operations != null)
+                    await Select(operations, "contract", contract);
+                else
+                    await pair.WaitClientCommand($"pveraid contract {contract}");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
                 await server.WaitPost(() =>
                 {
                     for (var i = 0; i < 3; i++)
                         Order(i, "ready");
                 });
-                await pair.WaitClientCommand("pveraid ready");
+                if (operations != null)
+                    await Select(operations, "ready");
+                else
+                    await pair.WaitClientCommand("pveraid ready");
             }
             if (colony)
             {

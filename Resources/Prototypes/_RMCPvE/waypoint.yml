@@ -136,3 +136,19 @@
   - type: Sprite
     sprite: _RMC14/Structures/Machines/computer.rsi
     state: shuttle
+
+- type: entity
+  id: PveDeckLight
+  name: палубный светильник
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: _RMC14/Structures/Wallmounts/Lighting/light_tube.rsi
+    state: bslight1
+  - type: PointLight
+    color: "#E2F2FF"
+    radius: 8
+    energy: 1.15
+    softness: 1

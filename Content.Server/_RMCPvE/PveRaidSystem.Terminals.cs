@@ -21,7 +21,8 @@ public sealed partial class PveRaidSystem
     private static readonly Dictionary<PveService, string[]> Supplies = new()
     {
         [PveService.Arms] = ["RMCWeaponRifleM54CStripped", "CMMagazineRifleM54C", "CMWeaponPistolM1984", "CMMagazinePistolM1984"],
-        [PveService.Gear] = ["CMBackpackMarine", "CMSatchelMarine", "ArmorHelmetM10", "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy"],
+        [PveService.Gear] = ["CMBackpackMarine", "CMSatchelMarine", "ArmorHelmetM10", "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy",
+            "CMBeltMarine", "RMCPouchMagazine", "CMHeadsetAlpha", "RMCFlashlight", "JumpsuitMarine", "CMBootsBlackFilled", "CMHandsBlackMarine"],
         [PveService.Food] = ["CMMRE", "CMDrinkWEYAWaterBottle30"],
         [PveService.Med] = ["CMGauze10", "CMOintment10", "CMTricordrazineAutoInjectorNoSkill", "CMInaprovalineAutoInjector"],
         [PveService.Trade] = ["RMCWeaponSMGM63ExtendedFilled", "CMMagazineSMGM63Ext", "RMCWeaponShotgunM42A2Filled", "CMMagazineRifleM54CAP"],
@@ -30,9 +31,8 @@ public sealed partial class PveRaidSystem
     private bool InDropship(EntityUid user, EntityUid terminal)
     {
         var xf = Transform(user);
-        var station = Transform(terminal);
-        return xf.ParentUid == station.ParentUid && Math.Abs(xf.LocalPosition.X - station.LocalPosition.X) <= 2.5f &&
-            xf.LocalPosition.Y - station.LocalPosition.Y is >= -3 and <= 3;
+        return xf.ParentUid == Transform(terminal).ParentUid &&
+            xf.LocalPosition is { X: >= 23 and < 26, Y: >= 17 and < 24 };
     }
 
     private bool Issue(EntityUid user, PveService service, string prototype)
@@ -119,6 +119,8 @@ public sealed partial class PveRaidSystem
                 {
                     if (!SquadOrder(user, action is "invite" or "join" or "contract" ? [action, value] : [action]))
                         result = "Состав изменился. Обновите список.";
+                    else if (action == "invite")
+                        result = $"Приглашение отправлено: {value}";
                 }
                 _squads.TryGetValue(user, out var squad);
                 var leader = squad == null || squad.Members[0] == user;
@@ -129,7 +131,7 @@ public sealed partial class PveRaidSystem
                         _ui.CloseUi(ent.Owner, PveTerminalKey.Main, user);
                         return;
                     }
-                    result = "Все должны быть в салоне, стоять и подтвердить готовность.";
+                    result = "Соберитесь в проходе и подтвердите готовность.";
                 }
                 brief = aboard ? "Высадка  /  Соберитесь в проходе, не садитесь." : "Операции  /  После выбора идите на север в «Аламо».";
                 if (squad != null)
