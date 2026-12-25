@@ -1536,6 +1536,26 @@ public sealed class PveStagingTest
                 });
                 await pair.WaitClientCommand("pvestash list");
                 await Reject("pvestash", "cmd-pvestash-failed", "take", id);
+
+                // Neither ghosting out of a living body nor observing may lock a player out of the hub.
+                await Reject("pveraid", "cmd-pveraid-failed", "lobby");
+                await pair.WaitClientCommand("pveraid drop");
+                await pair.RunSeconds(6);
+                await pair.WaitClientCommand("ghost");
+                await pair.RunTicksSync(5);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(pair.Player!.AttachedEntity, Is.Null);
+                    Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero, "An abandoned body must not hold the raid open");
+                });
+                await pair.WaitClientCommand("observe");
+                await server.WaitAssertion(() => Assert.That(
+                    server.EntMan.HasComponent<Content.Shared.Ghost.GhostComponent>(pair.Player!.AttachedEntity!.Value), Is.True));
+                await pair.WaitClientCommand("pveraid lobby");
+                await server.WaitAssertion(() => Assert.That(pair.Player!.AttachedEntity, Is.Null));
+                await pair.WaitClientCommand($"joingame {Rifleman.Id} {lobby.StationNames.Keys.Single()}");
+                await server.WaitAssertion(() => Assert.That(server.EntMan.GetComponent<TransformComponent>(
+                    pair.Player!.AttachedEntity!.Value).MapID, Is.EqualTo(ticker.DefaultMap)));
             }
         }
         finally

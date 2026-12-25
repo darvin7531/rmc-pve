@@ -265,8 +265,29 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
+    // A disconnected or dead player's body keeps its mind. Ghosting out of a living body does not.
+    private bool Abandoned(EntityUid member) => !TryComp(member, out MindContainerComponent? mind) || !mind.HasMind;
+
+    // Observers and ghosts have no other way back: the respawn command is admin-only.
+    public bool TryLobby(ICommonSession player)
+    {
+        if (_ticker.RunLevel != GameRunLevel.InRound || _ticker.CurrentPreset?.ID != "RMCPvE" ||
+            player.AttachedEntity is not { } ghost || !HasComp<GhostComponent>(ghost))
+            return false;
+
+        if (_minds.TryGetMind(player.UserId, out var id, out var mind) && mind.VisitingEntity != null)
+        {
+            // An admin ghost still owns a living marine.
+            if (mind.OwnedEntity is { } body && !_mobs.IsDead(body))
+                return false;
+            _minds.UnVisit(id.Value);
+        }
+        _ticker.Respawn(player);
+        return true;
+    }
+
     private bool MustWait(PveRaidMapComponent raid, EntityUid member) =>
-        Exists(member) && !_mobs.IsDead(member) &&
+        Exists(member) && !_mobs.IsDead(member) && !Abandoned(member) &&
         (!raid.Disconnected.TryGetValue(member, out var deadline) || _timing.CurTime < deadline);
 
     private bool HasSurvivors(PveRaidMapComponent raid)
@@ -293,7 +314,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _buckle.Unbuckle(member, null);
                 if (!InCabin(Transform(member)))
                     _transform.SetCoordinates(member, new EntityCoordinates(root, 8.5f, 15.5f));
-                else if (!dead)
+                else if (!dead && !Abandoned(member))
                     continue;
             }
 
@@ -485,18 +506,18 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     private bool Occupied(EntityUid raid)
     {
-        // A disconnected player's body still owns a mind.
+        // A disconnected player's body still owns a mind. Spectating ghosts move to the hub when the map is deleted.
         var minds = AllEntityQuery<MindContainerComponent, TransformComponent>();
-        while (minds.MoveNext(out _, out var mind, out var transform))
+        while (minds.MoveNext(out var uid, out var mind, out var transform))
         {
-            if (transform.MapUid == raid && mind.HasMind)
+            if (transform.MapUid == raid && mind.HasMind && !HasComp<GhostComponent>(uid))
                 return true;
         }
 
         var actors = AllEntityQuery<ActorComponent, TransformComponent>();
-        while (actors.MoveNext(out _, out _, out var actorTransform))
+        while (actors.MoveNext(out var uid, out _, out var actorTransform))
         {
-            if (actorTransform.MapUid == raid)
+            if (actorTransform.MapUid == raid && !HasComp<GhostComponent>(uid))
                 return true;
         }
 

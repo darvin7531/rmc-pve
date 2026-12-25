@@ -7,6 +7,7 @@ using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Stacks;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Server.Stack;
+using Robust.Shared.Containers;
 using Robust.Shared.Player;
 
 namespace Content.Server._RMCPvE;
@@ -131,7 +132,9 @@ public sealed partial class PveRaidSystem
             else if (TryComp(item, out StackComponent? shells))
                 value = value * shells.Count / 5;
         }
-        foreach (var container in _containers.GetAllContainers(item))
+        if (!TryComp(item, out ContainerManagerComponent? containers))
+            return value;
+        foreach (var container in _containers.GetAllContainers(item, containers))
         {
             foreach (var child in container.ContainedEntities)
                 value += ResaleValue(child);
