@@ -65,7 +65,6 @@ using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Content.Shared.Light.Components;
 using Content.Shared.Light.EntitySystems;
-using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
@@ -77,42 +76,6 @@ namespace Content.IntegrationTests._RMC14;
 public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
-
-    [Test]
-    public async Task ExportStrip()
-    {
-        await using var pair = await PoolManager.GetServerClient();
-        var server = pair.Server;
-        var tiles = server.ResolveDependency<ITileDefinitionManager>();
-        var files = server.ResolveDependency<IResourceManager>().UserData;
-        await server.WaitAssertion(() =>
-        {
-            var loader = server.System<MapLoaderSystem>();
-            Assert.That(loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/lv624.yml"), out var map, out _), Is.True);
-            var uid = map!.Value.Owner;
-            var grid = server.EntMan.GetComponent<MapGridComponent>(uid);
-            var roof = server.EntMan.GetComponent<RoofComponent>(uid);
-            var roofs = server.System<SharedRoofSystem>();
-            var maps = server.System<SharedMapSystem>();
-            var floor = new System.Collections.Generic.List<(Vector2i, Tile)>();
-            for (var y = 16; y <= 31; y++)
-            for (var x = 0; x <= 15; x++)
-            {
-                var index = new Vector2i(x, y);
-                var id = x is 2 or 14 ? "CMFloorStriped0" :
-                    x == 8 && y % 3 == 1 ? "CMFloorCargoArrowUp" :
-                    x is 7 or 8 or 9 ? "CMFloorCargo" : "CMFloorPlating";
-                floor.Add((index, new Tile(tiles[id].TileId)));
-                roofs.SetRoof((uid, grid, roof), index, true);
-            }
-            maps.SetTiles(uid, grid, floor);
-            var target = new ResPath("/strip.yml");
-            Assert.That(loader.TrySaveMap(map.Value.Comp.MapId, target));
-            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "strip.yml"), files.ReadAllText(target));
-            maps.DeleteMap(map.Value.Comp.MapId);
-        });
-        await pair.CleanReturnAsync();
-    }
 
     [Test]
     public async Task CrashRecovery()
@@ -1048,6 +1011,7 @@ public sealed class PveStagingTest
             if (colony)
             {
                 var console = FindItems("PveLaunch", hubMap).First();
+                var overlays = pair.Client.ResolveDependency<Robust.Client.Graphics.IOverlayManager>();
                 var deck = server.EntMan.GetComponent<TransformComponent>(console).ParentUid;
                 await server.WaitPost(() =>
                 {
@@ -1070,6 +1034,12 @@ public sealed class PveStagingTest
                         transform.SetCoordinates(team[i], new EntityCoordinates(deck, 22.5f + i, 19.5f));
                 });
                 await Select(launch, "launch");
+                await pair.Client.WaitAssertion(() =>
+                {
+                    Assert.That(overlays.HasOverlay<Content.Client._RMCPvE.PveDepartureOverlay>(), Is.True);
+                    var fall = pair.Client.EntMan.GetComponent<SkyFallingComponent>(pair.ToClientUid(team[0]));
+                    Assert.That(fall.OriginalScale, Is.Null, "Do not animate a fall through the deck");
+                });
             }
             else
                 await pair.WaitClientCommand("pveraid drop");
@@ -1117,6 +1087,9 @@ public sealed class PveStagingTest
             {
                 TestContext.Out.WriteLine($"PvE ticks server GC: {System.Runtime.GCSettings.IsServerGC}");
                 await MeasureTicks("overlap", 6);
+                var overlays = pair.Client.ResolveDependency<Robust.Client.Graphics.IOverlayManager>();
+                await pair.Client.WaitAssertion(() => Assert.That(
+                    overlays.HasOverlay<Content.Client._RMCPvE.PveDepartureOverlay>(), Is.False));
             }
             else
                 await pair.RunSeconds(6);
@@ -1135,7 +1108,15 @@ public sealed class PveStagingTest
                         Assert.That(turf.TryGetTileRef(Site(x, y), out var tile) && !turf.IsSpace(tile.Value) &&
                             !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Route blocked at {x},{y}");
                     }
-                    for (var y = 3; y <= 15; y++) Walkable(8, y);
+                    foreach (var member in team)
+                    {
+                        Assert.That(Pos(member).GridUid, Is.EqualTo(root));
+                        Assert.That(turf.TryGetTileRef(Pos(member).Coordinates, out var tile) && !turf.IsSpace(tile.Value), Is.True);
+                    }
+                    for (var y = 3; y <= 14; y++) Walkable(8, y);
+                    for (var x = 7; x <= 9; x++)
+                        Assert.That(turf.IsTileBlocked(root, new Vector2i(x, 15), CollisionGroup.MobMask), Is.True,
+                            "Keep the landing zone clear until the Alamo has arrived");
                     var roof = manager.GetComponent<RoofComponent>(root);
                     var grid = manager.GetComponent<MapGridComponent>(root);
                     var roofs = server.System<SharedRoofSystem>();
@@ -1302,10 +1283,12 @@ public sealed class PveStagingTest
             if (colony)
             {
                 var carrier = team[0];
+                await server.WaitAssertion(() => Assert.That(server.System<TurfSystem>().IsTileBlocked(
+                    root, new Vector2i(8, 15), CollisionGroup.MobMask), Is.False, "Ramp should be open"));
                 void Board(bool enabled) => server.System<SharedMoverController>().SetVelocityDirection(
                     (carrier, server.EntMan.GetComponent<InputMoverComponent>(carrier)), Direction.North, 0, enabled);
                 await server.WaitPost(() => Board(true));
-                await pair.RunSeconds(1);
+                await pair.RunSeconds(2);
                 await server.WaitPost(() => Board(false));
             }
             await server.WaitPost(() =>

@@ -226,7 +226,7 @@ public sealed partial class PveRaidSystem
             case PveService.Call:
             case PveService.Return:
                 var call = service == PveService.Call;
-                brief = call ? "Северная полоса  /  Встаньте между огнями.\nЗаберите диск до отправления." :
+                brief = call ? "Северный ангар  /  Встаньте между огнями.\nВызовите «Аламо» и дождитесь открытия ворот." :
                     "Все выжившие должны стоять в проходе.\nГруз — в шкафы или на пол прохода.\nЧерез 30 с без связи боец останется на планете.";
                 if (!call && Transform(user).MapUid is { } sector && TryComp(sector, out PveRaidMapComponent? flight) && flight.Alamo is { } ship)
                 {

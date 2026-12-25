@@ -94,10 +94,10 @@ public sealed partial class PveRaidSystem
         return true;
     }
 
-    private bool LoadShip(MapId map, out EntityUid ship)
+    private bool LoadShip(MapId map, out EntityUid ship, bool hangar = false)
     {
         ship = default;
-        var options = new MapLoadOptions { ExpectedCategory = FileCategory.Grid, MergeMap = map, Offset = new Vector2(8, 21) };
+        var options = new MapLoadOptions { ExpectedCategory = FileCategory.Grid, MergeMap = map, Offset = new Vector2(8, hangar ? 22 : 21) };
         if (_ship == null || !_loader.TryLoadGeneric(_ship.Copy(), ShipPath, out var loaded, options))
             return false;
         ship = loaded.Grids.Single().Owner;

@@ -61,6 +61,19 @@
     state: base
 
 - type: entity
+  parent: RMCShutterBaseIndestructible
+  id: PveHangarDoor
+  name: ворота посадочной полосы
+  description: Откроются после посадки «Аламо». Для вызова используйте маяк.
+  components:
+  - type: ApcPowerReceiver
+    needsPower: false
+    powerLoad: 0
+  - type: RMCPowerReceiver
+    idleLoad: 0
+    activeLoad: 0
+
+- type: entity
   parent: PveTerminal
   id: PveCall
   name: Маяк эвакуации

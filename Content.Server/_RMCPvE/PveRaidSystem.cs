@@ -44,6 +44,7 @@ public sealed partial class PveRaidMapComponent : Component
     public bool LogDelivered;
     public bool Unloading;
     public EntityUid? Alamo;
+    public readonly List<EntityUid> HangarDoors = new();
     public EntityCoordinates Home;
     public EntityUid? Transit;
     public TimeSpan Arrival;
@@ -187,8 +188,8 @@ public sealed partial class PveRaidSystem : EntitySystem
             Vector2.DistanceSquared(xform.LocalPosition, new Vector2(8.5f, 15.5f)) > 4)
             return false;
 
-        // The aft door at (0.5, -4.5) meets the north edge of the staging pad at y=16.
-        if (!LoadShip(xform.MapID, out var ship))
+        // The tail fins sit in the two recesses flanking the centre gate.
+        if (!LoadShip(xform.MapID, out var ship, raid.HangarDoors.Count > 0))
             return false;
         _shuttles.Disable(ship);
         var children = Transform(ship).ChildEnumerator;
@@ -199,6 +200,8 @@ public sealed partial class PveRaidSystem : EntitySystem
 
             Spawn("PveReturn", new EntityCoordinates(ship, -0.5f, -2.5f));
             raid.Alamo = ship;
+            foreach (var door in raid.HangarDoors)
+                _doors.StartOpening(door);
             Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-board"));
             return true;
         }
@@ -488,8 +491,14 @@ public sealed partial class PveRaidSystem : EntitySystem
 
         try
         {
-            AddComp<PveRaidMapComponent>(root);
+            var state = AddComp<PveRaidMapComponent>(root);
             _maps.InitializeMap(root);
+            if (colony)
+            {
+                // Keep marines out of the landing footprint until the ship is in place.
+                for (var x = 7; x <= 9; x++)
+                    state.HangarDoors.Add(Spawn("PveHangarDoor", new EntityCoordinates(root, x + 0.5f, 15.5f)));
+            }
             Spawn("PveCall", new EntityCoordinates(root, 7.5f, 13.5f));
             raid = root;
             return true;
