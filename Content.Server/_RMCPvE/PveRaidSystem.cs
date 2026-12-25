@@ -32,7 +32,6 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, NetUserId> Accounts = new();
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
-    public double BuildMs, TrimMs;
     public int Placement = -1;
     public EntityUid? FlightLog;
     public TimeSpan? AmbushAt;
@@ -46,6 +45,7 @@ public sealed partial class PveRaidMapComponent : Component
     public EntityCoordinates Home;
     public EntityUid? Transit;
     public TimeSpan Arrival;
+    public readonly Queue<(EntityUid Item, ResPath Path)> Snapshots = new();
     public readonly List<EntityUid> Cargo = new();
     public readonly List<ResPath> Reserves = new();
     public readonly Guid ReserveId = Guid.NewGuid();
@@ -110,8 +110,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
 
         var colony = squad?.Contract == "lv624";
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        if (!TryStart(hub, out var root, colony))
+        if (!TryStart(hub, out var root, colony, stream: true))
             return false;
 
         var state = Comp<PveRaidMapComponent>(root);
@@ -174,7 +173,6 @@ public sealed partial class PveRaidSystem : EntitySystem
             _squads.Remove(member);
         for (var i = 0; i < members.Count; i++)
             _drops.StartParaDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]));
-        Log.Info($"PvE timing drop: {watch.Elapsed.TotalMilliseconds:F2} ms");
         raid = root;
         return true;
     }
@@ -188,10 +186,8 @@ public sealed partial class PveRaidSystem : EntitySystem
             return false;
 
         // The aft door at (0.5, -4.5) meets the north edge of the staging pad at y=16.
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         if (!LoadShip(xform.MapID, out var ship))
             return false;
-        Log.Info($"PvE timing call: {watch.Elapsed.TotalMilliseconds:F2} ms");
         _shuttles.Disable(ship);
         var children = Transform(ship).ChildEnumerator;
         while (children.MoveNext(out var child))
@@ -340,11 +336,8 @@ public sealed partial class PveRaidSystem : EntitySystem
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
         while (raids.MoveNext(out var root, out var raid))
         {
-            if (raid.Closed)
-            {
+            if (raid.Closed && Transform(root).ChildCount > CleanupBatch)
                 TrimMap(root, start);
-                raid.TrimMs = Math.Max(raid.TrimMs, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-            }
             if (raid.Transit is not { } transit)
             {
                 if (raid.Accounts.Count == 0)
@@ -355,10 +348,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                     if (HasSurvivors(raid))
                     {
                         if (raid.Placement >= 0)
-                        {
                             Populate(root, raid, start, frameTime);
-                            raid.BuildMs = Math.Max(raid.BuildMs, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-                        }
                         if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
                             UpdatePatrols(root, raid);
                         if (raid.AmbushAt is { } time && _timing.CurTime >= time)
@@ -372,29 +362,33 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _stash.Settle(raid);
                     CloseRoster(root, raid, null);
                 }
-                if (Transform(root).ChildCount <= 48 && TryEnd(root))
+                if (Transform(root).ChildCount <= CleanupBatch && TryEnd(root))
                     break;
                 continue;
             }
 
-            if (_timing.CurTime < raid.Arrival ||
+            if (_timing.CurTime < raid.Arrival || !WithinBudget(start) ||
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
-            var delivery = System.Diagnostics.Stopwatch.StartNew();
             if (!raid.Unloading)
             {
                 _maps.SetPaused(transit, false);
-                PrepareReward(raid, transit);
-                if (!_stash.BeginDelivery(raid, transit))
+                if (raid.Snapshots.Count == 0)
+                    PrepareReward(raid, transit);
+                var saved = _stash.SaveDelivery(raid, transit);
+                _maps.SetPaused(transit, true);
+                if (!saved)
                 {
-                    _maps.SetPaused(transit, true);
+                    raid.Snapshots.Clear();
                     raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
                     Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-retry"));
                     continue;
                 }
-                raid.Unloading = true;
+                raid.Unloading = raid.Snapshots.Count == 0;
+                continue;
             }
+            _maps.SetPaused(transit, false);
             foreach (var item in raid.Cargo)
             {
                 if (!Exists(item) || Transform(item).MapUid != transit)
@@ -421,28 +415,28 @@ public sealed partial class PveRaidSystem : EntitySystem
 
             raid.Transit = null;
             Del(transit);
-            Log.Info($"PvE timing delivery: {delivery.Elapsed.TotalMilliseconds:F2} ms");
-            if (Transform(root).ChildCount <= 48)
-                TryEnd(root);
-            // Deleting the raid invalidates the component enumerator.
+            // Leave final map deletion to the next tick.
             break;
         }
     }
 
     // The map root identifies one live raid. Never persist its EntityUid across restarts.
-    public bool TryStart(EntityUid hub, out EntityUid raid, bool colony = false)
+    public bool TryStart(EntityUid hub, out EntityUid raid, bool colony = false) =>
+        TryStart(hub, out raid, colony, stream: false);
+
+    private bool TryStart(EntityUid hub, out EntityUid raid, bool colony, bool stream)
     {
         raid = default;
         if (!HasComp<PveHubMapComponent>(hub))
             return false;
 
         EntityUid root;
-        if (colony)
+        if (colony && stream)
         {
             if (!LoadTerrain(out root))
                 return false;
         }
-        else if (_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))
+        else if (_loader.TryLoadMap(new ResPath(colony ? ColonyPath : "/Maps/_RMCPvE/raid.yml"), out var map, out _))
             root = map.Value.Owner;
         else
             return false;
@@ -478,10 +472,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         if (Occupied(raid))
             return false;
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         Del(raid);
-        Log.Info($"PvE timing slices: {state.BuildMs:F2} / {state.TrimMs:F2} ms");
-        Log.Info($"PvE timing unload: {watch.Elapsed.TotalMilliseconds:F2} ms");
         return true;
     }
 

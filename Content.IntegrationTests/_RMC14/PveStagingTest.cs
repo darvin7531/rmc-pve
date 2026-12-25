@@ -958,6 +958,22 @@ public sealed class PveStagingTest
             }
             else
                 await pair.WaitClientCommand("pveraid drop");
+            async Task MeasureTicks(string phase, int seconds)
+            {
+                var period = server.Timing.TickPeriod.TotalMilliseconds;
+                var samples = new double[(int) Math.Ceiling(seconds * 1000 / period)];
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    await server.WaitRunTicks(1);
+                    samples[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    await pair.Client.WaitRunTicks(1);
+                }
+                Array.Sort(samples);
+                TestContext.Out.WriteLine($"PvE ticks {phase}: {samples.Length} ticks, budget {period:F2} ms, " +
+                    $"p95 {samples[(samples.Length - 1) * 95 / 100]:F2} ms, max {samples[^1]:F2} ms, over {samples.Count(x => x > period)}");
+            }
+
             EntityUid parallel = default;
             var solo = peers[3].AttachedEntity!.Value;
             if (colony)
@@ -969,13 +985,18 @@ public sealed class PveStagingTest
                     var timer = System.Diagnostics.Stopwatch.StartNew();
                     Assert.That(raids.TryDeploy(solo, out parallel), Is.True);
                     TestContext.Out.WriteLine($"PvE parallel deployment: {timer.Elapsed.TotalMilliseconds:F2} ms");
+                    Assert.That(server.EntMan.GetComponent<PveRaidMapComponent>(parallel).Placement, Is.Zero);
+                    Assert.That(FindItems("CMWallReinforced", parallel), Is.Empty);
                 });
             }
             var targets = team.Select(uid => server.EntMan.GetComponent<SkyFallingComponent>(uid).TargetCoordinates!.Value).ToArray();
             var root = targets[0].EntityId;
             Assert.That(targets.All(t => t.EntityId == root), Is.True);
             Assert.That(targets.Distinct().Count(), Is.EqualTo(4));
-            await pair.RunSeconds(6);
+            if (colony)
+                await MeasureTicks("overlap", 6);
+            else
+                await pair.RunSeconds(6);
             if (colony)
             {
                 var manager = server.EntMan;
@@ -1051,10 +1072,11 @@ public sealed class PveStagingTest
                 await server.ResolveDependency<IServerDbManager>().UpdatePlayerRecordAsync(peers[3].UserId,
                     peers[3].Name, System.Net.IPAddress.Loopback, null);
                 await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(solo, MobState.Dead));
-                await pair.RunSeconds(9);
+                await MeasureTicks("wipe", 9);
                 await server.WaitAssertion(() =>
                 {
                     Assert.That(manager.EntityExists(parallel), Is.False);
+                    Assert.That(manager.Count<PveRaidMapComponent>(), Is.EqualTo(1));
                     Assert.That(FindItems("RMCPvERunner", parallel), Is.Empty);
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contact, Is.Null);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates.Position.Y, Is.LessThan(-10));
@@ -1159,18 +1181,21 @@ public sealed class PveStagingTest
                 await server.WaitPost(() => Assert.That(raids.TryReturn(team[0]), Is.True,
                     "A casualty and a disconnected teammate must not trap the crew"));
             }
+            Assert.That(enemies.Any(id => server.EntMan.EntityExists(id)), Is.False);
             Assert.That(operation.Patrols, Is.Empty);
             Assert.That(operation.Contact, Is.Null);
             Assert.That(operation.AmbushAt, Is.Null);
             var transitMap = operation.Transit!.Value;
             var dropship = operation.Alamo!.Value;
-            await pair.RunSeconds(6);
+            if (colony)
+                await MeasureTicks("return", 6);
+            else
+                await pair.RunSeconds(6);
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
                 Assert.That(server.EntMan.EntityExists(transitMap), Is.False);
                 Assert.That(server.EntMan.EntityExists(dropship), Is.False);
-                Assert.That(enemies.Any(id => server.EntMan.EntityExists(id)), Is.False);
                 Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero);
                 Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(recover ? kits + 1 : kits), "Pay only for the original flight log");
                 if (casualties)

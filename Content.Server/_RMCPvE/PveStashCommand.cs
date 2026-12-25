@@ -106,7 +106,7 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
-    private bool SavePersonal(EntityUid item, Guid owner, ResPath directory)
+    private void QueuePersonal(PveRaidMapComponent raid, EntityUid item, Guid owner, ResPath directory)
     {
         // Never duplicate a starter bag or save a second copy of its contents.
         if (!_issued.Contains(item) && Supported(item) &&
@@ -116,18 +116,15 @@ public sealed partial class PveStashSystem : EntitySystem
             var key = _withdrawn.TryGetValue(item, out var original)
                 ? $"{original.Directory.Filename}.{original.FilenameWithoutExtension}"
                 : $"{owner:N}.{Guid.NewGuid():N}";
-            return Save(item, directory / $"{key}.personal");
+            raid.Snapshots.Enqueue((item, directory / $"{key}.personal"));
+            return;
         }
 
         if (TryComp(item, out StorageComponent? storage))
         {
             foreach (var child in storage.Container.ContainedEntities)
-            {
-                if (!SavePersonal(child, owner, directory))
-                    return false;
-            }
+                QueuePersonal(raid, child, owner, directory);
         }
-        return true;
     }
 
     // Only items actually withdrawn from the stash are insured, never the free spawn loadout.
@@ -171,32 +168,37 @@ public sealed partial class PveStashSystem : EntitySystem
     private static ResPath Delivery(Guid id) => Marker(id).WithExtension("delivery");
     private static ResPath CargoDir(Guid id) => Marker(id).WithExtension("cargo");
 
-    internal bool BeginDelivery(PveRaidMapComponent raid, EntityUid transit)
+    // A snapshot is one indivisible item tree. Keep the pre-drop marker until every tree is durable.
+    internal bool SaveDelivery(PveRaidMapComponent raid, EntityUid transit)
     {
         var id = raid.ReserveId;
         try
         {
             var directory = CargoDir(id);
-            if (Files.IsDir(directory))
-                Files.Delete(directory);
-            for (var i = 0; i < raid.Cargo.Count; i++)
+            if (raid.Snapshots.Count == 0)
             {
-                var item = raid.Cargo[i];
-                if (!Exists(item) || Transform(item).MapUid != transit || !Save(item, directory / $"{i}.yml"))
-                    return false;
-            }
-            var owners = new List<string>();
-            foreach (var (member, account) in raid.Accounts)
-            {
-                if (!Exists(member) || Transform(member).MapUid != transit || _mobs.IsDead(member))
-                    continue;
-                owners.Add(account.UserId.ToString("N"));
-                foreach (var item in Equipment(member))
+                if (Files.IsDir(directory))
+                    Files.Delete(directory);
+                for (var i = 0; i < raid.Cargo.Count; i++)
+                    raid.Snapshots.Enqueue((raid.Cargo[i], directory / $"{i}.yml"));
+                foreach (var (member, account) in raid.Accounts)
                 {
-                    if (!SavePersonal(item, account.UserId, directory))
-                        return false;
+                    if (!Exists(member) || Transform(member).MapUid != transit || _mobs.IsDead(member))
+                        continue;
+                    foreach (var equipment in Equipment(member))
+                        QueuePersonal(raid, equipment, account.UserId, directory);
                 }
             }
+
+            if (raid.Snapshots.TryDequeue(out var snapshot))
+            {
+                if (!Exists(snapshot.Item) || Transform(snapshot.Item).MapUid != transit || !Save(snapshot.Item, snapshot.Path))
+                    return false;
+                if (raid.Snapshots.Count != 0)
+                    return true;
+            }
+            var owners = raid.Accounts.Where(p => Exists(p.Key) && Transform(p.Key).MapUid == transit && !_mobs.IsDead(p.Key))
+                .Select(p => p.Value.UserId.ToString("N"));
             if (!Files.IsDir(directory))
             {
                 Settle(raid);
@@ -799,14 +801,12 @@ public sealed partial class PveStashSystem : EntitySystem
                     }
                 }
             }
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             if (!_loader.TrySaveEntity(item, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }))
                 return false;
 
             if (user is { } owner && (!_hands.TryGetActiveItem(owner, out var held) || held != item))
                 return false;
             Files.Rename(pending, target);
-            Log.Info($"PvE timing saved {MetaData(item).EntityPrototype?.ID}: {watch.Elapsed.TotalMilliseconds:F2} ms");
             return true;
         }
         finally

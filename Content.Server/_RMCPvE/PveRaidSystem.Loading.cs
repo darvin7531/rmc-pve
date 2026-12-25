@@ -18,6 +18,7 @@ public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly ISerializationManager _serialization = default!;
 
+    private const int CleanupBatch = 32;
     private const string ColonyPath = "/Maps/_RMCPvE/lv624.yml";
     private const string ShipPath = "/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml";
     private MappingDataNode? _terrain;
@@ -39,12 +40,14 @@ public sealed partial class PveRaidSystem
         foreach (var group in groups.Cast<MappingDataNode>().Skip(1))
         {
             var id = group.Get<ValueDataNode>("proto").Value;
+            if (!_catalog.HasIndex<EntityPrototype>(id))
+                throw new InvalidOperationException($"Unknown placement in {ColonyPath}: {id}");
             foreach (var entity in group.Get<SequenceDataNode>("entities").Cast<MappingDataNode>())
             {
                 var components = entity.Get<SequenceDataNode>("components");
                 if (entity.Count != 2 || components.Count != 1 || components[0] is not MappingDataNode xf ||
                     xf.Count != 3 || xf.Get<ValueDataNode>("type").Value != "Transform" ||
-                    xf.Get<ValueDataNode>("parent").Value != "1" || !_catalog.HasIndex<EntityPrototype>(id))
+                    xf.Get<ValueDataNode>("parent").Value != "1")
                     throw new InvalidOperationException($"Unsupported placement in {ColonyPath}: {id}");
                 _placements.Add((id, _serialization.Read<Vector2>(xf["pos"])));
             }
@@ -62,7 +65,7 @@ public sealed partial class PveRaidSystem
                 throw new InvalidOperationException("Cannot load the Alamo");
             _shuttles.Disable(ship);
             var site = new EntityCoordinates(root, 8.5f, 8.5f);
-            foreach (var id in new[] { "CMFirstAidKitFilled", "CMBackpackMarine", "RMCWeaponRifleM54CStripped", "CMGauze1" })
+            foreach (var id in new[] { "CMFirstAidKitFilled", "CMBackpackMarine", "RMCWeaponRifleM54CStripped", "CMGauze1", "RMCPvEFlightLog" })
             {
                 var item = Spawn(id, site);
                 if (!_loader.TrySaveEntity(item, System.IO.TextWriter.Null))
@@ -129,9 +132,9 @@ public sealed partial class PveRaidSystem
     private void TrimMap(EntityUid root, long start)
     {
         var xf = Transform(root);
-        if (xf.ChildCount <= 48 || !WithinBudget(start) || Occupied(root))
+        if (!WithinBudget(start) || Occupied(root))
             return;
-        Span<EntityUid> batch = stackalloc EntityUid[48];
+        Span<EntityUid> batch = stackalloc EntityUid[CleanupBatch];
         var children = xf.ChildEnumerator;
         var count = 0;
         while (count < batch.Length && children.MoveNext(out var child))
