@@ -799,12 +799,14 @@ public sealed partial class PveStashSystem : EntitySystem
                     }
                 }
             }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             if (!_loader.TrySaveEntity(item, pending, new SerializationOptions { MissingEntityBehaviour = MissingEntityBehaviour.Error }))
                 return false;
 
             if (user is { } owner && (!_hands.TryGetActiveItem(owner, out var held) || held != item))
                 return false;
             Files.Rename(pending, target);
+            Log.Info($"PvE timing saved {MetaData(item).EntityPrototype?.ID}: {watch.Elapsed.TotalMilliseconds:F2} ms");
             return true;
         }
         finally

@@ -50,6 +50,32 @@ public sealed partial class PveRaidSystem
             }
         }
         _terrain["entities"] = new SequenceDataNode(groups[0]);
+
+        // Pay first-use costs (component readers, physics, YAML writers) before anyone joins.
+        if (!_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))
+            throw new InvalidOperationException("Cannot load the training ground");
+        var root = map.Value.Owner;
+        try
+        {
+            _maps.InitializeMap(root);
+            if (!LoadShip(Transform(root).MapID, out var ship))
+                throw new InvalidOperationException("Cannot load the Alamo");
+            _shuttles.Disable(ship);
+            var site = new EntityCoordinates(root, 8.5f, 8.5f);
+            foreach (var id in new[] { "CMFirstAidKitFilled", "CMBackpackMarine", "RMCWeaponRifleM54CStripped", "CMGauze1" })
+            {
+                var item = Spawn(id, site);
+                if (!_loader.TrySaveEntity(item, System.IO.TextWriter.Null))
+                    throw new InvalidOperationException($"Cannot serialize {id}");
+            }
+            Spawn("RMCPvERunner", site);
+            Spawn("RMCCrateAmmo", site);
+            Spawn("RMCCrateGreen", site);
+        }
+        finally
+        {
+            Del(root);
+        }
     }
 
     private bool LoadTerrain(out EntityUid root)
