@@ -65,7 +65,7 @@ public sealed class PveTerminalWindow : DefaultWindow
     };
     private readonly BoxContainer _choices = Column();
     private readonly BoxContainer _actions = Column();
-    private readonly List<(string[] Row, Control Line)> _items = [];
+    private readonly List<(string[] Row, string Name, Control Line)> _items = [];
 
     private static BoxContainer Column() => new()
     {
@@ -164,17 +164,17 @@ public sealed class PveTerminalWindow : DefaultWindow
             return;
 
         if (panel.Service == PveService.Locker)
-            SetHeight = panel.Rows.Length == 1 ? 184 : 396;
+            SetHeight = panel.Rows.Length == 1 ? 190 : Math.Min(420, 228 + 55 * (panel.Rows.Length - 1));
         else if (first && panel.Rows.Any(r => r.Length == 6))
         {
             MinHeight = 320;
             SetHeight = panel.Rows.Length <= 2 ? 320 : 432;
         }
-        else if (first && panel.Service is PveService.Ops or PveService.Launch)
-            SetHeight = 404;
+        else if (panel.Service is PveService.Ops or PveService.Launch)
+            SetHeight = Math.Min(424, 210 + 42 * panel.Rows.Length);
 
         Populate(panel.Rows);
-        if (first)
+        if (first || Parent != null && Position.Y + SetSize.Y > Parent.Height)
         {
             Measure(new System.Numerics.Vector2(float.PositiveInfinity));
             RecenterWindow(new(0.5f, 0.5f));
@@ -200,12 +200,18 @@ public sealed class PveTerminalWindow : DefaultWindow
         var memberCount = rows.Count(r => r[1] == "member");
         if (memberCount > 0)
         {
-            var ready = rows.Count(r => r[1] == "member" && r[2] == "ready");
+            var ready = rows.Count(r => r[1] == "member" && r[2] is "ready" or "ready-away");
             Section($"Отряд   ·   готовы {ready} из {memberCount}");
         }
         foreach (var row in rows.Where(r => r[1] == "member"))
         {
-            var state = row[2] switch { "aisle" => "Ждём в проходе", "ready" => "Готов", _ => "Не готов" };
+            var state = row[2] switch
+            {
+                "ready-away" => "Ждём в проходе",
+                "away" => "Не в проходе",
+                "ready" => "Готов",
+                _ => "Не готов",
+            };
             var status = new Label
             {
                 Text = state,
@@ -273,8 +279,10 @@ public sealed class PveTerminalWindow : DefaultWindow
             var button = Order(row, caption);
             button.ToolTip = row.Length == 4 ? "Освободите активную руку" :
                 button.Disabled ? "Недостаточно наличных" : "Нужна свободная рука";
-            var line = Line(row[0], button, row[3]);
-            _items.Add((row, line));
+            var name = row.Length == 6 ? Loc.GetString($"pve-stock-{row[3]}") :
+                Loc.TryGetString($"pve-stock-{row[3]}", out var translated) ? translated : row[0];
+            var line = Line(name, button, row[3]);
+            _items.Add((row, name, line));
             _choices.AddChild(line);
         }
         _available.Visible = rows.Any(r => r.Length == 6 && r[4] != "0");
@@ -298,11 +306,12 @@ public sealed class PveTerminalWindow : DefaultWindow
         _clear.Visible = _search.Text.Length > 0 || _available.Pressed;
         _tabs.Visible = _tabs.ChildCount > 1 && query.Length == 0;
         var count = 0;
-        foreach (var (row, line) in _items)
+        foreach (var (row, name, line) in _items)
         {
             line.Visible = (!_available.Pressed || row[1].Length > 0) && (query.Length == 0
                 ? row.Length == 4 || row[5] == _category
-                : row[0].Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                : name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                  row[0].Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row.Length == 6 && row[5].Contains(query, StringComparison.OrdinalIgnoreCase));
             if (line.Visible)
                 count++;
@@ -321,9 +330,15 @@ public sealed class PveTerminalWindow : DefaultWindow
         var item = new BoxContainer { Margin = new Thickness(8, 3, actionWidth + 14, 3), SeparationOverride = 8 };
         if (!string.IsNullOrEmpty(prototype))
         {
-            var icon = new EntityPrototypeView { SetSize = new(48, 42), Scale = new(1.35f, 1.35f) };
+            var size = prototype.StartsWith("RMCAttachment", StringComparison.Ordinal) ? 2f : 1.35f;
+            var icon = new EntityPrototypeView { SetSize = new(54, 44), Scale = new(size, size) };
             icon.SetPrototype(prototype);
-            item.AddChild(icon);
+            item.AddChild(new PanelContainer
+            {
+                PanelOverride = new StyleBoxFlat { BackgroundColor = Color.FromHex("#354553") },
+                RectClipContent = true,
+                Children = { icon },
+            });
         }
         var name = new RichTextLabel { HorizontalExpand = true, VerticalAlignment = Control.VAlignment.Center };
         name.SetMessage(text);

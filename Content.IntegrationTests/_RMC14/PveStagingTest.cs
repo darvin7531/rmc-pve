@@ -953,6 +953,10 @@ public sealed class PveStagingTest
                             int Offers() => controls.OfType<Button>().Count(b => b.VisibleInTree && b.Text == "Взять");
                             var initial = Offers();
                             Assert.That(initial, Is.Positive);
+                            search.SetText("рюкзак", invokeEvent: true);
+                            Assert.That(Offers(), Is.EqualTo(1));
+                            search.SetText("backpack", invokeEvent: true);
+                            Assert.That(Offers(), Is.EqualTo(1));
                             search.SetText("Связь и карта", invokeEvent: true);
                             Assert.That(Offers(), Is.EqualTo(1));
                             search.SetText("неизвестный предмет", invokeEvent: true);
@@ -1182,6 +1186,12 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(team[0], new EntityCoordinates(deck, 24.5f, 24.5f));
                 });
                 var launch = await OpenPanel(console);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var labels = Controls(PanelWindow().Contents).OfType<Label>().Where(c => c.VisibleInTree).Select(c => c.Text).ToArray();
+                    Assert.That(labels, Does.Contain("Отряд   ·   готовы 4 из 4"));
+                    Assert.That(labels.Count(text => text == "Ждём в проходе"), Is.EqualTo(3));
+                });
                 await Select(launch, "launch");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
                 Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(team[0]), Is.False);

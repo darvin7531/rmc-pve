@@ -303,13 +303,14 @@ public sealed partial class PveRaidSystem
                         var missing = aboard && !InDropship(member, Transform(ent.Owner).ParentUid);
                         boarded &= !missing;
                         var name = Username(member) + (member == squad.Members[0] ? "  ·  лидер" : "");
-                        Add(name, "member", missing ? "aisle" : squad.Ready.Contains(member) ? "ready" : "waiting");
+                        var confirmed = squad.Ready.Contains(member);
+                        Add(name, "member", missing ? (confirmed ? "ready-away" : "away") : (confirmed ? "ready" : "waiting"));
                     }
                     var ready = squad.Ready.Contains(user);
                     var allReady = squad.Ready.SetEquals(squad.Members);
                     Add(ready ? "Снять готовность" : "Готов к высадке", ready ? "unready" : "ready");
                     if (leader && aboard)
-                        Add(!boarded ? "Ждём отряд в проходе" : allReady ?
+                        Add(!boarded ? "Соберите отряд в проходе" : allReady ?
                             "Начать высадку" : "Ждём подтверждения готовности",
                             boarded && allReady ? "launch" : "");
                     Add("Покинуть отряд", "leave");
@@ -344,7 +345,7 @@ public sealed partial class PveRaidSystem
                     }
                 }
                 if (action == "issue")
-                    result = Buy(user, service, value) ? $"Выдано: {_catalog.Index<EntityPrototype>(value).Name}" :
+                    result = Buy(user, service, value) ? $"Выдано: {Loc.GetString($"pve-stock-{value}")}" :
                         "Проверьте баланс и освободите руку.";
                 else if (action == "sell")
                 {
@@ -355,8 +356,9 @@ public sealed partial class PveRaidSystem
                 heading = $"Наличные: ${balance}";
                 brief = "Для выдачи нужна свободная рука";
                 if (_hands.GetActiveItem(user) is { } offered && _stash.Supported(offered) &&
-                    Supplies[service].Any(s => s.Id == MetaData(offered).EntityPrototype?.ID) && ResaleValue(offered) is > 0 and var worth)
-                    Add($"Продать из руки: {Name(offered)} за ${worth}", "sell");
+                    MetaData(offered).EntityPrototype is { } offeredType && Supplies[service].Any(s => s.Id == offeredType.ID) &&
+                    ResaleValue(offered) is > 0 and var worth)
+                    Add($"Продать: {Loc.GetString($"pve-stock-{offeredType.ID}")} за ${worth}", "sell");
                 foreach (var (category, id, price) in Supplies[service])
                     rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance >= price ? "issue" : "", id, id, price.ToString(), category]);
                 break;
