@@ -26,6 +26,56 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Record actual connected panels for visual review
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Content.IntegrationTests/_RMC14/PveStagingTest.cs')
+          text = p.read_text().replace('var window = PanelWindow();', '''var window = PanelWindow();
+                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
+                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+                      File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service + ".json"),
+                          System.Text.Json.JsonSerializer.Serialize(new { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Rows }));''', 1)
+          p.write_text(text)
+          PY
+      - name: Prepare Clyde screenshots
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Content.Client/Entry/EntryPoint.cs')
+          text = 'using SixLabors.ImageSharp;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
+          text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
+          text = text.replace('public override void Update(', '''private int _frame;
+                  private PveTerminalWindow? _sample;
+                  private void CapturePanel()
+                  {
+                      var dir = System.Environment.GetEnvironmentVariable("PVE_SCREENS");
+                      if (dir == null) return;
+                      string[] names = ["Gear", "Ops", "Launch", "Mods", "Locker", "Med", "Call", "Return"];
+                      var frame = _frame++;
+                      if (frame < 30) return;
+                      var index = (frame - 30) / 18;
+                      if (index >= names.Length) { System.Environment.Exit(0); return; }
+                      var name = names[index];
+                      var path = System.IO.Path.Combine(dir, name + ".json");
+                      if (!System.IO.File.Exists(path)) return;
+                      if ((frame - 30) % 18 == 0)
+                      {
+                          _sample?.Close();
+                          var data = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(path)).RootElement;
+                          _sample = new PveTerminalWindow();
+                          _sample.OpenCentered();
+                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name), data.GetProperty("Title").GetString()!,
+                              data.GetProperty("Heading").GetString()!, data.GetProperty("Briefing").GetString()!, data.GetProperty("Result").GetString()!,
+                              System.Text.Json.JsonSerializer.Deserialize<string[][]>(data.GetProperty("Rows").GetRawText())!));
+                      }
+                      if ((frame - 30) % 18 == 11)
+                          IoCManager.Resolve<IClyde>().Screenshot(ScreenshotType.Final, image =>
+                              image.SaveAsPng(System.IO.Path.Combine(dir, "screens", name + ".png")));
+                  }
+                  public override void Update(''')
+          p.write_text(text)
+          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
       - name: Render LV-624 from the deployed map
@@ -56,20 +106,6 @@ jobs:
           test -f "$PVE_CRASH_DIR/unloading"
           probe unloaded
           grep -q 'passed="1"' results/unloaded.trx
-      - name: Record actual connected panels for visual review
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.IntegrationTests/_RMC14/PveStagingTest.cs')
-          text = p.read_text().replace('var window = PanelWindow();', '''var window = PanelWindow();
-                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
-                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                      File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service + ".json"),
-                          System.Text.Json.JsonSerializer.Serialize(new { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Rows }));''', 1)
-          p.write_text(text)
-          PY
-      - name: Build panel capture fixture
-        run: dotnet build Content.IntegrationTests -c DebugOpt --no-restore -p:BuildProjectReferences=false -clp:ErrorsOnly
       - name: Start round, join and restart
         env:
           DOTNET_gcServer: 1
@@ -84,43 +120,8 @@ jobs:
       - name: Render connected menu snapshots in Clyde
         if: always() && hashFiles('results/pve.trx') != ''
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.Client/Entry/EntryPoint.cs')
-          text = 'using SixLabors.ImageSharp;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
-          text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
-          text = text.replace('public override void Update(', '''private int _frame;
-                  private PveTerminalWindow? _sample;
-                  private void CapturePanel()
-                  {
-                      var dir = System.Environment.GetEnvironmentVariable("RUNNER_TEMP")!;
-                      string[] names = ["Gear", "Ops", "Launch", "Mods", "Locker", "Med", "Call", "Return"];
-                      var frame = _frame++;
-                      if (frame < 30) return;
-                      var index = (frame - 30) / 18;
-                      if (index >= names.Length) { System.Environment.Exit(0); return; }
-                      var name = names[index];
-                      var path = System.IO.Path.Combine(dir, name + ".json");
-                      if (!System.IO.File.Exists(path)) return;
-                      if ((frame - 30) % 18 == 0)
-                      {
-                          _sample?.Close();
-                          var data = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(path)).RootElement;
-                          _sample = new PveTerminalWindow();
-                          _sample.OpenCentered();
-                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name), data.GetProperty("Title").GetString()!,
-                              data.GetProperty("Heading").GetString()!, data.GetProperty("Briefing").GetString()!, data.GetProperty("Result").GetString()!,
-                              System.Text.Json.JsonSerializer.Deserialize<string[][]>(data.GetProperty("Rows").GetRawText())!));
-                      }
-                      if ((frame - 30) % 18 == 11)
-                          IoCManager.Resolve<IClyde>().Screenshot(ScreenshotType.Final, image =>
-                              image.SaveAsPng(System.IO.Path.Combine(dir, "screens", name + ".png")));
-                  }
-                  public override void Update(''')
-          p.write_text(text)
-          PY
+          export PVE_SCREENS="$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/screens"
-          dotnet build Content.Client -c DebugOpt --no-restore -p:BuildProjectReferences=false -clp:ErrorsOnly
           export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
           timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' dotnet run --no-build -c DebugOpt --project Content.Client -- --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720
           test -f "$RUNNER_TEMP/screens/Gear.png"
