@@ -131,8 +131,8 @@ jobs:
           PY
           mkdir -p "$RUNNER_TEMP/screens"
           export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
-          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' dotnet run --no-build -c DebugOpt --project Content.Client -- --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720
-          find "$HOME" "$PWD/bin" -type f -name Gear.png -printf '%h\n' | while read -r dir; do cp "$dir"/*.png "$RUNNER_TEMP/screens/"; done
+          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' dotnet RobustToolbox/bin/Client/Robust.Client.dll --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720
+          find "$HOME" "$PWD/bin" "$PWD/RobustToolbox/bin" -type f -name Gear.png -printf '%h\n' | while read -r dir; do cp "$dir"/*.png "$RUNNER_TEMP/screens/"; done
           test -f "$RUNNER_TEMP/screens/Gear.png"
       - uses: actions/upload-artifact@v4
         if: always()
