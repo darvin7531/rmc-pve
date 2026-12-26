@@ -76,6 +76,9 @@ public sealed partial class PveRaidSystem
             foreach (var id in _placements.Select(p => p.Prototype).Distinct())
                 Del(Spawn(id, site));
             Spawn("RMCPvERunner", site);
+            Spawn("RMCPvEDrone", site);
+            Spawn("RMCPvESpitter", site);
+            Spawn("RMCPvEDefender", site);
             Spawn("RMCCrateAmmo", site);
             Spawn("RMCCrateGreen", site);
         }
@@ -128,6 +131,10 @@ public sealed partial class PveRaidSystem
                 [new(-6, -20)] = "Погрузка",
                 [new(39, -10)] = "Медпункт",
                 [new(42, -29)] = "Архив · диск",
+                [new(54, 10)] = "Пост",
+                [new(54, -24)] = "Склад",
+                [new(70, -7)] = "Улей",
+                [new(70, -23)] = "Гнёзда",
             });
             StartPatrols(root, raid);
             return;

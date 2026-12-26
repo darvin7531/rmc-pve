@@ -38,6 +38,8 @@ public sealed partial class TacticalMapSystem
             var color = floor switch
             {
                 "CMFloorCargo" or "CMFloorCargoArrowUp" or "CMFloorStriped0" => 0xFFAA8042u,
+                "RMCPlanetHybrisaUndergroundWeedable" => 0xFF744661u,
+                _ when floor.StartsWith("CMPlanetMarsCave", StringComparison.Ordinal) => 0xFF513E50u,
                 _ when floor.Contains("Grass") || floor.Contains("Dirt") => 0xFF34544Bu,
                 _ when floor.Contains("Water") => 0xFF275477u,
                 _ when floor.Contains("Plating") => 0xFF394957u,

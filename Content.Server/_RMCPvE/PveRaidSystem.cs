@@ -37,7 +37,7 @@ public sealed partial class PveRaidMapComponent : Component
     public EntityUid? Carrier;
     public EntityUid? FlightLog;
     public TimeSpan? AmbushAt;
-    public readonly List<(EntityUid Runner, Vector2 A, Vector2 B)> Patrols = new();
+    public readonly List<(EntityUid Mob, Vector2 A, Vector2 B)> Patrols = new();
     public EntityCoordinates? Contact;
     public TimeSpan ForgetAt;
     public TimeSpan NextScan;

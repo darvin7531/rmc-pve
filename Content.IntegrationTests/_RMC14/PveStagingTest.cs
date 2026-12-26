@@ -64,7 +64,6 @@ using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
-using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Content.Shared.Light.Components;
@@ -80,43 +79,6 @@ namespace Content.IntegrationTests._RMC14;
 public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
-
-    [Test]
-    public async Task ExportEast()
-    {
-        await using var pair = await PoolManager.GetServerClient();
-        var server = pair.Server;
-        var tiles = server.ResolveDependency<ITileDefinitionManager>();
-        var files = server.ResolveDependency<IResourceManager>().UserData;
-        await server.WaitAssertion(() =>
-        {
-            var loader = server.System<MapLoaderSystem>();
-            Assert.That(loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/lv624.yml"), out var map, out _), Is.True);
-            var maps = server.System<SharedMapSystem>();
-            var root = map!.Value.Owner;
-            var grid = server.EntMan.GetComponent<MapGridComponent>(root);
-            var floor = new System.Collections.Generic.List<(Vector2i, Tile)>();
-            for (var y = -32; y <= 15; y++)
-            for (var x = 48; x <= 79; x++)
-            {
-                var d = Math.Abs(x - 68) + Math.Abs(y + 7);
-                var rock = (x * 53 + (y + 40) * 67 + x * y) % 4;
-                var id = x is >= 51 and <= 58 && y is >= 7 and <= 13 ? "CMFloorSteelPlanet" :
-                    x is >= 50 and <= 58 && y is >= -28 and <= -21 ? "CMFloorPlating" :
-                    x < 60 && (y is >= 2 and <= 4 or >= -16 and <= -14 || x is >= 53 and <= 55 && y is >= -22 and <= 8) ? "CMPlanetDesert1" :
-                    x < 59 + (y + 40) % 3 ? (rock == 1 ? "CMPlanetGrass2" : "CMPlanetGrass1") :
-                    d <= 9 || x >= 65 && (y > 5 || y < -19) ? "RMCPlanetHybrisaUndergroundWeedable" :
-                    rock == 0 ? "CMPlanetMarsCave" : $"CMPlanetMarsCave{rock}";
-                floor.Add((new Vector2i(x, y), new Tile(tiles[id].TileId)));
-            }
-            maps.SetTiles(root, grid, floor);
-            var target = new ResPath("/east.yml");
-            Assert.That(loader.TrySaveMap(map.Value.Comp.MapId, target));
-            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "east.yml"), files.ReadAllText(target));
-            maps.DeleteMap(map.Value.Comp.MapId);
-        });
-        await pair.CleanReturnAsync();
-    }
 
     [Test]
     public async Task CrashRecovery()
@@ -931,6 +893,7 @@ public sealed class PveStagingTest
                 {
                     Assert.That(control.TryGetTileFlags(new Vector2i(42, -29), out _), Is.True, "Archive");
                     Assert.That(control.TryGetTileFlags(new Vector2i(7, 13), out _), Is.True, "Extraction");
+                    Assert.That(control.TryGetTileFlags(new Vector2i(70, -7), out _), Is.True, "Hive core");
                 }
             });
             await server.WaitPost(Toggle);
@@ -1269,13 +1232,26 @@ public sealed class PveStagingTest
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
                     Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(248));
                     Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(248));
-                    Assert.That(hive.Patrols.Count, Is.EqualTo(6));
+                    Assert.That(hive.Patrols.Count, Is.EqualTo(12));
+                    Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(6));
+                    foreach (var caste in new[] { "RMCPvEDrone", "RMCPvESpitter", "RMCPvEDefender" })
+                    {
+                        var guards = FindItems(caste, root);
+                        Assert.That(guards, Has.Length.EqualTo(2), caste);
+                        Assert.That(guards.All(uid => Pos(uid).LocalPosition.X >= 48), Is.True, caste);
+                        Assert.That(FindItems(caste, parallel), Has.Length.EqualTo(1), caste);
+                        Assert.That(FindItems(caste, hubMap), Is.Empty, caste);
+                    }
+                    Assert.That(Pos(FindItems("RMCPvEBroodCore", root).Single()).Coordinates, Is.EqualTo(Site(70, -7)));
+                    Assert.That(FindItems("XenoNest", root), Has.Length.EqualTo(10));
+                    for (var y = -32; y <= 15; y++)
+                        Assert.That(turf.IsTileBlocked(root, new Vector2i(79, y), CollisionGroup.MobMask), Is.True);
                     Assert.That(Pos(solo).MapUid, Is.EqualTo(parallel));
                     Assert.That(parallel, Is.Not.EqualTo(root));
-                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(3));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(6));
                     Assert.That(hive.Contact, Is.Null);
-                    scout = hive.Patrols[0].Runner;
-                    wing = hive.Patrols[1].Runner;
+                    scout = hive.Patrols[0].Mob;
+                    wing = hive.Patrols[1].Mob;
                     Assert.That(Pos(scout).Coordinates, Is.Not.EqualTo(Site(22, 3)));
                     Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
                 });
@@ -1294,11 +1270,11 @@ public sealed class PveStagingTest
                     Assert.That(hive.Contact, Is.Not.Null);
                     var neighbor = manager.GetComponent<PveRaidMapComponent>(parallel);
                     Assert.That(neighbor.Contact, Is.Null);
-                    Assert.That(neighbor.Patrols.All(p => Pos(p.Runner).MapUid == parallel &&
-                        !manager.HasComponent<NPCMeleeCombatComponent>(p.Runner)), Is.True);
+                    Assert.That(neighbor.Patrols.All(p => Pos(p.Mob).MapUid == parallel &&
+                        !manager.HasComponent<NPCMeleeCombatComponent>(p.Mob)), Is.True);
                     Assert.That(manager.GetComponent<NPCMeleeCombatComponent>(scout).Target, Is.EqualTo(team[0]));
                     var actions = server.System<Content.Shared.Actions.SharedActionsSystem>();
-                    var leap = actions.GetAction(manager.GetComponent<PveRunnerComponent>(scout).Leap);
+                    var leap = actions.GetAction(manager.GetComponent<PveHunterComponent>(scout).Ability);
                     Assert.That(actions.ValidAction(leap!.Value), Is.False, "A clear three-tile pounce spends the native cooldown");
                     Assert.That(manager.GetComponent<Content.Shared._RMC14.Xenonids.Leap.XenoLeapComponent>(scout).LastHit,
                         Is.EqualTo(team[0]), "The leap must actually connect");
@@ -1336,7 +1312,7 @@ public sealed class PveStagingTest
                     Assert.That(server.System<Content.Server.Interaction.InteractionSystem>().InRangeUnobstructed(
                         scout, team[0], 8f, CollisionGroup.Opaque), Is.False);
                     transform.SetCoordinates(wing, Site(22, -20));
-                    Assert.That(manager.GetComponent<PveRunnerComponent>(scout).Ambush, Is.Null, "Teleporting makes no step");
+                    Assert.That(manager.GetComponent<PveHunterComponent>(scout).Ambush, Is.Null, "Teleporting makes no step");
                 });
                 void Step(bool enabled) => server.System<SharedMoverController>().SetVelocityDirection(
                     (team[0], manager.GetComponent<InputMoverComponent>(team[0])), Direction.East, 0, enabled);
@@ -1352,8 +1328,8 @@ public sealed class PveStagingTest
                 {
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contact, Is.Null);
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(scout), Is.False);
-                    Assert.That(manager.GetComponent<PveRunnerComponent>(wing).Ambush, Is.Null);
-                    var intercept = manager.GetComponent<PveRunnerComponent>(scout).Ambush;
+                    Assert.That(manager.GetComponent<PveHunterComponent>(wing).Ambush, Is.Null);
+                    var intercept = manager.GetComponent<PveHunterComponent>(scout).Ambush;
                     Assert.That(intercept, Is.Not.Null);
                     Assert.That(intercept!.Value.Position.X, Is.EqualTo(21.5f).Within(0.1f));
                     Assert.That(intercept.Value.Position.Y, Is.EqualTo(2.5f).Within(0.1f));
@@ -1363,9 +1339,37 @@ public sealed class PveStagingTest
                 await pair.RunSeconds(3);
                 await server.WaitAssertion(() =>
                 {
-                    Assert.That(manager.GetComponent<PveRunnerComponent>(scout).Ambush, Is.Null);
+                    Assert.That(manager.GetComponent<PveHunterComponent>(scout).Ambush, Is.Null);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(scout).Coordinates.Position.X, Is.EqualTo(22.5f),
                         "Resume the scout's original north-south patrol");
+                });
+
+                var spitter = FindItems("RMCPvESpitter", root).Single(uid => Pos(uid).LocalPosition.Y > 0);
+                var victim = team[1];
+                var acidBefore = manager.GetComponent<DamageableComponent>(victim).TotalDamage;
+                var core = FindItems("RMCPvEBroodCore", root).Single();
+                var magazines = FindItems("CMMagazineRifleM54CExt", root).Length;
+                var supplies = FindItems("CMFirstAidKitFilled", root).Length;
+                await server.WaitPost(() =>
+                {
+                    transform.SetCoordinates(spitter, Site(66, 3));
+                    transform.SetCoordinates(victim, Site(62, 3));
+                    manager.GetComponent<PveRaidMapComponent>(root).NextScan = default;
+                    server.System<DamageableSystem>().TryChangeDamage(core,
+                        new DamageSpecifier { DamageDict = { ["Blunt"] = 250 } }, ignoreResistances: true);
+                });
+                await pair.RunSeconds(1);
+                await server.WaitAssertion(() =>
+                {
+                    var hunter = manager.GetComponent<PveHunterComponent>(spitter);
+                    Assert.That(hunter.Aiming, Is.True);
+                    Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(spitter), Is.False);
+                    Assert.That(manager.GetComponent<DamageableComponent>(victim).TotalDamage, Is.GreaterThan(acidBefore),
+                        "A clear four-tile spit must hit without a melee rush");
+                    Assert.That(manager.EntityExists(core), Is.False);
+                    Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
+                    Assert.That(FindItems("CMFirstAidKitFilled", root), Has.Length.EqualTo(supplies + 1));
+                    transform.SetCoordinates(victim, targets[1]);
                 });
             }
             if (contract == "ambush")
@@ -1404,7 +1408,7 @@ public sealed class PveStagingTest
                     Assert.That(raids.TryCall(team[1]), Is.True);
             });
             var operation = server.EntMan.GetComponent<PveRaidMapComponent>(root);
-            var enemies = FindItems("RMCPvERunner", root);
+            var enemies = operation.Patrols.Select(p => p.Mob).ToArray();
             if (colony)
                 await Select(await OpenPanel(FindItems("PveCall", root).Single()), "flight");
             await pair.RunSeconds(3);
