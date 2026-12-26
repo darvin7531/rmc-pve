@@ -25,19 +25,47 @@ assert '- proto: SpawnPointLatejoin\n' in world
 assert hub['mapPath'] == '/Maps/_RMCPvE/waypoint.yml'
 for service in ('Arms', 'Ammo', 'Mods', 'Gear', 'Med', 'Food', 'Ops', 'BriefingTable', 'Locker', 'RangeTarget', 'Launch'):
     assert f'- proto: Pve{service}\n' in world, service
-# Keep the waiting areas in a single row between the two through routes.
+# Check fixtures on the actual Waypoint grid, including objects sharing a tile.
 waypoint = yaml.load(world, Loader=yaml.BaseLoader)
 uids = [e['uid'] for group in waypoint['entities'] for e in group['entities']]
 assert len(set(uids)) == len(uids) == int(waypoint['meta']['entityCount'])
+cells = {}
 for group in waypoint['entities']:
-    if group['proto'] not in ('RMCBenchLeft', 'RMCBenchRight', 'RMCPlanter', 'RMCPlanterAlt',
-                              'CMPottedPlant27', 'RMCWaterCooler'):
+    name = group['proto']
+    if not name:
         continue
     for entity in group['entities']:
-        pos = next(c['pos'] for c in entity['components'] if c['type'] == 'Transform')
-        _, y = map(float, pos.split(','))
-        if 12 <= y < 16:
-            assert y == 14.5, f"Waypoint: {group['proto']} at {pos} is off the seating row"
+        tr = next(c for c in entity['components'] if c['type'] == 'Transform')
+        x, y = map(float, tr['pos'].split(','))
+        assert tr['parent'] == '2' and x % 1 == y % 1 == 0.5, (name, tr)
+        cell = cells.setdefault((int(x), int(y)), {})
+        assert name not in cell, (name, tr)
+        cell[name] = tr.get('rot', '0')
+        if name in ('RMCBenchLeft', 'RMCBenchRight', 'RMCPlanter', 'RMCPlanterAlt',
+                    'CMPottedPlant27', 'RMCWaterCooler') and 12 <= y < 16:
+            assert y == 14.5, f"Waypoint: {name} at {tr['pos']} is off the seating row"
+
+# The tube occupies the facing edge of its support, with the emitter in the next tile.
+faces = {'0': (0, -1), '3.141592653589793 rad': (0, 1),
+         '1.5707963267948966 rad': (1, 0), '-1.5707963267948966 rad': (-1, 0)}
+assert any('PveWaypointWallLight' in cell for cell in cells.values())
+for (x, y), cell in cells.items():
+    assert 'PveDeckLight' not in cell, (x, y)
+    if 'PveWaypointWallLight' in cell:
+        assert len(cell) == 2 and any(n.startswith(('CMWall', 'CMAlamoWall')) for n in cell), (x, y, cell)
+        dx, dy = faces[cell['PveWaypointWallLight']]
+        front = x + dx, y + dy
+        assert front not in cells, (x, y, front, cells.get(front))
+    if 'RMCBannerCM' in cell:
+        # The visible cloth spans its anchor and the tile to the west.
+        assert all('CMWallMetalAlmayer' in cells.get((i, y), {}) for i in (x - 1, x)), (x, y)
+    if 'RMCBenchLeft' in cell:
+        assert 'RMCBenchRight' in cells.get((x + 1, y), {}), (x, y)
+    if 'CMSeatPassenger' in cell or 'LandingZoneLightOne' in cell:
+        name = 'CMSeatPassenger' if 'CMSeatPassenger' in cell else 'LandingZoneLightOne'
+        assert faces[cell[name]] == ((1, 0) if x < 24 else (-1, 0)), (name, x, y)
+    if any(n.startswith('RMCProp') and 'Computer' in n for n in cell):
+        assert any(n.startswith('CMTable') for n in cell), (x, y, cell)
 station = hub['stations']['Waypoint']
 assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']

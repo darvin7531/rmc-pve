@@ -78,7 +78,10 @@
     service: Launch
   - type: Sprite
     sprite: _RMC14/Structures/Machines/computer.rsi
-    state: shuttle
+    layers:
+    - sprite: _RMC14/Structures/Furniture/Tables/black.rsi
+      state: full
+    - state: shuttle
 
 - type: entity
   parent: PveTerminal
@@ -141,6 +144,21 @@
     radius: 8
     energy: 1.15
     softness: 1
+
+- type: entity
+  parent: PveDeckLight
+  id: PveWaypointWallLight
+  name: настенный светильник
+  components:
+  - type: Sprite
+    drawdepth: WallMountedItems
+    layers:
+    - state: bslight1
+      shader: unshaded
+  - type: PointLight
+    # Rotate the emitter with the tube, just beyond the wall occluder.
+    offset: 0, -0.56
+    energy: 0.85
 
 - type: entity
   abstract: true

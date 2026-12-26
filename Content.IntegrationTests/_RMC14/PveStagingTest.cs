@@ -1238,7 +1238,22 @@ public sealed class PveStagingTest
                         Assert.That(turf.TryGetTileRef(site, out var tile) && !turf.IsSpace(tile.Value) &&
                             !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Waypoint aisle blocked at {site}");
                     }
-                    for (var y = 5; y <= 24; y++) CheckAisle(24, y);
+                    foreach (var lamp in FindItems("PveWaypointWallLight", hubMap))
+                    {
+                        var mount = server.EntMan.GetComponent<TransformComponent>(lamp);
+                        var light = server.EntMan.GetComponent<Robust.Server.GameObjects.PointLightComponent>(lamp);
+                        var source = mount.LocalPosition + mount.LocalRotation.RotateVec(light.Offset);
+                        Assert.That(mount.Anchored, Is.True);
+                        CheckAisle((int)source.X, (int)source.Y);
+                    }
+                    for (var y = 5; y <= 28; y++) CheckAisle(24, y);
+                    for (var y = 25; y <= 28; y++)
+                    {
+                        CheckAisle(23, y);
+                        CheckAisle(25, y);
+                    }
+                    CheckAisle(15, 14);
+                    CheckAisle(33, 14);
                     for (var x = 22; x <= 26; x++)
                     {
                         CheckAisle(x, 2);
