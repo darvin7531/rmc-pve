@@ -43,7 +43,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path('Content.Client/Entry/EntryPoint.cs')
-          text = 'using SixLabors.ImageSharp;\nusing Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
+          text = 'using Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
           text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
           text = text.replace('public override void Update(', '''private int _frame;
                   private PveTerminalWindow? _sample;
@@ -69,11 +69,7 @@ jobs:
                               data.Skip(4).Select(row => row.Split((char)31)).ToArray()));
                       }
                       if ((frame - 30) % 18 == 11)
-                          IoCManager.Resolve<IClyde>().Screenshot(ScreenshotType.Final, image =>
-                          {
-                              using var file = _resourceManager.UserData.Open(new ResPath("/" + name + ".png"), System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None);
-                              image.SaveAsPng(file);
-                          });
+                          _logManager.GetSawmill("panel").Info("CAPTURE_" + name);
                   }
                   public override void Update(''')
           p.write_text(text)
@@ -132,8 +128,17 @@ jobs:
           PY
           mkdir -p "$RUNNER_TEMP/screens"
           export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
-          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' dotnet RobustToolbox/bin/Client/Robust.Client.dll --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720
-          find "$HOME" "$PWD/bin" "$PWD/RobustToolbox/bin" -type f -name Gear.png -printf '%h\n' | while read -r dir; do cp "$dir"/*.png "$RUNNER_TEMP/screens/"; done
+          cat > "$RUNNER_TEMP/record.sh" <<'SH'
+          set -eo pipefail
+          dotnet RobustToolbox/bin/Client/Robust.Client.dll --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
+              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}.png"
+            fi
+          done
+          SH
+          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
+          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' bash "$RUNNER_TEMP/record.sh"
           test -f "$RUNNER_TEMP/screens/Gear.png"
       - uses: actions/upload-artifact@v4
         if: always()
