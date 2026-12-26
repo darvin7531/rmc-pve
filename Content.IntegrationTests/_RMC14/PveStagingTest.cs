@@ -1177,6 +1177,13 @@ public sealed class PveStagingTest
             var raids = server.System<PveRaidSystem>();
             var transform = server.System<SharedTransformSystem>();
             var homes = team.Select(uid => server.EntMan.GetComponent<TransformComponent>(uid).Coordinates).ToArray();
+            void EquipMarine(EntityUid marine, string? suit)
+            {
+                var gear = server.System<InventorySystem>();
+                Assert.That(gear.SpawnItemInSlot(marine, "jumpsuit", "JumpsuitMarine"), Is.True);
+                if (suit != null)
+                    Assert.That(gear.SpawnItemInSlot(marine, "outerClothing", suit), Is.True);
+            }
             void Order(int i, params string[] args) => host.AvailableCommands["pveraid"].Execute(
                 new ConsoleShell(host, peers[i], false), string.Join(" ", args), args);
             await server.WaitPost(() =>
@@ -1568,9 +1575,7 @@ public sealed class PveStagingTest
                 var apMags = FindItems("CMMagazineRifleM54CAP", root).Length;
                 await server.WaitPost(() =>
                 {
-                    var gear = server.System<InventorySystem>();
-                    Assert.That(gear.SpawnItemInSlot(victim, "jumpsuit", "JumpsuitMarine"), Is.True);
-                    Assert.That(gear.SpawnItemInSlot(victim, "outerClothing", "CMArmorM3Heavy"), Is.True);
+                    EquipMarine(victim, "CMArmorM3Heavy");
                     transform.SetCoordinates(spitter, Site(66, 3));
                     transform.SetCoordinates(victim, Site(62, 3));
                     manager.GetComponent<PveRaidMapComponent>(root).NextScan = default;
@@ -1593,7 +1598,6 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(victim, targets[1]);
 
                     // Resolve actual light attacks on LV-624, separately from leaps and acid.
-                    var gear = server.System<InventorySystem>();
                     var melee = server.System<SharedMeleeWeaponSystem>();
                     foreach (var caste in new[] { "RMCPvERunner", "RMCPvEDrone", "RMCPvEDefender", "RMCPvESpitter" })
                     {
@@ -1601,9 +1605,7 @@ public sealed class PveStagingTest
                         foreach (var suit in new[] { null, "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy" })
                         {
                             var marine = manager.SpawnEntity("CMMobHuman", Site(8, 8));
-                            Assert.That(gear.SpawnItemInSlot(marine, "jumpsuit", "JumpsuitMarine"), Is.True);
-                            if (suit != null)
-                                Assert.That(gear.SpawnItemInSlot(marine, "outerClothing", suit), Is.True);
+                            EquipMarine(marine, suit);
                             var xeno = manager.SpawnEntity(caste, Site(8, 9));
                             server.System<SharedCombatModeSystem>().SetInCombatMode(xeno, true);
                             Assert.That(melee.AttemptLightAttack(xeno, xeno, manager.GetComponent<MeleeWeaponComponent>(xeno), marine), Is.True, caste);
@@ -1623,6 +1625,9 @@ public sealed class PveStagingTest
                 {
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
                     Assert.That(FindItems("RMCPvERunner", root), Is.Empty);
+                    // The squad takes the ambush without firing back before testing evacuation.
+                    foreach (var member in team)
+                        EquipMarine(member, "CMArmorM3Heavy");
                 });
                 await pair.RunSeconds(7);
                 await server.WaitAssertion(() =>
@@ -1633,8 +1638,13 @@ public sealed class PveStagingTest
                     Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
                 });
                 await pair.RunSeconds(5);
-                await server.WaitAssertion(() => Assert.That(team.Any(uid =>
-                    server.EntMan.GetComponent<DamageableComponent>(uid).TotalDamage > 0), Is.True, "Runners must attack the deployed squad"));
+                await server.WaitAssertion(() =>
+                {
+                    var hits = team.Select(uid => server.EntMan.GetComponent<DamageableComponent>(uid)
+                        .Damage.DamageDict.GetValueOrDefault("Slash")).ToArray();
+                    TestContext.Out.WriteLine($"PvE claws: ambush vs heavy squad: {string.Join(", ", hits)}");
+                    Assert.That(hits.Any(damage => damage >= 4), Is.True, "Runners must injure armored marines");
+                });
             }
             await server.WaitPost(() =>
             {
