@@ -221,6 +221,8 @@ public sealed partial class PveRaidSystem
         void Add(string label, string action, string value = "") => rows.Add([label, action, value]);
         var result = "";
         var heading = "";
+        string? contract = null;
+        var canPlan = false;
         string brief;
         switch (service)
         {
@@ -232,6 +234,8 @@ public sealed partial class PveRaidSystem
                     "Отстегнитесь и встаньте в проходе. Груз положите в шкафы или на пол прохода.\nПосле 30 с без связи боец останется на планете.";
                 if (!call && Transform(user).MapUid is { } sector && TryComp(sector, out PveRaidMapComponent? flight) && flight.Alamo is { } ship)
                 {
+                    if (flight.Contract == "hive")
+                        heading = flight.CoreDestroyed ? "Ядро уничтожено" : "Ядро цело · вылет без награды";
                     foreach (var passenger in flight.Accounts.Keys)
                     {
                         if (!MustWait(sector, flight, passenger))
@@ -273,6 +277,8 @@ public sealed partial class PveRaidSystem
             case PveService.Ops:
             case PveService.Launch:
                 var aboard = service == PveService.Launch;
+                if (action == "contract" && aboard && value != "lv624")
+                    return;
                 if (action is "invite" or "join" or "contract" or "leave" or "ready" or "unready")
                 {
                     if (!SquadOrder(user, action is "invite" or "join" or "contract" ? [action, value] : [action]))
@@ -291,10 +297,16 @@ public sealed partial class PveRaidSystem
                     }
                     result = "Соберитесь в проходе и подтвердите готовность.";
                 }
-                heading = ContractName(squad?.Contract ?? "lv624");
-                brief = squad == null ? "Заберите красный диск из архива и вернитесь к северному ангару. Награда на отряд: аптечка." :
-                    aboard ? "Встаньте между пультами. Не садитесь в кресла." :
-                    "Подтвердите готовность и идите прямо на север, к корме «Аламо».";
+                contract = squad?.Contract;
+                canPlan = !aboard && leader;
+                heading = !aboard && squad == null ? "LV-624  /  Южная колония" : ContractName(contract ?? "lv624");
+                brief = (aboard, squad == null) switch
+                {
+                    (true, true) => "Быстрый вылет в архив. Другие задания доступны на тактическом столе в зале брифинга.",
+                    (true, false) => "Встаньте между пультами. Не садитесь в кресла.",
+                    (false, true) => "Нажмите на цель слева и примите задание или вступите в отряд.",
+                    _ => "Подтвердите готовность и идите на север к корме «Аламо».",
+                };
                 if (squad != null)
                 {
                     var boarded = true;
@@ -322,17 +334,17 @@ public sealed partial class PveRaidSystem
                         continue;
                     if (!_squads.TryGetValue(target, out var other))
                     {
-                        if (leader && (squad == null || squad.Members.Count < 4))
+                        if (leader && (squad != null ? squad.Members.Count < 4 : aboard))
                         {
                             var sent = squad?.Invitations.Contains(target) == true;
                             Add(player.Name, sent ? "invited" : "invite", player.Name);
                         }
                     }
                     else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user))
-                        Add(player.Name, "join", player.Name);
+                        Add($"{player.Name}  ·  {ContractName(other.Contract)}", "join", player.Name);
                 }
-                if (leader && squad == null)
-                    Add("Выбрать LV-624", "contract", "lv624");
+                if (aboard && squad == null)
+                    Add("Выбрать архив", "contract", "lv624");
                 break;
             default:
                 if (service == PveService.Med)
@@ -364,12 +376,13 @@ public sealed partial class PveRaidSystem
                 break;
         }
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,
-            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray()), user);
+            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray(), contract, canPlan), user);
     }
 
     private static string ContractName(string contract) => contract switch
     {
-        "lv624" => "LV-624  /  Южная колония",
+        "lv624" => "LV-624  /  Архив",
+        "hive" => "LV-624  /  Улей",
         "ambush" => "Засада  /  Диск · контакт через 12 секунд",
         "disk" => "Учебная зона  /  Первый вылет · диск без боя",
         _ => "Свободная высадка  /  Без награды",

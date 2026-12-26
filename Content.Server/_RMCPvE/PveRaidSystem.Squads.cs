@@ -47,8 +47,12 @@ public sealed partial class PveRaidSystem
         if (squad == null)
             return;
 
-        var outcome = raid.FlightLog == null ? "cmd-pveraid-free" :
-            raid.LogDelivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost";
+        var outcome = raid.Contract switch
+        {
+            "hive" => raid.RewardIssued ? "cmd-pveraid-core-success" : "cmd-pveraid-core-failed",
+            "free" => "cmd-pveraid-free",
+            _ => raid.RewardIssued ? "cmd-pveraid-delivered" : "cmd-pveraid-lost",
+        };
         Notify(squad.Members, Loc.GetString("cmd-pveraid-report", ("count", squad.Members.Count),
             ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", Loc.GetString(outcome))));
     }
@@ -134,8 +138,8 @@ public sealed partial class PveRaidSystem
         _squads.TryGetValue(uid, out var squad);
         switch (args)
         {
-            case ["contract", "disk" or "free" or "ambush" or "lv624"] when squad == null || squad.Members[0] == uid:
-                if (!TrainingEnabled && args[1] != "lv624")
+            case ["contract", "disk" or "free" or "ambush" or "lv624" or "hive"] when squad == null || squad.Members[0] == uid:
+                if (!TrainingEnabled && args[1] is not ("lv624" or "hive"))
                     return false;
                 squad ??= _squads[uid] = new Squad(uid, args[1]);
                 squad.Contract = args[1];

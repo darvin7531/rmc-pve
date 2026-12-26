@@ -46,6 +46,11 @@ public sealed class PveTerminalWindow : DefaultWindow
     public bool Loaded => _panel != null;
     private PvePanel? _panel;
     private string? _category;
+    private PveMissionMap? _map;
+    private readonly Button _accept = new() { MinHeight = 32, HorizontalExpand = true };
+    private readonly Label _objective = new();
+    private readonly RichTextLabel _orders = new();
+    private bool _assault;
     private readonly BoxContainer _body = Column();
     private readonly Label _heading = new();
     private readonly RichTextLabel _briefing = new();
@@ -85,8 +90,66 @@ public sealed class PveTerminalWindow : DefaultWindow
         Contents.AddChild(_body);
     }
 
+    private void BuildBriefing()
+    {
+        MinSize = new(746, 412);
+        SetSize = new(800, 438);
+        var chart = Column();
+        chart.HorizontalExpand = false;
+        chart.SetWidth = 398;
+        _map = new PveMissionMap { SetHeight = 256, HorizontalExpand = true };
+        _map.Selected += Preview;
+        _objective.FontColorOverride = Color.FromHex("#FFCA68");
+        _objective.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        _orders.HorizontalExpand = true;
+        chart.AddChild(_map);
+        chart.AddChild(_objective);
+        chart.AddChild(_orders);
+        _accept.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+        _accept.OnPressed += _ => OnOrder?.Invoke("contract", _assault ? "hive" : "lv624");
+        chart.AddChild(_accept);
+
+        var roster = Column();
+        _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        _heading.FontColorOverride = Color.FromHex("#8ADDEB");
+        roster.AddChild(_heading);
+        roster.AddChild(_briefing);
+        _scroll.AddChild(_choices);
+        roster.AddChild(_scroll);
+        roster.AddChild(_result);
+        roster.AddChild(_actions);
+        _body.AddChild(new BoxContainer
+        {
+            VerticalExpand = true,
+            SeparationOverride = 14,
+            Children = { chart, roster },
+        });
+    }
+
+    private void Preview(bool assault)
+    {
+        _assault = assault;
+        _map!.Preview(assault);
+        _objective.Text = assault ? "Штурм улья   /   Высокий риск" : "Вывоз диска   /   Средний риск";
+        _orders.SetMessage(assault
+            ? "Разрушьте ядро в восточном улье и вернитесь к маяку. Награда отряду: 2 аптечки."
+            : "Заберите красный диск в архиве и вывезите его на «Аламо». Награда отряду: 1 аптечка.");
+        var active = _panel!.Contract == (assault ? "hive" : "lv624");
+        _accept.Disabled = active || !_panel.CanPlan;
+        _accept.Text = active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :
+            assault ? "Принять: Улей" : "Принять: Архив";
+        _accept.ToolTip = !active && _panel.Contract != null && _panel.CanPlan
+            ? "Смена задания сбросит готовность всего отряда" : null;
+    }
+
     private void BuildLayout(PvePanel panel)
     {
+        _heading.Orphan();
+        if (panel.Service == PveService.Ops)
+        {
+            BuildBriefing();
+            return;
+        }
         var locker = panel.Service == PveService.Locker;
         var shop = panel.Rows.Any(r => r.Length == 6);
         var accent = panel.Service switch
@@ -96,7 +159,6 @@ public sealed class PveTerminalWindow : DefaultWindow
             PveService.Food => "#F1B493",
             _ => "#8ADDEB",
         };
-        _heading.Orphan();
         _heading.FontColorOverride = Color.FromHex(accent);
         _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
         BoxContainer summary = shop ? new BoxContainer { SeparationOverride = 14 } : Column();
@@ -157,9 +219,15 @@ public sealed class PveTerminalWindow : DefaultWindow
             _result.SetMessage(panel.Result, Color.FromHex("#FFD18D"));
             _result.Visible = true;
         }
+        var planChanged = first || _panel?.Contract != panel.Contract || _panel?.CanPlan != panel.CanPlan;
         var unchanged = _panel != null && _panel.Rows.Length == panel.Rows.Length &&
             _panel.Rows.Zip(panel.Rows).All(pair => pair.First.SequenceEqual(pair.Second));
         _panel = panel;
+        if (_map != null && planChanged)
+        {
+            _result.Visible = false;
+            Preview(panel.Contract == "hive");
+        }
         if (unchanged)
             return;
 
@@ -170,7 +238,7 @@ public sealed class PveTerminalWindow : DefaultWindow
             MinHeight = 320;
             SetHeight = panel.Rows.Length <= 2 ? 320 : 432;
         }
-        else if (panel.Service is PveService.Ops or PveService.Launch)
+        else if (panel.Service == PveService.Launch)
             SetHeight = Math.Min(424, 210 + 42 * panel.Rows.Length);
 
         Populate(panel.Rows);

@@ -116,7 +116,9 @@ public sealed partial class PveRaidSystem
         while (raid.Placement < _placements.Count && WithinBudget(start))
         {
             var (id, pos) = _placements[raid.Placement];
-            Spawn(id, new EntityCoordinates(root, pos));
+            var placed = Spawn(id, new EntityCoordinates(root, pos));
+            if (raid.Contract == "hive" && id == "RMCPvEBroodCore")
+                AddComp<PveStrikeTargetComponent>(placed);
             raid.Placement++;
         }
         if (raid.Placement == _placements.Count && WithinBudget(start))
@@ -130,10 +132,10 @@ public sealed partial class PveRaidSystem
                 [new(22, -7)] = "Лаборатория",
                 [new(-6, -20)] = "Погрузка",
                 [new(39, -10)] = "Медпункт",
-                [new(42, -29)] = "Архив · диск",
+                [new(42, -29)] = raid.Contract == "hive" ? "Архив" : "Архив · диск",
                 [new(54, 10)] = "Пост",
                 [new(54, -24)] = "Склад",
-                [new(70, -7)] = "Улей",
+                [new(70, -7)] = raid.Contract == "hive" ? "Цель · ядро" : "Улей",
                 [new(70, -23)] = "Гнёзда",
             });
             StartPatrols(root, raid);

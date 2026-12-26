@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using Content.Server.GameTicking;
+using Content.Shared.Destructible;
 using Content.Server.Mind;
 using Content.Server.Shuttles.Systems;
 using Content.Shared.Ghost;
@@ -26,6 +27,9 @@ using Robust.Shared.Utility;
 namespace Content.Server._RMCPvE;
 
 [RegisterComponent]
+public sealed partial class PveStrikeTargetComponent : Component;
+
+[RegisterComponent]
 public sealed partial class PveRaidMapComponent : Component
 {
     public readonly Dictionary<EntityUid, EntityCoordinates> Homes = new();
@@ -41,7 +45,8 @@ public sealed partial class PveRaidMapComponent : Component
     public EntityCoordinates? Contact;
     public TimeSpan ForgetAt;
     public TimeSpan NextScan;
-    public bool LogDelivered;
+    public bool CoreDestroyed;
+    public bool RewardIssued;
     public bool Unloading;
     public EntityUid? Alamo;
     public readonly List<EntityUid> HangarDoors = new();
@@ -77,6 +82,16 @@ public sealed partial class PveRaidSystem : EntitySystem
         InitializeSquads();
         SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
         SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
+        SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnCoreDestroyed);
+    }
+
+    private void OnCoreDestroyed(EntityUid uid, PveStrikeTargetComponent target, DestructionEventArgs args)
+    {
+        if (!TryComp(Transform(uid).MapUid, out PveRaidMapComponent? raid) || raid.Closed || raid.CoreDestroyed)
+            return;
+
+        raid.CoreDestroyed = true;
+        Notify(raid.Accounts.Keys, Loc.GetString("cmd-pveraid-core-destroyed"));
     }
 
     private bool CanTravel(EntityUid marine) => HasComp<ActorComponent>(marine) &&
@@ -106,7 +121,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
 
         var contract = squad?.Contract ?? DefaultContract;
-        var colony = contract == "lv624";
+        var colony = contract is "lv624" or "hive";
         if (!TryStart(hub, out var root, colony, stream: true))
             return false;
 
@@ -125,7 +140,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
         }
 
-        if (colony || squad?.Contract is "disk" or "ambush")
+        if (contract is "lv624" or "disk" or "ambush")
         {
             var site = colony ? new EntityCoordinates(root, 42.5f, -28.5f) : new EntityCoordinates(root, 2.5f, 2.5f);
             if (!ClearTile(site))
@@ -151,7 +166,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         if (colony)
         {
             state.Placement = 0;
-            Notify(members, Loc.GetString("cmd-pveraid-lv624"));
+            Notify(members, Loc.GetString(contract == "hive" ? "cmd-pveraid-strike" : "cmd-pveraid-lv624"));
         }
         else if (squad?.Contract == "ambush")
         {
@@ -345,19 +360,33 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     private void PrepareReward(PveRaidMapComponent raid, EntityUid transit)
     {
-        if (raid.LogDelivered || raid.FlightLog is not { } disk || !Exists(disk) || Transform(disk).MapUid != transit)
+        if (raid.RewardIssued)
             return;
 
-        var root = disk;
-        while (_containers.TryGetContainingContainer(root, out var container) && !raid.Cargo.Contains(root))
-            root = container.Owner;
-        if (!raid.Cargo.Contains(root) && !raid.Homes.ContainsKey(root))
-            return;
+        if (raid.Contract == "hive")
+        {
+            if (!raid.CoreDestroyed)
+                return;
+        }
+        else
+        {
+            if (raid.FlightLog is not { } disk || !Exists(disk) || Transform(disk).MapUid != transit)
+                return;
 
-        raid.Cargo.Remove(disk);
-        Del(disk);
-        raid.Cargo.Add(Spawn("CMFirstAidKitFilled", new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f)));
-        raid.LogDelivered = true;
+            var root = disk;
+            while (_containers.TryGetContainingContainer(root, out var container) && !raid.Cargo.Contains(root))
+                root = container.Owner;
+            if (!raid.Cargo.Contains(root) && !raid.Homes.ContainsKey(root))
+                return;
+
+            raid.Cargo.Remove(disk);
+            Del(disk);
+        }
+
+        var kits = raid.Contract == "hive" ? 2 : 1;
+        for (var i = 0; i < kits; i++)
+            raid.Cargo.Add(Spawn("CMFirstAidKitFilled", new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f)));
+        raid.RewardIssued = true;
     }
 
     public override void Update(float frameTime)

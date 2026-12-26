@@ -30,13 +30,44 @@
 - type: entity
   parent: PveTerminal
   id: PveOps
-  name: Центр операций
+  name: Пульт операций
   components:
   - type: PveTerminal
     service: Ops
   - type: Sprite
     sprite: _RMC14/Structures/Machines/computer.rsi
     state: map
+
+# Center the 3x2 footprint on the operator so either side is within reach.
+- type: entity
+  parent: PveTerminal
+  id: PveBriefingTable
+  name: Тактический стол
+  description: Откройте карту LV-624, выберите цель и соберите отряд. На борт «Аламо» ведёт проход на север.
+  components:
+  - type: PveTerminal
+    service: Ops
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/large_map_table.rsi
+    offset: 0, 0.5
+    drawdepth: Objects
+    layers:
+    - state: maptable
+    - state: maptable-on
+      shader: unshaded
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape:
+          !type:PhysShapeAabb
+          bounds: "-1.4,-0.4,1.4,1.4"
+        density: 60
+        mask: [MachineMask]
+        layer: [MidImpassable, LowImpassable]
+  - type: PointLight
+    color: "#60DBDE"
+    radius: 3.5
+    energy: 1.3
 
 - type: entity
   parent: PveTerminal

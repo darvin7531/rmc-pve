@@ -1089,7 +1089,7 @@ public sealed class PveStagingTest
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
                 operations = await Visit("PveBriefingTable");
                 await pair.Client.WaitAssertion(() => Click("Улей"));
-                await pair.RunTicksSync(3);
+                await pair.RunSeconds(1);
                 await pair.Client.WaitAssertion(() => Click("Принять: Улей"));
                 await pair.RunTicksSync(12);
                 await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
@@ -1478,6 +1478,7 @@ public sealed class PveStagingTest
                     Assert.That(manager.GetComponent<DamageableComponent>(victim).TotalDamage, Is.GreaterThan(acidBefore),
                         "A clear four-tile spit must hit without a melee rush");
                     Assert.That(manager.EntityExists(core), Is.False);
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).CoreDestroyed, Is.EqualTo(assault));
                     Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
                     Assert.That(FindItems("CMFirstAidKitFilled", root), Has.Length.EqualTo(supplies + 1));
                     transform.SetCoordinates(victim, targets[1]);
