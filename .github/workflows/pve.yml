@@ -52,6 +52,7 @@ jobs:
                       if (!_resourceManager.ContentFileExists(new ResPath("/Gear.panel"))) return;
                       string[] names = ["Gear", "Ops", "Launch", "Mods", "Locker", "Med", "Call", "Return"];
                       var frame = _frame++;
+                      if (frame == 10) _baseClient.StartSinglePlayer();
                       if (frame < 30) return;
                       var index = (frame - 30) / 18;
                       if (index >= names.Length) { _gameController.Shutdown("Screens saved"); return; }
