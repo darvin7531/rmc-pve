@@ -25,7 +25,7 @@ assert '- proto: SpawnPointLatejoin\n' in world
 assert hub['mapPath'] == '/Maps/_RMCPvE/waypoint.yml'
 for service in ('Arms', 'Ammo', 'Mods', 'Gear', 'Med', 'Food', 'Ops', 'Locker', 'RangeTarget', 'Launch'):
     assert f'- proto: Pve{service}\n' in world, service
-# Keep the waiting areas on the dark strip, not on the two light walkway rows.
+# Keep the waiting areas in a single row between the two through routes.
 waypoint = yaml.load(world, Loader=yaml.BaseLoader)
 uids = [e['uid'] for group in waypoint['entities'] for e in group['entities']]
 assert len(set(uids)) == len(uids) == int(waypoint['meta']['entityCount'])

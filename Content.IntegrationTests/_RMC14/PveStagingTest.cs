@@ -1172,14 +1172,15 @@ public sealed class PveStagingTest
                     for (var y = 13; y <= 16; y++)
                     for (var x = 16; x <= 32; x++)
                         CheckAisle(x, y);
-                    for (var x = 7; x <= 40; x++)
+                    for (var x = 7; x <= 40; x++) CheckAisle(x, 7);
+                    for (var x = 1; x <= 46; x++)
                     {
-                        CheckAisle(x, 7);
                         CheckAisle(x, 12);
+                        CheckAisle(x, 13);
+                        CheckAisle(x, 15);
                     }
                     for (var y = 7; y <= 29; y++) CheckAisle(40, y);
                     for (var y = 7; y <= 20; y++) CheckAisle(7, y);
-                    for (var x = 7; x <= 40; x++) CheckAisle(x, 15);
                     for (var x = 8; x <= 13; x++) CheckAisle(x, 4);
                     for (var x = 18; x <= 30; x++) CheckAisle(x, 9);
                     for (var x = 35; x <= 45; x++) CheckAisle(x, 6);
