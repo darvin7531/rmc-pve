@@ -867,7 +867,7 @@ public sealed class PveStagingTest
             void Toggle()
             {
                 var action = new OpenTacticalMapActionEvent { Performer = user };
-                server.EntMan.EventBus.RaiseLocalEvent(user, ref action);
+                server.EntMan.EventBus.RaiseLocalEvent(user, action);
             }
             await server.WaitPost(Toggle);
             await pair.RunSeconds(1);
