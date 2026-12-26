@@ -64,6 +64,7 @@ using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
+using Robust.Shared.Input;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Content.Shared.Light.Components;
@@ -835,6 +836,21 @@ public sealed class PveStagingTest
         Content.Client._RMCPvE.PveTerminalWindow PanelWindow() => windows.WindowRoot.Children
             .OfType<Content.Client._RMCPvE.PveTerminalWindow>().Single(w => w.IsOpen);
 
+        void Click(string text)
+        {
+            var button = Controls(PanelWindow().Contents).OfType<Button>().Single(b => b.VisibleInTree && b.Text == text);
+            Assert.That(button.Disabled, Is.False, text);
+            var center = button.GlobalPixelPosition + button.PixelSize / 2;
+            foreach (var state in new[] { BoundKeyState.Down, BoundKeyState.Up })
+            {
+                var args = new GUIBoundKeyEventArgs(EngineKeyFunctions.UIClick, state,
+                    new ScreenCoordinates(center, WindowId.Main), true, default, default);
+                var handler = typeof(BaseButton).GetMethod($"KeyBind{state}",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                handler.Invoke(button, [args]);
+            }
+        }
+
         async Task<BoundUserInterface> OpenPanel(EntityUid terminal)
         {
             await pair.RunTicksSync(10);
@@ -991,10 +1007,58 @@ public sealed class PveStagingTest
                 });
                 await Select(medic, "sell");
                 Assert.That(Cash(), Is.EqualTo(500));
+                await pair.Client.WaitAssertion(() => Click("Аптечки"));
+                await pair.RunTicksSync(4);
+                await pair.Client.WaitAssertion(() => Click("По бюджету"));
+                await pair.RunTicksSync(4);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    Assert.That(controls.OfType<EntityPrototypeView>().Any(c => c.VisibleInTree), Is.False);
+                    Assert.That(controls.OfType<Label>().Any(l => l.VisibleInTree && l.Text == "Нет товаров по бюджету"), Is.True);
+                    Click("Сбросить");
+                    Assert.That(controls.OfType<Button>().Any(b => b.VisibleInTree && b.Disabled && b.Text == "Купить  $1000"), Is.True);
+                });
                 await Select(medic, "issue", "CMFirstAidKitFilled");
                 Assert.That(Cash(), Is.EqualTo(500), "Do not sell on credit");
                 Assert.That(deckHands.EnumerateHeld(user).Count(), Is.EqualTo(1));
                 var mods = await Visit("PveMods", -2);
+                var display = pair.Client.ResolveDependency<IConfigurationManager>();
+                var scale = display.GetCVar(Robust.Shared.CVars.DisplayUIScale);
+                foreach (var factor in new[] { 1f, 1.5f })
+                {
+                    await pair.Client.WaitPost(() => display.SetCVar(Robust.Shared.CVars.DisplayUIScale, factor));
+                    await pair.RunTicksSync(4);
+                    await pair.Client.WaitAssertion(() =>
+                    {
+                        var window = PanelWindow();
+                        window.Measure(new System.Numerics.Vector2(1280, 720) / factor);
+                        window.Arrange(UIBox2.FromDimensions(window.Position, window.DesiredSize));
+                        var controls = Controls(window.Contents).Where(c => c.VisibleInTree).ToArray();
+                        var view = controls.OfType<ScrollContainer>().Single(c => Controls(c).OfType<EntityPrototypeView>().Any());
+                        var icon = controls.OfType<EntityPrototypeView>().First();
+                        Assert.That(view.Height, Is.GreaterThanOrEqualTo(icon.Height + 6));
+                        Assert.That(icon.Height, Is.Positive);
+                        Assert.That(icon.GlobalPosition.Y + icon.Height, Is.LessThanOrEqualTo(view.GlobalPosition.Y + view.Height));
+                        foreach (var button in controls.OfType<Button>())
+                            Assert.That(button.GlobalPosition.X + button.Width, Is.LessThanOrEqualTo(window.GlobalPosition.X + window.Width + 1), button.Text);
+                    });
+                }
+                await pair.Client.WaitPost(() => display.SetCVar(Robust.Shared.CVars.DisplayUIScale, scale));
+                await pair.RunTicksSync(5);
+                await pair.Client.WaitAssertion(() => Click("Ствол"));
+                await pair.RunTicksSync(3);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
+                    search.SetText("Прицелы", invokeEvent: true);
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(7));
+                    search.SetText("", invokeEvent: true);
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(6));
+                });
+                await pair.Client.WaitAssertion(() => Click("Прицелы"));
+                await pair.RunTicksSync(4);
                 await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
                 Assert.That(Cash(), Is.EqualTo(400));
                 await server.WaitPost(() =>
@@ -1018,7 +1082,10 @@ public sealed class PveStagingTest
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "free");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
                 operations = await Visit("PveOps");
-                await Select(operations, "contract", contract);
+                await pair.Client.WaitAssertion(() => Click("Выбрать LV-624"));
+                await pair.RunTicksSync(12);
+                await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
+                    .Any(l => l.VisibleInTree && l.Text == "Отряд   ·   готовы 0 из 1"), Is.True));
                 await Select(operations, "invite", peers[0].Name);
             }
             else
@@ -1108,6 +1175,10 @@ public sealed class PveStagingTest
                     }
                     for (var y = 7; y <= 29; y++) CheckAisle(40, y);
                     for (var y = 7; y <= 20; y++) CheckAisle(7, y);
+                    for (var x = 7; x <= 40; x++) CheckAisle(x, 15);
+                    for (var x = 8; x <= 13; x++) CheckAisle(x, 4);
+                    for (var x = 18; x <= 30; x++) CheckAisle(x, 9);
+                    for (var x = 35; x <= 45; x++) CheckAisle(x, 6);
                     transform.SetCoordinates(team[0], new EntityCoordinates(deck, 24.5f, 24.5f));
                 });
                 var launch = await OpenPanel(console);

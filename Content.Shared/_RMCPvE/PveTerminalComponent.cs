@@ -22,8 +22,10 @@ public sealed class PveSelect(string action = "", string value = "") : BoundUser
 
 // Locker rows append a prototype to label/action/value. Shop rows also include price and category.
 [Serializable, NetSerializable]
-public sealed class PvePanel(string title, string briefing, string result, string[][] rows) : BoundUserInterfaceMessage
+public sealed class PvePanel(PveService service, string title, string heading, string briefing, string result, string[][] rows) : BoundUserInterfaceMessage
 {
+    public readonly PveService Service = service;
+    public readonly string Heading = heading;
     public readonly string Title = title;
     public readonly string Briefing = briefing;
     public readonly string Result = result;

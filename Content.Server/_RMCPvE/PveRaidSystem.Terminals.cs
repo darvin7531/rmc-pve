@@ -30,8 +30,8 @@ public sealed partial class PveRaidSystem
         [
             ("Винтовки", "RMCWeaponRifleM54CStripped", 0),
             ("Пистолеты", "CMWeaponPistolM1984", 0),
-            ("Пистолеты-пулемёты", "WeaponSMGM63", 350),
-            ("Пистолеты-пулемёты", "RMCWeaponSMGM63ExtendedFilled", 450),
+            ("ПП", "WeaponSMGM63", 350),
+            ("ПП", "RMCWeaponSMGM63ExtendedFilled", 450),
             ("Дробовики", "WeaponShotgunM42A1", 300),
             ("Дробовики", "RMCWeaponShotgunM42A2Filled", 400),
         ],
@@ -220,14 +220,16 @@ public sealed partial class PveRaidSystem
         var rows = new List<string[]>();
         void Add(string label, string action, string value = "") => rows.Add([label, action, value]);
         var result = "";
-        var brief = "Выберите предмет. Нужна свободная рука.";
+        var heading = "";
+        string brief;
         switch (service)
         {
             case PveService.Call:
             case PveService.Return:
                 var call = service == PveService.Call;
-                brief = call ? "Северный ангар  /  Встаньте между огнями.\nВызовите «Аламо» и дождитесь открытия ворот." :
-                    "Все выжившие должны стоять в проходе.\nГруз — в шкафы или на пол прохода.\nЧерез 30 с без связи боец останется на планете.";
+                heading = call ? "Северный ангар" : "Эвакуация отряда";
+                brief = call ? "Встаньте между огнями. После вызова дождитесь открытия ворот." :
+                    "Отстегнитесь и встаньте в проходе. Груз положите в шкафы или на пол прохода.\nПосле 30 с без связи боец останется на планете.";
                 if (!call && Transform(user).MapUid is { } sector && TryComp(sector, out PveRaidMapComponent? flight) && flight.Alamo is { } ship)
                 {
                     foreach (var passenger in flight.Accounts.Keys)
@@ -264,8 +266,9 @@ public sealed partial class PveRaidSystem
                             _chat.DispatchServerMessage(actor.PlayerSession, text);
                     }, (id, proto) => rows.Add([proto?.Name ?? "Предмет", "take", id.ToString("N"), proto?.ID ?? ""])))
                     result = "Хранилище недоступно";
-                brief = rows.Count == 1 ? "Шкаф пуст. Возьмите предмет в руку, чтобы сохранить его." :
-                    $"На хранении: {rows.Count - 1}    ·    Для выдачи освободите активную руку.";
+                heading = rows.Count == 1 ? "Шкаф пуст" : $"На хранении: {rows.Count - 1}";
+                brief = rows.Count == 1 ? "Возьмите в руку вещь, которую хотите оставить на базе." :
+                    "Чтобы забрать вещь, освободите активную руку.";
                 break;
             case PveService.Ops:
             case PveService.Launch:
@@ -288,16 +291,19 @@ public sealed partial class PveRaidSystem
                     }
                     result = "Соберитесь в проходе и подтвердите готовность.";
                 }
-                brief = aboard ? "Высадка  /  Соберитесь в проходе, не садитесь." : "Операции  /  После выбора идите на север в «Аламо».";
+                heading = ContractName(squad?.Contract ?? "lv624");
+                brief = squad == null ? "Заберите красный диск из архива и вернитесь к северному ангару. Награда на отряд: аптечка." :
+                    aboard ? "Встаньте между пультами. Не садитесь в кресла." :
+                    "Подтвердите готовность и идите прямо на север, к корме «Аламо».";
                 if (squad != null)
                 {
-                    brief += $"\n{ContractName(squad.Contract)}  ·  {squad.Ready.Count}/{squad.Members.Count} готовы";
                     var boarded = true;
                     foreach (var member in squad.Members)
                     {
                         var missing = aboard && !InDropship(member, Transform(ent.Owner).ParentUid);
                         boarded &= !missing;
-                        brief += $"\n{(squad.Ready.Contains(member) ? "✓" : "–")} {Username(member)}{(member == squad.Members[0] ? "  ·  лидер" : "")}{(missing ? "  ·  ждём в проходе" : "")}";
+                        var name = Username(member) + (member == squad.Members[0] ? "  ·  лидер" : "");
+                        Add(name, "member", missing ? "aisle" : squad.Ready.Contains(member) ? "ready" : "waiting");
                     }
                     var ready = squad.Ready.Contains(user);
                     var allReady = squad.Ready.SetEquals(squad.Members);
@@ -308,8 +314,6 @@ public sealed partial class PveRaidSystem
                             boarded && allReady ? "launch" : "");
                     Add("Покинуть отряд", "leave");
                 }
-                else
-                    brief += "\nВыберите задание или вступите в отряд по приглашению.";
                 foreach (var player in _players.Sessions)
                 {
                     if (player.AttachedEntity is not { } target || target == user || !CanTravel(target) ||
@@ -318,13 +322,16 @@ public sealed partial class PveRaidSystem
                     if (!_squads.TryGetValue(target, out var other))
                     {
                         if (leader && (squad == null || squad.Members.Count < 4))
-                            Add($"Пригласить  ·  {player.Name}", "invite", player.Name);
+                        {
+                            var sent = squad?.Invitations.Contains(target) == true;
+                            Add(player.Name, sent ? "invited" : "invite", player.Name);
+                        }
                     }
                     else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user))
-                        Add($"Вступить  ·  {player.Name}", "join", player.Name);
+                        Add(player.Name, "join", player.Name);
                 }
                 if (leader && squad == null)
-                    Add(ContractName("lv624"), "contract", "lv624");
+                    Add("Выбрать LV-624", "contract", "lv624");
                 break;
             default:
                 if (service == PveService.Med)
@@ -337,14 +344,16 @@ public sealed partial class PveRaidSystem
                     }
                 }
                 if (action == "issue")
-                    result = Buy(user, service, value) ? "Предмет получен" : "Не хватает денег или нет свободной руки.";
+                    result = Buy(user, service, value) ? $"Выдано: {_catalog.Index<EntityPrototype>(value).Name}" :
+                        "Проверьте баланс и освободите руку.";
                 else if (action == "sell")
                 {
                     var paid = Sell(user, service);
                     result = paid > 0 ? $"Продано за ${paid}" : "Этот предмет здесь не купят.";
                 }
                 var balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
-                brief = $"Наличные: ${balance}";
+                heading = $"Наличные: ${balance}";
+                brief = "Для выдачи нужна свободная рука";
                 if (_hands.GetActiveItem(user) is { } offered && _stash.Supported(offered) &&
                     Supplies[service].Any(s => s.Id == MetaData(offered).EntityPrototype?.ID) && ResaleValue(offered) is > 0 and var worth)
                     Add($"Продать из руки: {Name(offered)} за ${worth}", "sell");
@@ -353,12 +362,12 @@ public sealed partial class PveRaidSystem
                 break;
         }
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,
-            new PvePanel(Name(ent.Owner), brief, result, rows.ToArray()), user);
+            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray()), user);
     }
 
     private static string ContractName(string contract) => contract switch
     {
-        "lv624" => "LV-624  /  Южная колония · диск · патрули",
+        "lv624" => "LV-624  /  Южная колония",
         "ambush" => "Засада  /  Диск · контакт через 12 секунд",
         "disk" => "Учебная зона  /  Первый вылет · диск без боя",
         _ => "Свободная высадка  /  Без награды",
