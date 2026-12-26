@@ -400,6 +400,8 @@ public sealed class PveStagingTest
                     return;
                 }
 
+                Assert.That(files.Exists(new ResPath($"/pve-quests/{account.UserId:N}/disk.dat")), Is.True,
+                    "The same committed shipment must recover both payment and quest completion");
                 var originalFile = File.ReadAllText(Path.Combine(root!, "personal"));
                 Assert.That(entries, Has.Length.EqualTo(4), "Restore both held items, the worn pack and one payment");
                 var payout = entries.Single(file => files.ReadAllText(directory / file).Contains("RMCSpaceCash1"));
@@ -1104,6 +1106,7 @@ public sealed class PveStagingTest
                     foreach (var item in deckHands.EnumerateHeld(user).ToArray())
                         server.EntMan.DeleteEntity(item);
                 });
+                await Reject("pveraid", "cmd-pveraid-failed", "contract", "sweep");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "disk");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "free");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
@@ -1114,6 +1117,9 @@ public sealed class PveStagingTest
                     Assert.That(controls.OfType<Label>().Any(l => l.Text is "Эвакуация" or "Высадка"), Is.False);
                     Assert.That(PanelLabels(), Does.Contain("Диск   ·   $350"));
                     Assert.That(PanelLabels(), Does.Contain("Карта доступна"));
+                    Assert.That(PanelLabels(), Does.Contain("Зачистка   ·   $950"));
+                    Click("Зачистка   ·   $950");
+                    Assert.That(PanelLabels(), Does.Contain("Сначала: Диск"));
                     Click("Улей   ·   $700");
                 });
                 await pair.RunTicksSync(3);
@@ -1724,6 +1730,8 @@ public sealed class PveStagingTest
                     Assert.That(files.IsDir(personal) && files.DirectoryEntries(personal).Any(), Is.EqualTo(paid), session.Name);
                     if (paid)
                         Assert.That(files.DirectoryEntries(personal).Single(), Does.EndWith(".yml"));
+                    Assert.That(files.Exists(new ResPath($"/pve-quests/{session.UserId.UserId:N}/{contract}.dat")),
+                        Is.EqualTo(paid), session.Name);
                 }
                 if (casualties)
                 {
