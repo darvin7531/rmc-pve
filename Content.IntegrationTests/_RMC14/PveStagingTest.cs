@@ -28,6 +28,7 @@ using Content.Shared._RMC14.Attachable.Components;
 using Content.Shared._RMC14.Attachable.Systems;
 using Content.Shared._RMC14.CCVar;
 using Content.Shared.Containers.ItemSlots;
+using Content.Shared.Weapons.Melee;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Content.Shared.Weapons.Ranged.Systems;
@@ -40,6 +41,7 @@ using Content.Shared.Actions.Events;
 using Content.Shared.CCVar;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.FixedPoint;
+using Content.Shared.CombatMode;
 using Content.Shared.Damage;
 using Content.Shared.Explosion.Components;
 using Content.Shared.GameTicking;
@@ -1546,12 +1548,16 @@ public sealed class PveStagingTest
 
                 var spitter = FindItems("RMCPvESpitter", root).Single(uid => Pos(uid).LocalPosition.Y > 0);
                 var victim = team[1];
-                var acidBefore = manager.GetComponent<DamageableComponent>(victim).TotalDamage;
+                var wounds = manager.GetComponent<DamageableComponent>(victim).Damage;
+                var acidBefore = wounds.DamageDict.GetValueOrDefault("Heat");
                 var core = FindItems("RMCPvEBroodCore", root).Single();
                 var magazines = FindItems("CMMagazineRifleM54CExt", root).Length;
                 var apMags = FindItems("CMMagazineRifleM54CAP", root).Length;
                 await server.WaitPost(() =>
                 {
+                    var gear = server.System<InventorySystem>();
+                    Assert.That(gear.SpawnItemInSlot(victim, "jumpsuit", "JumpsuitMarine"), Is.True);
+                    Assert.That(gear.SpawnItemInSlot(victim, "outerClothing", "CMArmorM3Heavy"), Is.True);
                     transform.SetCoordinates(spitter, Site(66, 3));
                     transform.SetCoordinates(victim, Site(62, 3));
                     manager.GetComponent<PveRaidMapComponent>(root).NextScan = default;
@@ -1564,13 +1570,36 @@ public sealed class PveStagingTest
                     var hunter = manager.GetComponent<PveHunterComponent>(spitter);
                     Assert.That(hunter.Aiming, Is.True);
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(spitter), Is.False);
-                    Assert.That(manager.GetComponent<DamageableComponent>(victim).TotalDamage, Is.GreaterThan(acidBefore),
+                    Assert.That(manager.GetComponent<DamageableComponent>(victim).Damage.DamageDict.GetValueOrDefault("Heat"), Is.GreaterThan(acidBefore),
                         "A clear four-tile spit must hit without a melee rush");
                     Assert.That(manager.EntityExists(core), Is.False);
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Objectives.Single().Count, Is.EqualTo(assault ? 1 : 0));
                     Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
                     Assert.That(FindItems("CMMagazineRifleM54CAP", root), Has.Length.EqualTo(apMags + 1));
                     transform.SetCoordinates(victim, targets[1]);
+
+                    // Resolve actual light attacks on LV-624, separately from leaps and acid.
+                    var gear = server.System<InventorySystem>();
+                    var melee = server.System<SharedMeleeWeaponSystem>();
+                    foreach (var caste in new[] { "RMCPvERunner", "RMCPvEDrone", "RMCPvEDefender", "RMCPvESpitter" })
+                    {
+                        var previous = FixedPoint2.New(100);
+                        foreach (var suit in new[] { "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy" })
+                        {
+                            var marine = manager.SpawnEntity("CMMobHuman", Site(8, 8));
+                            Assert.That(gear.SpawnItemInSlot(marine, "jumpsuit", "JumpsuitMarine"), Is.True);
+                            Assert.That(gear.SpawnItemInSlot(marine, "outerClothing", suit), Is.True);
+                            var xeno = manager.SpawnEntity(caste, Site(8, 9));
+                            server.System<SharedCombatModeSystem>().SetInCombatMode(xeno, true);
+                            Assert.That(melee.AttemptLightAttack(xeno, xeno, manager.GetComponent<MeleeWeaponComponent>(xeno), marine), Is.True, caste);
+                            var slash = manager.GetComponent<DamageableComponent>(marine).Damage.DamageDict.GetValueOrDefault("Slash");
+                            TestContext.Out.WriteLine($"PvE claws: {caste} vs {suit}: {slash}");
+                            Assert.That(slash > 0 && slash < previous, Is.True, $"{caste} vs {suit}: {slash} slash");
+                            previous = slash;
+                            manager.DeleteEntity(xeno);
+                            manager.DeleteEntity(marine);
+                        }
+                    }
                 });
             }
             if (contract == "ambush")
