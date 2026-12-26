@@ -47,12 +47,14 @@ public sealed partial class PveRaidSystem
                 return;
             if (!path.Add(quest.ID))
                 throw new InvalidOperationException($"Cyclic PvE prerequisite at {quest.ID}");
-            if (!quest.ID.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ||
-                quest.QuickStart && (!quest.Repeatable || quest.Requires.Count != 0) ||
-                quest.Objectives.Count == 0 && (quest.Scenario != PveScenario.Training || quest.Reward != 0) ||
-                quest.Objectives.Count > 0 && quest.Reward <= 0 || !Loc.TryGetString(quest.Name, out _) ||
-                !Loc.TryGetString(quest.Title, out _) || !Loc.TryGetString(quest.Briefing, out _))
-                throw new InvalidOperationException($"Invalid PvE quest {quest.ID}: check ID, text, objectives, reward and quick start");
+            if (quest.ID.Length == 0 || !quest.ID.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+                throw new InvalidOperationException($"Invalid PvE quest ID: {quest.ID}");
+            if (quest.QuickStart && (quest.Scenario == PveScenario.Ambush || !quest.Repeatable || quest.Requires.Count != 0))
+                throw new InvalidOperationException($"Invalid quick start: {quest.ID}");
+            if (quest.Objectives.Count == 0 ? quest.Scenario != PveScenario.Training || quest.Reward != 0 : quest.Reward <= 0)
+                throw new InvalidOperationException($"Invalid objectives or payment for {quest.ID}");
+            if (!Loc.TryGetString(quest.Name, out _) || !Loc.TryGetString(quest.Title, out _) || !Loc.TryGetString(quest.Briefing, out _))
+                throw new InvalidOperationException($"Missing PvE quest text: {quest.ID}");
             foreach (var prerequisite in quest.Requires)
             {
                 var previous = _catalog.Index(prerequisite);
@@ -90,11 +92,11 @@ public sealed partial class PveRaidSystem
         {
             var owner = Comp<ActorComponent>(member).PlayerSession.UserId.UserId;
             if (!quest.Repeatable && _stash.Completed(owner, quest.ID))
-                return "Уже выполнено";
+                return Loc.GetString("pve-quest-completed");
             foreach (var prerequisite in quest.Requires)
             {
                 if (!_stash.Completed(owner, prerequisite.Id))
-                    return $"Сначала: {Loc.GetString(_catalog.Index(prerequisite).Name)}";
+                    return Loc.GetString("pve-quest-required", ("quest", Loc.GetString(_catalog.Index(prerequisite).Name)));
             }
         }
         return null;

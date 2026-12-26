@@ -367,6 +367,11 @@ public sealed partial class PveRaidSystem
                     {
                         if (leader && (squad != null ? squad.Members.Count < 4 : aboard))
                         {
+                            if (squad != null && !CanAccept(squad.Quest, [target]))
+                            {
+                                Add(player.Name, "ineligible");
+                                continue;
+                            }
                             var sent = squad?.Invitations.Contains(target) == true;
                             Add(player.Name, sent ? "invited" : "invite", player.Name);
                         }
@@ -410,5 +415,4 @@ public sealed partial class PveRaidSystem
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,
             new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray(), contract, canPlan, balance, offers), user);
     }
-
 }

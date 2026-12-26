@@ -131,6 +131,7 @@ public sealed partial class PveRaidSystem
             case ["invite", var name]:
                 if (!_players.TryGetSessionByUsername(name, out var guest) || guest.AttachedEntity is not { } target ||
                     target == uid || _squads.ContainsKey(target) || !CanTravel(target) ||
+                    squad != null && !CanAccept(squad.Quest, [target]) ||
                     Transform(target).MapUid != Transform(uid).MapUid ||
                     squad != null && (squad.Members[0] != uid || squad.Members.Count >= 4))
                     return false;

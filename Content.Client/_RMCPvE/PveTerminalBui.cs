@@ -301,7 +301,7 @@ public sealed class PveTerminalWindow : DefaultWindow
 
     private Button Order(string[] row, string text)
     {
-        var button = new Button { Text = text, Disabled = row[1] is "" or "invited" or "full", MinHeight = 32 };
+        var button = new Button { Text = text, Disabled = row[1] is "" or "invited" or "ineligible" or "full", MinHeight = 32 };
         button.OnPressed += _ =>
         {
             _result.Visible = false;
@@ -384,19 +384,25 @@ public sealed class PveTerminalWindow : DefaultWindow
         }
         foreach (var kind in new[] { "join", "invite" })
         {
-            var people = rows.Where(r => r[1] == kind || kind == "invite" && r[1] == "invited").ToArray();
+            var people = rows.Where(r => r[1] == kind || kind == "invite" && r[1] is "invited" or "ineligible").ToArray();
             if (people.Length == 0)
                 continue;
             Section(kind == "join" ? "Приглашения в отряд" : "Бойцы на базе");
             foreach (var row in people)
             {
-                var caption = row[1] switch { "join" => "Вступить", "invite" => "Пригласить", _ => "Отправлено" };
+                var caption = row[1] switch
+                {
+                    "join" => "Вступить",
+                    "invite" => "Пригласить",
+                    "ineligible" => "Недоступно",
+                    _ => "Отправлено",
+                };
                 _choices.AddChild(Line(row[0], Order(row, caption)));
             }
         }
 
         var main = new BoxContainer { SeparationOverride = 6 };
-        foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "goal" or "gear" or "invite" or "join" or "invited")))
+        foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "goal" or "gear" or "invite" or "join" or "invited" or "ineligible")))
         {
             var button = Order(row, row[0]);
             button.HorizontalExpand = true;
