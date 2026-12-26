@@ -64,6 +64,7 @@ using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
+using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Content.Shared.Light.Components;
@@ -79,6 +80,43 @@ namespace Content.IntegrationTests._RMC14;
 public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
+
+    [Test]
+    public async Task ExportEast()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var tiles = server.ResolveDependency<ITileDefinitionManager>();
+        var files = server.ResolveDependency<IResourceManager>().UserData;
+        await server.WaitAssertion(() =>
+        {
+            var loader = server.System<MapLoaderSystem>();
+            Assert.That(loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/lv624.yml"), out var map, out _), Is.True);
+            var maps = server.System<SharedMapSystem>();
+            var root = map!.Value.Owner;
+            var grid = server.EntMan.GetComponent<MapGridComponent>(root);
+            var floor = new System.Collections.Generic.List<(Vector2i, Tile)>();
+            for (var y = -32; y <= 15; y++)
+            for (var x = 48; x <= 79; x++)
+            {
+                var d = Math.Abs(x - 68) + Math.Abs(y + 7);
+                var rock = (x * 53 + (y + 40) * 67 + x * y) % 4;
+                var id = x is >= 51 and <= 58 && y is >= 7 and <= 13 ? "CMFloorSteelPlanet" :
+                    x is >= 50 and <= 58 && y is >= -28 and <= -21 ? "CMFloorPlating" :
+                    x < 60 && (y is >= 2 and <= 4 or >= -16 and <= -14 || x is >= 53 and <= 55 && y is >= -22 and <= 8) ? "CMPlanetDesert1" :
+                    x < 59 + (y + 40) % 3 ? (rock == 1 ? "CMPlanetGrass2" : "CMPlanetGrass1") :
+                    d <= 9 || x >= 65 && (y > 5 || y < -19) ? "RMCPlanetHybrisaUndergroundWeedable" :
+                    rock == 0 ? "CMPlanetMarsCave" : $"CMPlanetMarsCave{rock}";
+                floor.Add((new Vector2i(x, y), new Tile(tiles[id].TileId)));
+            }
+            maps.SetTiles(root, grid, floor);
+            var target = new ResPath("/east.yml");
+            Assert.That(loader.TrySaveMap(map.Value.Comp.MapId, target));
+            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "east.yml"), files.ReadAllText(target));
+            maps.DeleteMap(map.Value.Comp.MapId);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task CrashRecovery()
@@ -1217,7 +1255,9 @@ public sealed class PveStagingTest
                         if (x is 0 or 15 || y == 31)
                             Assert.That(turf.IsTileBlocked(root, new Vector2i(x, y), CollisionGroup.MobMask), Is.True);
                     }
-                    for (var x = 8; x <= 45; x++) Walkable(x, 3);
+                    for (var x = 8; x <= 67; x++) Walkable(x, 3);
+                    for (var x = 45; x <= 67; x++) Walkable(x, -15);
+                    for (var y = -15; y <= 3; y++) Walkable(66, y);
                     for (var y = -29; y <= 3; y++)
                     {
                         Walkable(22, y);
