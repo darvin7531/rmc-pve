@@ -16,6 +16,7 @@ namespace Content.Server._RMCPvE;
 
 public sealed partial class PveRaidSystem
 {
+    [Dependency] private readonly Content.Server._RMC14.TacticalMap.TacticalMapSystem _tactical = default!;
     [Dependency] private readonly ISerializationManager _serialization = default!;
 
     private const int CleanupBatch = 24;
@@ -118,6 +119,13 @@ public sealed partial class PveRaidSystem
         if (raid.Placement == _placements.Count && WithinBudget(start))
         {
             raid.Placement = -1;
+            _tactical.ChartSector(root, "LV-624", new()
+            {
+                [new(8, 20)] = "Аламо",
+                [new(7, 13)] = "Вызов",
+                [new(8, 5)] = "Высадка",
+                [new(42, -29)] = "Архив",
+            });
             StartPatrols(root, raid);
             return;
         }

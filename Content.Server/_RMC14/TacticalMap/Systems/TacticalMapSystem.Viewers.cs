@@ -43,6 +43,7 @@ public sealed partial class TacticalMapSystem
     private void InitializeViewers()
     {
         SubscribeLocalEvent<TacticalMapUserComponent, MapInitEvent>(OnUserMapInit);
+        SubscribeLocalEvent<TacticalMapUserComponent, EntParentChangedMessage>(OnViewerAccessChanged);
         SubscribeLocalEvent<TacticalMapUserComponent, SquadMemberUpdatedEvent>(OnViewerAccessChanged);
         SubscribeLocalEvent<TacticalMapUserComponent, SquadMemberRemovedEvent>(OnViewerAccessChanged);
         SubscribeLocalEvent<TacticalMapUserComponent, HiveChangedEvent>(OnViewerAccessChanged);
@@ -306,7 +307,10 @@ public sealed partial class TacticalMapSystem
 
         var access = CollectAccess(viewer);
         _resolveBuffer.Clear();
-        ResolveChannels(access, _resolveBuffer);
+        var sector = Transform(viewer).MapUid;
+        if (IsPrivateSector(sector))
+            access.Live = true;
+        ResolveChannels(access, _resolveBuffer, sector);
 
         if (TryComp(viewer, out TacticalMapComputerComponent? computer))
         {
@@ -329,11 +333,15 @@ public sealed partial class TacticalMapSystem
     }
 
     // one channel per map per proto, plus per hive/squad for those scopes. created on first use
-    private void ResolveChannels(TacticalMapCollectAccessEvent access, List<EntityUid> result)
+    private void ResolveChannels(TacticalMapCollectAccessEvent access, List<EntityUid> result, EntityUid? sector)
     {
         var maps = EntityQueryEnumerator<TacticalMapComponent>();
         while (maps.MoveNext(out var mapUid, out var mapComp))
         {
+            var other = Transform(mapUid).MapUid;
+            if (sector != other && (IsPrivateSector(sector) || IsPrivateSector(other)))
+                continue;
+
             var map = (mapUid, mapComp);
             foreach (var (id, proto) in _channelPrototypes)
             {

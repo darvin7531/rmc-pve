@@ -92,7 +92,7 @@ public sealed partial class PveRaidSystem
             ("Форма", "JumpsuitMarine", 0),
             ("Форма", "CMBootsBlackFilled", 0),
             ("Форма", "CMHandsBlackMarine", 0),
-            ("Форма", "CMHeadsetAlpha", 0),
+            ("Связь и карта", "CMHeadsetAlpha", 0),
             ("Форма", "RMCFlashlight", 0),
         ],
         [PveService.Food] =

@@ -862,6 +862,37 @@ public sealed class PveStagingTest
             await pair.RunTicksSync(12);
         }
 
+        async Task CheckMap(EntityUid user, string expected)
+        {
+            void Toggle()
+            {
+                var action = new OpenTacticalMapActionEvent { Performer = user };
+                server.EntMan.EventBus.RaiseLocalEvent(user, ref action);
+            }
+            await server.WaitPost(Toggle);
+            await pair.RunSeconds(1);
+            var pos = server.EntMan.GetComponent<TransformComponent>(user);
+            var grid = pair.ToClientUid(pos.GridUid!.Value);
+            var marine = pair.ToClientUid(user);
+            await pair.Client.WaitAssertion(() =>
+            {
+                var maps = pair.Client.System<Content.Client._RMC14.TacticalMap.TacticalMapSystem>();
+                Assert.That(maps.TryGetViewer(marine, out var channels, out var live), Is.True);
+                Assert.That(live, Is.True);
+                var options = new System.Collections.Generic.List<Content.Client._RMC14.TacticalMap.TacticalMapMapOption>();
+                maps.CollectMaps(channels, options);
+                Assert.That(options, Has.Count.EqualTo(1), "Other deployments must remain private");
+                Assert.That(options[0].Name, Is.EqualTo(expected));
+                Assert.That(options[0].Map, Is.EqualTo(grid));
+                var control = Controls(windows.WindowRoot)
+                    .OfType<Content.Client._RMC14.TacticalMap.Controls.TacticalMapControl>().Single(c => c.VisibleInTree);
+                Assert.That(control.MapEntity, Is.EqualTo(grid));
+                Assert.That(control.SelfIndices, Is.EqualTo(pos.LocalPosition.Floored()));
+            });
+            await server.WaitPost(Toggle);
+            await pair.RunTicksSync(5);
+        }
+
         var existingKits = FindItems("CMFirstAidKitFilled", hubMap);
         var kits = existingKits.Length;
         EntityUid reward = default;
@@ -902,6 +933,17 @@ public sealed class PveStagingTest
                         Assert.That(deckHands.TryDrop(user, held), Is.True);
                     });
                 }
+                await server.WaitAssertion(() =>
+                {
+                    var inventory = server.System<InventorySystem>();
+                    if (!inventory.TryGetSlotEntity(user, "ears", out _))
+                    {
+                        var radio = server.EntMan.SpawnEntity("CMHeadsetAlpha", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
+                        Assert.That(inventory.TryEquip(user, radio, "ears"), Is.True);
+                    }
+                    Assert.That(server.EntMan.HasComponent<TacticalMapUserComponent>(user), Is.True);
+                });
+                await CheckMap(user, "Waypoint");
                 // Every paid item must be accepted back, never for more than it cost.
                 await server.WaitAssertion(() =>
                 {
@@ -1116,6 +1158,7 @@ public sealed class PveStagingTest
                 await pair.RunSeconds(6);
             if (colony)
             {
+                await CheckMap(team[0], "LV-624");
                 var manager = server.EntMan;
                 var turf = server.System<TurfSystem>();
                 EntityCoordinates Site(int x, int y) => new(root, x + 0.5f, y + 0.5f);
