@@ -575,6 +575,7 @@ public sealed class PveStagingTest
     [TestCase(false, true, "disk")]
     [TestCase(false, false, "ambush")]
     [TestCase(false, false, "lv624")]
+    [TestCase(false, false, "hive")]
     public async Task JoinStaging(bool late, bool casualties, string contract)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings
@@ -604,7 +605,7 @@ public sealed class PveStagingTest
         await pair.SetJobPriority(Rifleman, JobPriority.High);
         await server.WaitPost(() =>
         {
-            server.System<PveRaidSystem>().TrainingEnabled = contract != "lv624";
+            server.System<PveRaidSystem>().TrainingEnabled = contract is not ("lv624" or "hive");
             using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pve.toml"));
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
@@ -922,7 +923,8 @@ public sealed class PveStagingTest
         if (!late)
         {
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
-            var colony = contract == "lv624";
+            var assault = contract == "hive";
+            var colony = contract == "lv624" || assault;
             BoundUserInterface? operations = null;
             if (colony)
             {
@@ -1085,8 +1087,10 @@ public sealed class PveStagingTest
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "disk");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "free");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
-                operations = await Visit("PveOps");
-                await pair.Client.WaitAssertion(() => Click("Выбрать LV-624"));
+                operations = await Visit("PveBriefingTable");
+                await pair.Client.WaitAssertion(() => Click("Улей"));
+                await pair.RunTicksSync(3);
+                await pair.Client.WaitAssertion(() => Click("Принять: Улей"));
                 await pair.RunTicksSync(12);
                 await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
                     .Any(l => l.VisibleInTree && l.Text == "Отряд   ·   готовы 0 из 1"), Is.True));
@@ -1140,7 +1144,17 @@ public sealed class PveStagingTest
             if (contract != "free")
             {
                 if (operations != null)
-                    await Select(operations, "contract", contract);
+                {
+                    await server.WaitAssertion(() => Assert.That(raids.SquadOrder(team[1], ["contract", "lv624"]), Is.False));
+                    await pair.Client.WaitAssertion(() => Click("Архив"));
+                    await pair.RunTicksSync(3);
+                    await pair.Client.WaitAssertion(() => Click("Принять: Архив"));
+                    await pair.RunTicksSync(12);
+                    await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
+                        .Any(l => l.VisibleInTree && l.Text == "Отряд   ·   готовы 0 из 4"), Is.True));
+                    if (assault)
+                        await Select(operations, "contract", contract);
+                }
                 else
                     await pair.WaitClientCommand($"pveraid contract {contract}");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
@@ -1168,7 +1182,19 @@ public sealed class PveStagingTest
                         Assert.That(turf.TryGetTileRef(site, out var tile) && !turf.IsSpace(tile.Value) &&
                             !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Waypoint aisle blocked at {site}");
                     }
-                    for (var y = 6; y <= 24; y++) CheckAisle(24, y);
+                    for (var y = 5; y <= 24; y++) CheckAisle(24, y);
+                    for (var x = 22; x <= 26; x++)
+                    {
+                        CheckAisle(x, 2);
+                        CheckAisle(x, 5);
+                    }
+                    for (var y = 3; y <= 4; y++)
+                    {
+                        CheckAisle(22, y);
+                        CheckAisle(26, y);
+                        for (var x = 23; x <= 25; x++)
+                            Assert.That(turf.IsTileBlocked(deck, new Vector2i(x, y), CollisionGroup.MobMask), Is.True);
+                    }
                     for (var y = 13; y <= 16; y++)
                     for (var x = 16; x <= 32; x++)
                         CheckAisle(x, y);
@@ -1240,7 +1266,7 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     BoardAtHub(solo);
-                    Order(3, "contract", "lv624");
+                    Order(3, "contract", assault ? "lv624" : "hive");
                     Order(3, "ready");
                     var timer = System.Diagnostics.Stopwatch.StartNew();
                     Assert.That(raids.TryDeploy(solo, out parallel), Is.True);
@@ -1310,7 +1336,10 @@ public sealed class PveStagingTest
                     }
                     for (var x = 22; x <= 45; x++) Walkable(x, -29);
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
-                    Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contract, Is.EqualTo(contract));
+                    Assert.That(FindItems("RMCPvEFlightLog", parallel), Has.Length.EqualTo(assault ? 1 : 0));
+                    if (!assault)
+                        Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
                     Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(248));
                     Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(248));
@@ -1476,8 +1505,8 @@ public sealed class PveStagingTest
             await server.WaitPost(() =>
             {
                 Assert.That(team.All(uid => server.EntMan.GetComponent<TransformComponent>(uid).MapUid == root), Is.True);
-                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(contract == "free" ? 0 : 1));
-                if (colony)
+                Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(contract == "free" || assault ? 0 : 1));
+                if (colony && !assault)
                 {
                     var original = FindItems("RMCPvEFlightLog", root).Single();
                     transform.SetCoordinates(team[0], server.EntMan.GetComponent<TransformComponent>(original).Coordinates);
@@ -1485,6 +1514,8 @@ public sealed class PveStagingTest
                     Assert.That(raids.TryCall(team[0]), Is.False);
                     transform.SetCoordinates(team[0], new EntityCoordinates(root, 8.5f, 14.5f));
                 }
+                if (assault)
+                    transform.SetCoordinates(team[0], new EntityCoordinates(root, 8.5f, 14.5f));
                 transform.SetCoordinates(team[1], new EntityCoordinates(root, 8.5f, 14.5f));
                 if (!colony)
                     Assert.That(raids.TryCall(team[1]), Is.True);
@@ -1565,7 +1596,7 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(transitMap), Is.False);
                 Assert.That(server.EntMan.EntityExists(dropship), Is.False);
                 Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero);
-                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(recover ? kits + 1 : kits), "Pay only for the original flight log");
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits + (assault ? 2 : recover ? 1 : 0)), "Pay once for this raid’s objective");
                 if (casualties)
                 {
                     Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
