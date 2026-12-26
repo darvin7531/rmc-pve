@@ -48,15 +48,14 @@ public sealed class PveTerminalWindow : DefaultWindow
     public bool Loaded => _panel != null;
     private PvePanel? _panel;
     private string? _category;
-    private readonly Button _archive = new() { Text = $"Диск   ·   ${PvePay.Archive}", HorizontalExpand = true };
-    private readonly Button _hive = new() { Text = $"Улей   ·   ${PvePay.Hive}", HorizontalExpand = true };
+    private readonly BoxContainer _quests = new() { SeparationOverride = 4 };
     private readonly BoxContainer _equipment = new() { SeparationOverride = 10 };
     private readonly BoxContainer _manifest = Column();
     private readonly Label _hands = new() { Visible = false, VerticalAlignment = VAlignment.Center };
     private readonly Button _accept = new() { MinHeight = 32, HorizontalExpand = true };
     private readonly Label _objective = new();
     private readonly RichTextLabel _orders = new();
-    private bool _assault;
+    private string? _preview;
     private readonly BoxContainer _body = Column();
     private readonly Label _heading = new();
     private readonly RichTextLabel _briefing = new();
@@ -102,9 +101,6 @@ public sealed class PveTerminalWindow : DefaultWindow
         var chart = Column();
         chart.HorizontalExpand = false;
         chart.SetWidth = 398;
-        _archive.Group = _hive.Group = new ButtonGroup();
-        _archive.OnPressed += _ => Preview(false);
-        _hive.OnPressed += _ => Preview(true);
         _objective.FontColorOverride = Color.FromHex("#FFCA68");
         _objective.AddStyleClass(StyleNano.StyleClassLabelKeyText);
         _orders.HorizontalExpand = true;
@@ -115,11 +111,20 @@ public sealed class PveTerminalWindow : DefaultWindow
             SetHeight = 212,
             HorizontalExpand = true,
         });
-        chart.AddChild(new BoxContainer { SeparationOverride = 6, Children = { _archive, _hive } });
+        chart.AddChild(new ScrollContainer
+        {
+            VScrollEnabled = false,
+            SetHeight = 48,
+            Children = { _quests },
+        });
         chart.AddChild(_objective);
         chart.AddChild(_orders);
         _accept.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
-        _accept.OnPressed += _ => OnOrder?.Invoke("contract", _assault ? "hive" : "lv624");
+        _accept.OnPressed += _ =>
+        {
+            if (_preview != null)
+                OnOrder?.Invoke("contract", _preview);
+        };
         chart.AddChild(_accept);
 
         var roster = Column();
@@ -140,20 +145,38 @@ public sealed class PveTerminalWindow : DefaultWindow
         });
     }
 
-    private void Preview(bool assault)
+    private void ShowOffers(PvePanel panel)
     {
-        _assault = assault;
-        (assault ? _hive : _archive).Pressed = true;
-        _objective.Text = assault ? "Штурм улья   /   Высокий риск" : "Вывоз диска   /   Средний риск";
-        _orders.SetMessage(assault
-            ? "Уничтожьте ядро улья и эвакуируйтесь. Выплата каждому выжившему в личный шкаф."
-            : "Вывезите красный диск на «Аламо». Выплата каждому выжившему в личный шкаф.");
-        var active = _panel!.Contract == (assault ? "hive" : "lv624");
-        _accept.Disabled = active || !_panel.CanPlan;
-        _accept.Text = active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :
-            assault ? "Принять: Улей" : "Принять: Диск";
-        _accept.ToolTip = !active && _panel.Contract != null && _panel.CanPlan
-            ? "Смена задания сбросит готовность всего отряда" : null;
+        _quests.RemoveAllChildren();
+        var group = new ButtonGroup();
+        var selected = panel.Offers.FirstOrDefault(q => q.Id == panel.Contract) ?? panel.Offers.FirstOrDefault();
+        foreach (var offer in panel.Offers)
+        {
+            var button = new Button
+            {
+                Text = $"{offer.Name}   ·   ${offer.Reward}",
+                Group = group,
+                Pressed = offer == selected,
+                ToolTip = offer.Locked ?? offer.Title,
+            };
+            button.OnPressed += _ => Preview(offer);
+            _quests.AddChild(button);
+        }
+        if (selected != null)
+            Preview(selected);
+    }
+
+    private void Preview(PveQuestOffer offer)
+    {
+        _preview = offer.Id;
+        _objective.Text = offer.Title;
+        _orders.SetMessage(offer.Briefing);
+        var active = _panel!.Contract == offer.Id;
+        _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
+        _accept.Text = offer.Locked ?? (active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :
+            $"Принять: {offer.Name}");
+        _accept.ToolTip = offer.Locked ?? (!active && _panel.Contract != null && _panel.CanPlan
+            ? "Смена задания сбросит готовность всего отряда" : null);
     }
 
     private void BuildLayout(PvePanel panel)
@@ -243,14 +266,15 @@ public sealed class PveTerminalWindow : DefaultWindow
             _result.SetMessage(panel.Result, Color.FromHex("#FFD18D"));
             _result.Visible = true;
         }
-        var planChanged = first || _panel?.Contract != panel.Contract || _panel?.CanPlan != panel.CanPlan;
+        var planChanged = _panel == null || _panel.Contract != panel.Contract || _panel.CanPlan != panel.CanPlan ||
+            !_panel.Offers.SequenceEqual(panel.Offers);
         var unchanged = _panel != null && _panel.Balance == panel.Balance && _panel.Rows.Length == panel.Rows.Length &&
             _panel.Rows.Zip(panel.Rows).All(pair => pair.First.SequenceEqual(pair.Second));
         _panel = panel;
         if (panel.Service == PveService.Ops && planChanged)
         {
             _result.Visible = false;
-            Preview(panel.Contract == "hive");
+            ShowOffers(panel);
         }
         if (unchanged)
             return;
@@ -302,7 +326,8 @@ public sealed class PveTerminalWindow : DefaultWindow
         if (rows.FirstOrDefault(r => r[1] == "objective") is { } goal)
         {
             var paid = goal[2].Length != 0;
-            var state = Status(goal[0], paid);
+            var goals = rows.Where(r => r[1] == "goal").ToArray();
+            var state = Status(goals.Length == 1 ? goals[0][0] : goal[0], paid);
             state.HorizontalExpand = true;
             _manifest.AddChild(new PanelContainer
             {
@@ -316,6 +341,12 @@ public sealed class PveTerminalWindow : DefaultWindow
                     },
                 },
             });
+        }
+        var objectives = rows.Where(r => r[1] == "goal").ToArray();
+        if (objectives.Length > 1)
+        {
+            foreach (var objective in objectives)
+                _choices.AddChild(Status(objective[0], objective[2] == "done"));
         }
         var members = rows.Where(r => r[1] is "member" or "passenger").ToArray();
         var launch = _panel!.Service == PveService.Launch;
@@ -364,7 +395,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         }
 
         var main = new BoxContainer { SeparationOverride = 6 };
-        foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "gear" or "invite" or "join" or "invited")))
+        foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "goal" or "gear" or "invite" or "join" or "invited")))
         {
             var button = Order(row, row[0]);
             button.HorizontalExpand = true;

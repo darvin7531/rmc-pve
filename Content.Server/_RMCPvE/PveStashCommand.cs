@@ -187,6 +187,9 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
+    private static ResPath QuestHistory(Guid owner) => new($"/pve-quests/{owner:N}");
+    internal bool Completed(Guid owner, string quest) => Files.Exists(QuestHistory(owner) / $"{quest}.dat");
+
     private static ResPath Delivery(Guid id) => Marker(id).WithExtension("txt");
     private static ResPath CargoDir(Guid id) => Marker(id).WithExtension("bin");
 
@@ -231,6 +234,8 @@ public sealed partial class PveStashSystem : EntitySystem
                     {
                         if (!Save(cash, directory / $"{owner}.{id:N}.sav"))
                             return false;
+                        // Both files become recoverable only when the delivery marker commits.
+                        Files.WriteAllText(directory / $"{owner}.{raid.Quest.ID}.dat", id.ToString("N"));
                     }
                 }
                 finally
@@ -296,6 +301,21 @@ public sealed partial class PveStashSystem : EntitySystem
             if (Files.Exists(target))
                 throw new IOException($"Conflicting stash entry {key}");
             Files.Rename(cargoDir / file, target);
+        }
+
+        // Record completion after the payment. A retry or a repeatable quest keeps the first receipt.
+        foreach (var file in Files.DirectoryEntries(cargoDir).ToArray())
+        {
+            if (!file.EndsWith(".dat", StringComparison.Ordinal))
+                continue;
+            if (file.Split('.') is not [var owner, var quest, _] || !Guid.TryParseExact(owner, "N", out var account) ||
+                quest.Length == 0 || !quest.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+                throw new IOException("Invalid quest receipt");
+            if (Completed(account, quest))
+                continue;
+            var history = QuestHistory(account);
+            Files.CreateDir(history);
+            Files.Rename(cargoDir / file, history / $"{quest}.dat");
         }
     }
 

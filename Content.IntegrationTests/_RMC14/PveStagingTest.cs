@@ -537,7 +537,7 @@ public sealed class PveStagingTest
             {
                 var bay = new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f);
                 transform.SetCoordinates(user, bay);
-                transform.SetCoordinates(raid.FlightLog!.Value, bay);
+                transform.SetCoordinates(raid.Objectives.Single().Item!.Value, bay);
                 var pack = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
                 var gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
                 stacks.SetCount(gauze, 6);
@@ -1139,7 +1139,7 @@ public sealed class PveStagingTest
                         table.Measure(new System.Numerics.Vector2(1280, 720) / factor);
                         table.Arrange(UIBox2.FromDimensions(table.Position, table.DesiredSize));
                         var controls = Controls(table.Contents).Where(c => c.VisibleInTree).ToArray();
-                        var roster = controls.OfType<ScrollContainer>().Single();
+                        var roster = controls.OfType<ScrollContainer>().Single(c => !c.HScrollEnabled);
                         Assert.That(roster.Height, Is.GreaterThanOrEqualTo(38));
                         foreach (var caption in new[] { "Готов к высадке", "Покинуть отряд" })
                         {
@@ -1422,7 +1422,7 @@ public sealed class PveStagingTest
                     }
                     for (var x = 22; x <= 45; x++) Walkable(x, -29);
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
-                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Contract, Is.EqualTo(contract));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Quest.ID, Is.EqualTo(contract));
                     Assert.That(FindItems("RMCPvEFlightLog", parallel), Has.Length.EqualTo(assault ? 1 : 0));
                     if (!assault)
                         Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
@@ -1564,7 +1564,7 @@ public sealed class PveStagingTest
                     Assert.That(manager.GetComponent<DamageableComponent>(victim).TotalDamage, Is.GreaterThan(acidBefore),
                         "A clear four-tile spit must hit without a melee rush");
                     Assert.That(manager.EntityExists(core), Is.False);
-                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).CoreDestroyed, Is.EqualTo(assault));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Objectives.Single().Count, Is.EqualTo(assault ? 1 : 0));
                     Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
                     Assert.That(FindItems("CMMagazineRifleM54CAP", root), Has.Length.EqualTo(apMags + 1));
                     transform.SetCoordinates(victim, targets[1]);
@@ -1652,7 +1652,7 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(team[3], targets[3]);
                     if (!assault)
                     {
-                        var disk = operation.FlightLog!.Value;
+                        var disk = operation.Objectives.Single().Item!.Value;
                         Assert.That(server.System<SharedHandsSystem>().TryDrop(team[0], disk), Is.True);
                         transform.SetCoordinates(disk, targets[0]);
                         server.EntMan.SpawnEntity("RMCPvEFlightLog", bay);
@@ -1670,7 +1670,7 @@ public sealed class PveStagingTest
                 {
                     transform.SetCoordinates(team[3], bay);
                     if (!assault)
-                        transform.SetCoordinates(operation.FlightLog!.Value, bay);
+                        transform.SetCoordinates(operation.Objectives.Single().Item!.Value, bay);
                 });
                 await pair.RunTicksSync(38);
                 await pair.Client.WaitAssertion(() =>
@@ -1747,6 +1747,7 @@ public sealed class PveStagingTest
                 }
                 Assert.That(raids.SquadOrder(team[1], ["contract", "free"]), Is.False);
                 Assert.That(raids.TryDeploy(team[0], out _), Is.False, "Confirm readiness again after returning");
+                Assert.That(raids.SquadOrder(team[0], ["contract", "sweep"]), Is.EqualTo(contract == "lv624"));
             });
             if (casualties)
             {

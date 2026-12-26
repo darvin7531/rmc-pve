@@ -86,8 +86,11 @@ public sealed partial class PveRaidSystem
         }
     }
 
-    private void StartPatrols(EntityUid root, PveRaidMapComponent raid, bool ambush = false)
+    private static IEnumerable<(string Caste, int X, int Y, int EndX, int EndY)> PatrolRoutes(PveScenario scenario, int size)
     {
+        if (scenario == PveScenario.Training)
+            yield break;
+        var ambush = scenario == PveScenario.Ambush;
         // Lab, service road, archive, perimeter, infirmary and north road.
         (int X, int Y, int EndX, int EndY)[] routes = ambush ?
         [
@@ -97,28 +100,33 @@ public sealed partial class PveRaidSystem
             (22, 3, 22, -9), (22, -26, 22, -16), (45, -29, 30, -29),
             (45, -17, 45, 3), (5, -15, 5, -5), (41, 3, 25, 3),
         ];
-        foreach (var (x, y, endX, endY) in routes.AsSpan(0, raid.Accounts.Count + (ambush ? 0 : 2)))
-            Patrol("RMCPvERunner", x, y, endX, endY);
-
-        if (!ambush)
+        for (var i = 0; i < size + (ambush ? 0 : 2); i++)
         {
-            Patrol("RMCPvEDrone", 54, -6, 54, 3);
-            Patrol("RMCPvESpitter", 66, 3, 72, 3);
-            Patrol("RMCPvEDefender", 68, -7, 68, -4);
-            if (raid.Accounts.Count >= 2)
-                Patrol("RMCPvEDrone", 67, -15, 60, -15);
-            if (raid.Accounts.Count >= 3)
-                Patrol("RMCPvESpitter", 71, -15, 67, -15);
-            if (raid.Accounts.Count >= 4)
-                Patrol("RMCPvEDefender", 73, -7, 73, -5);
+            var (x, y, endX, endY) = routes[i];
+            yield return ("RMCPvERunner", x, y, endX, endY);
         }
+        if (ambush)
+            yield break;
+        yield return ("RMCPvEDrone", 54, -6, 54, 3);
+        yield return ("RMCPvESpitter", 66, 3, 72, 3);
+        yield return ("RMCPvEDefender", 68, -7, 68, -4);
+        if (size >= 2)
+            yield return ("RMCPvEDrone", 67, -15, 60, -15);
+        if (size >= 3)
+            yield return ("RMCPvESpitter", 71, -15, 67, -15);
+        if (size >= 4)
+            yield return ("RMCPvEDefender", 73, -7, 73, -5);
+    }
 
-        void Patrol(string caste, int x, int y, int endX, int endY)
+    private void StartPatrols(EntityUid root, PveRaidMapComponent raid)
+    {
+        foreach (var (caste, x, y, endX, endY) in PatrolRoutes(raid.Quest.Scenario, raid.Accounts.Count))
         {
             var start = new Vector2(x + 0.5f, y + 0.5f);
             var mob = Spawn(caste, new EntityCoordinates(root, start));
             _htn.SetHTNEnabled((mob, Comp<HTNComponent>(mob)), false);
             var hunter = AddComp<PveHunterComponent>(mob);
+            BindTarget(raid, mob, caste, PveObjectiveKind.Eliminate);
             if (HasComp<XenoLeapComponent>(mob))
                 hunter.Ability = _actions.AddAction(mob, LeapAction);
             else if (HasComp<XenoSpitComponent>(mob))

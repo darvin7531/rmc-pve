@@ -54,6 +54,7 @@ public sealed partial class PveRaidSystem
             }
         }
         _terrain["entities"] = new SequenceDataNode(groups[0]);
+        LoadQuests();
 
         // Pay first-use costs (component readers, physics, YAML writers) before anyone joins.
         if (!_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))
@@ -66,7 +67,9 @@ public sealed partial class PveRaidSystem
                 throw new InvalidOperationException("Cannot load the Alamo");
             _shuttles.Disable(ship);
             var site = new EntityCoordinates(root, 8.5f, 8.5f);
-            foreach (var id in new[] { "CMFirstAidKitFilled", "CMBackpackMarine", "RMCWeaponRifleM54CStripped", "CMGauze1", "RMCPvEFlightLog" })
+            foreach (var id in new[] { "CMFirstAidKitFilled", "CMBackpackMarine", "RMCWeaponRifleM54CStripped", "CMGauze1" }
+                         .Concat(_catalog.EnumeratePrototypes<PveObjectivePrototype>()
+                             .Where(g => g.Kind == PveObjectiveKind.Extract).Select(g => g.Target.Id)).Distinct())
             {
                 var item = Spawn(id, site);
                 if (!_loader.TrySaveEntity(item, System.IO.TextWriter.Null))
@@ -117,7 +120,7 @@ public sealed partial class PveRaidSystem
         {
             var (id, pos) = _placements[raid.Placement];
             var placed = Spawn(id, new EntityCoordinates(root, pos));
-            if (raid.Contract == "hive" && id == "RMCPvEBroodCore")
+            if (BindTarget(raid, placed, id, PveObjectiveKind.Destroy))
                 AddComp<PveStrikeTargetComponent>(placed);
             raid.Placement++;
         }

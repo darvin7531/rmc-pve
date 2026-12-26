@@ -1,0 +1,90 @@
+# Only the server resolves targets and coordinates. Tactical maps never receive them.
+- type: pveObjective
+  id: ArchiveLog
+  kind: Extract
+  target: RMCPvEFlightLog
+  position: 42.5, -28.5
+  pending: pve-log-pending
+  done: pve-log-done
+
+- type: pveObjective
+  id: BroodCore
+  kind: Destroy
+  target: RMCPvEBroodCore
+  pending: pve-core-pending
+  done: pve-core-done
+
+- type: pveObjective
+  id: RunnerPatrol
+  kind: Eliminate
+  target: RMCPvERunner
+  count: 3
+  pending: pve-patrol-pending
+  done: pve-patrol-done
+
+- type: pveQuest
+  id: lv624
+  order: 10
+  quickStart: true
+  name: pve-log-name
+  title: pve-log-title
+  briefing: cmd-pveraid-lv624
+  objectives: [ArchiveLog]
+  reward: 350
+
+- type: pveQuest
+  id: hive
+  order: 20
+  name: pve-hive-name
+  title: pve-hive-title
+  briefing: cmd-pveraid-strike
+  objectives: [BroodCore]
+  reward: 700
+
+- type: pveQuest
+  id: sweep
+  order: 30
+  name: pve-sweep-name
+  title: pve-sweep-title
+  briefing: pve-sweep-briefing
+  requires: [lv624]
+  repeatable: false
+  objectives: [RunnerPatrol, BroodCore]
+  reward: 950
+
+# The integration range is never offered at the briefing table.
+- type: pveObjective
+  id: TrainingLog
+  kind: Extract
+  target: RMCPvEFlightLog
+  position: 2.5, 2.5
+  pending: pve-log-pending
+  done: pve-log-done
+
+- type: pveQuest
+  id: free
+  scenario: Training
+  quickStart: true
+  name: pve-free-name
+  title: pve-free-name
+  briefing: cmd-pveraid-explore
+  objectives: []
+  reward: 0
+
+- type: pveQuest
+  id: disk
+  scenario: Training
+  name: pve-log-name
+  title: pve-training-title
+  briefing: cmd-pveraid-disk
+  objectives: [TrainingLog]
+  reward: 350
+
+- type: pveQuest
+  id: ambush
+  scenario: Ambush
+  name: pve-ambush-name
+  title: pve-ambush-name
+  briefing: cmd-pveraid-ambush
+  objectives: [TrainingLog]
+  reward: 350

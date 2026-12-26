@@ -8,11 +8,8 @@ public sealed partial class PveTerminalComponent : Component
     [DataField(required: true)] public PveService Service;
 }
 
-public static class PvePay
-{
-    public const int Archive = 350;
-    public const int Hive = 700;
-}
+[Serializable, NetSerializable]
+public sealed record PveQuestOffer(string Id, string Name, string Title, string Briefing, int Reward, string? Locked);
 
 public enum PveService { Ops, Launch, Locker, Med, Arms, Ammo, Mods, Gear, Food, Call, Return }
 
@@ -29,10 +26,11 @@ public sealed class PveSelect(string action = "", string value = "") : BoundUser
 // Locker rows append a prototype to label/action/value. Shop rows also include price and category.
 [Serializable, NetSerializable]
 public sealed class PvePanel(PveService service, string title, string heading, string briefing, string result, string[][] rows,
-    string? contract = null, bool canPlan = false, long balance = 0) : BoundUserInterfaceMessage
+    string? contract = null, bool canPlan = false, long balance = 0, PveQuestOffer[]? offers = null) : BoundUserInterfaceMessage
 {
     public readonly PveService Service = service;
     public readonly string? Contract = contract;
+    public readonly PveQuestOffer[] Offers = offers ?? [];
     public readonly bool CanPlan = canPlan;
     public readonly long Balance = balance;
     public readonly string Heading = heading;

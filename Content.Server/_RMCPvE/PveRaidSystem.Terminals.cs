@@ -226,6 +226,7 @@ public sealed partial class PveRaidSystem
         var result = "";
         var heading = "";
         string? contract = null;
+        PveQuestOffer[]? offers = null;
         var canPlan = false;
         long balance = 0;
         string brief;
@@ -244,18 +245,20 @@ public sealed partial class PveRaidSystem
                         !flight.Accounts.ContainsKey(user) || flight.Alamo is not { } ship || Transform(ent.Owner).ParentUid != ship)
                         return;
 
-                    heading = ContractName(flight.Contract);
+                    heading = Loc.GetString(flight.Quest.Title);
                     brief = "Груз оставьте в шкафах или на полу прохода. Отстегните ремни.";
-                    if (flight.Contract != "free")
+                    if (flight.Objectives.Count > 0)
                     {
-                        var hive = flight.Contract == "hive";
                         var cargo = new List<EntityUid>();
-                        if (!hive)
-                            CollectCargo(ship, cargo);
-                        var complete = hive ? flight.CoreDestroyed : DiskOnBoard(flight, cargo, ship);
-                        var goal = hive ? (complete ? "Ядро уничтожено" : "Ядро цело") :
-                            (complete ? "Диск на борту" : "Диск не на борту");
-                        Add(goal, "objective", complete ? (hive ? PvePay.Hive : PvePay.Archive).ToString() : "");
+                        CollectCargo(ship, cargo);
+                        var readyToPay = true;
+                        foreach (var goal in flight.Objectives)
+                        {
+                            var complete = Complete(goal, flight, cargo, ship);
+                            readyToPay &= complete;
+                            Add(ProgressText(goal, complete), "goal", complete ? "done" : "");
+                        }
+                        Add("Выплата", "objective", readyToPay ? flight.Quest.Reward.ToString() : "");
                     }
                     var waiting = false;
                     foreach (var passenger in flight.Accounts.Keys)
@@ -300,7 +303,7 @@ public sealed partial class PveRaidSystem
             case PveService.Ops:
             case PveService.Launch:
                 var aboard = service == PveService.Launch;
-                if (action == "contract" && aboard && value != "lv624")
+                if (action == "contract" && aboard && value != QuickQuest.ID)
                     return;
                 if (action is "invite" or "join" or "contract" or "leave" or "ready" or "unready")
                 {
@@ -318,12 +321,14 @@ public sealed partial class PveRaidSystem
                     }
                     result = "Соберитесь в проходе и подтвердите готовность.";
                 }
-                contract = squad?.Contract;
+                contract = squad?.Quest.ID;
+                if (!aboard)
+                    offers = Offers(squad?.Members ?? [user]);
                 canPlan = !aboard && leader;
-                heading = !aboard && squad == null ? "LV-624  /  Южная колония" : ContractName(contract ?? "lv624");
+                heading = !aboard && squad == null ? "Доступные операции" : Loc.GetString((squad?.Quest ?? QuickQuest).Title);
                 brief = (aboard, squad == null) switch
                 {
-                    (true, true) => "Быстрый вылет за диском. Сменить задание можно за тактическим столом.",
+                    (true, true) => "Быстрый вылет. Другие задания доступны за тактическим столом.",
                     (true, false) => "Встаньте между пультами. Не садитесь в кресла.",
                     (false, true) => "Примите задание. Затем можно пригласить до трёх бойцов или вылететь одному.",
                     _ => "Подтвердите готовность и идите на север к корме «Аламо».",
@@ -367,10 +372,10 @@ public sealed partial class PveRaidSystem
                         }
                     }
                     else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user))
-                        Add($"{player.Name}  ·  {ContractName(other.Contract)}", "join", player.Name);
+                        Add($"{player.Name}  ·  {Loc.GetString(other.Quest.Title)}", "join", player.Name);
                 }
                 if (aboard && squad == null)
-                    Add("Выбрать вывоз диска", "contract", "lv624");
+                    Add($"Выбрать: {Loc.GetString(QuickQuest.Name)}", "contract", QuickQuest.ID);
                 break;
             default:
                 if (service == PveService.Med)
@@ -403,15 +408,7 @@ public sealed partial class PveRaidSystem
                 break;
         }
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,
-            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray(), contract, canPlan, balance), user);
+            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray(), contract, canPlan, balance, offers), user);
     }
 
-    private static string ContractName(string contract) => contract switch
-    {
-        "lv624" => "LV-624  /  Вывоз диска",
-        "hive" => "LV-624  /  Улей",
-        "ambush" => "Засада  /  Диск · контакт через 12 секунд",
-        "disk" => "Учебная зона  /  Первый вылет · диск без боя",
-        _ => "Свободная высадка  /  Без награды",
-    };
 }

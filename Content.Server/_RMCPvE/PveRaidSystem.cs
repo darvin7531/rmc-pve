@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Content.Server.GameTicking;
 using Content.Shared.Destructible;
+using Content.Shared.Mobs;
 using Content.Server.Mind;
 using Content.Server.Shuttles.Systems;
 using Content.Shared.Ghost;
@@ -37,15 +38,13 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
     public int Placement = -1;
-    public string Contract = "free";
-    public EntityUid? Carrier;
-    public EntityUid? FlightLog;
+    public PveQuestPrototype Quest = default!;
+    public readonly List<PveObjectiveProgress> Objectives = new();
     public TimeSpan? AmbushAt;
     public readonly List<(EntityUid Mob, Vector2 A, Vector2 B)> Patrols = new();
     public EntityCoordinates? Contact;
     public TimeSpan ForgetAt;
     public TimeSpan NextScan;
-    public bool CoreDestroyed;
     public int Payout;
     public bool Unloading;
     public EntityUid? Alamo;
@@ -82,16 +81,8 @@ public sealed partial class PveRaidSystem : EntitySystem
         InitializeSquads();
         SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
         SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
-        SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnCoreDestroyed);
-    }
-
-    private void OnCoreDestroyed(EntityUid uid, PveStrikeTargetComponent target, DestructionEventArgs args)
-    {
-        if (!TryComp(Transform(uid).MapUid, out PveRaidMapComponent? raid) || raid.Closed || raid.CoreDestroyed)
-            return;
-
-        raid.CoreDestroyed = true;
-        Notify(raid.Accounts.Keys, Loc.GetString("cmd-pveraid-core-destroyed"));
+        SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnTargetDestroyed);
+        SubscribeLocalEvent<PveHunterComponent, MobStateChangedEvent>(OnHunterState);
     }
 
     private bool CanTravel(EntityUid marine) => HasComp<ActorComponent>(marine) &&
@@ -120,13 +111,14 @@ public sealed partial class PveRaidSystem : EntitySystem
                 return false;
         }
 
-        var contract = squad?.Contract ?? DefaultContract;
-        var colony = contract is "lv624" or "hive";
+        var quest = squad?.Quest ?? QuickQuest;
+        if (!CanAccept(quest, members))
+            return false;
+        var colony = quest.Scenario == PveScenario.Colony;
         if (!TryStart(hub, out var root, colony, stream: true))
             return false;
 
         var state = Comp<PveRaidMapComponent>(root);
-        state.Contract = contract;
         var landings = new EntityCoordinates[members.Count];
         for (var i = 0; i < members.Count; i++)
         {
@@ -140,15 +132,10 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
         }
 
-        if (contract is "lv624" or "disk" or "ambush")
+        if (!StartQuest(root, state, quest))
         {
-            var site = colony ? new EntityCoordinates(root, 42.5f, -28.5f) : new EntityCoordinates(root, 2.5f, 2.5f);
-            if (!ClearTile(site))
-            {
-                TryEnd(root);
-                return false;
-            }
-            state.FlightLog = Spawn("RMCPvEFlightLog", site);
+            TryEnd(root);
+            return false;
         }
 
         if (!_stash.Reserve(state))
@@ -158,17 +145,14 @@ public sealed partial class PveRaidSystem : EntitySystem
             Notify(members, Loc.GetString("cmd-pvestash-blocked"));
             return false;
         }
-        if (colony || squad?.Contract == "ambush")
+        if (colony || quest.Scenario == PveScenario.Ambush)
         {
             foreach (var landing in landings)
                 Spawn("RMCWeaponRifleM54CStripped", landing);
         }
         if (colony)
-        {
             state.Placement = 0;
-            Notify(members, Loc.GetString(contract == "hive" ? "cmd-pveraid-strike" : "cmd-pveraid-lv624"));
-        }
-        else if (squad?.Contract == "ambush")
+        else if (quest.Scenario == PveScenario.Ambush)
         {
             foreach (var x in new[] { 4.5f, 11.5f })
             {
@@ -176,10 +160,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                 Spawn("RMCCrateGreen", new EntityCoordinates(root, x, 10.5f));
             }
             state.AmbushAt = _timing.CurTime + TimeSpan.FromSeconds(12);
-            Notify(members, Loc.GetString("cmd-pveraid-ambush"));
         }
-        else
-            Notify(members, Loc.GetString(state.FlightLog != null ? "cmd-pveraid-disk" : "cmd-pveraid-explore"));
+        Notify(members, Loc.GetString(quest.Briefing));
 
         state.Home = state.Homes[marine];
         foreach (var member in members)
@@ -363,40 +345,6 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
-    private bool DiskOnBoard(PveRaidMapComponent raid, List<EntityUid> cargo, EntityUid? boarding = null)
-    {
-        if (raid.FlightLog is not { } disk || !Exists(disk))
-            return false;
-
-        var root = disk;
-        while (!cargo.Contains(root) && _containers.TryGetContainingContainer(root, out var container))
-            root = container.Owner;
-        return cargo.Contains(root) || raid.Homes.ContainsKey(root) && (boarding == null || InReturnAisle(root, boarding.Value));
-    }
-
-    private void PrepareReward(PveRaidMapComponent raid, EntityUid transit)
-    {
-        if (raid.Payout > 0)
-            return;
-
-        if (raid.Contract == "hive")
-        {
-            if (!raid.CoreDestroyed)
-                return;
-        }
-        else
-        {
-            if (!DiskOnBoard(raid, raid.Cargo) ||
-                raid.FlightLog is not { } disk || Transform(disk).MapUid != transit)
-                return;
-
-            raid.Cargo.Remove(disk);
-            Del(disk);
-        }
-
-        raid.Payout = raid.Contract == "hive" ? PvePay.Hive : PvePay.Archive;
-    }
-
     public override void Update(float frameTime)
     {
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -421,8 +369,8 @@ public sealed partial class PveRaidSystem : EntitySystem
                     RefreshConnections(raid);
                     if (HasSurvivors(root, raid))
                     {
-                        if (refresh && raid.FlightLog is { } disk)
-                            TrackDisk(raid, disk);
+                        if (refresh)
+                            TrackItems(raid);
                         if (raid.Placement >= 0)
                             Populate(root, raid, start, frameTime);
                         if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
@@ -430,7 +378,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                         if (raid.AmbushAt is { } time && _timing.CurTime >= time)
                         {
                             raid.AmbushAt = null;
-                            StartPatrols(root, raid, ambush: true);
+                            StartPatrols(root, raid);
                             Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-contact"));
                         }
                         continue;
@@ -454,7 +402,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 {
                     // Cargo lost in flight must not fail every save and strand the crew.
                     raid.Cargo.RemoveAll(item => !Exists(item) || Transform(item).MapUid != transit);
-                    PrepareReward(raid, transit);
+                    PrepareReward(raid);
                 }
                 var saved = _stash.SaveDelivery(raid, transit);
                 _maps.SetPaused(transit, true);
