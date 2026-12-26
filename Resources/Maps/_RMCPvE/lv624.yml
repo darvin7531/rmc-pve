@@ -6,7 +6,7 @@ meta:
   forkId: ""
   forkVersion: ""
   time: 10/20/2025 01:56:08
-  entityCount: 5204
+  entityCount: 5219
 maps:
 - 1
 grids:
@@ -482,7 +482,6 @@ entities:
             57: -26,28
             58: -24,-1
             59: -19,-10
-            60: -18,-19
             61: -18,-9
             62: -15,-3
             63: -15,-2
@@ -708,6 +707,52 @@ entities:
             241: -48,15
             242: 9,7
         - node:
+            id: DirtHeavyMonotile
+            color: '#BB9074DC'
+          decals:
+            2368: -58,-18
+            2369: -57,-18
+            2370: -56,-18
+            2371: -38,18
+            2372: -37,18
+            2373: -36,18
+            2374: -19,-17
+            2375: -18,-17
+            2376: -17,-17
+            2377: -16,17
+            2378: -15,17
+            2379: -14,17
+            2380: 76,19
+            2381: 77,19
+            2382: 87,-10
+            2383: 88,-10
+            2384: 89,-10
+            2385: 102,-20
+            2386: 103,-20
+            2387: 104,-20
+        - node:
+            id: DirtLight
+            color: '#BB9074DC'
+          decals:
+            2388: -57,-19
+            2389: -38,17
+            2390: -37,17
+            2391: -36,17
+            2392: -19,-18
+            2393: -18,-18
+            2394: -17,-18
+            2395: -16,16
+            2396: -15,16
+            2397: -14,16
+            2398: 76,18
+            2399: 77,18
+            2400: 78,18
+            2401: 87,-11
+            2402: 89,-11
+            2403: 102,-21
+            2404: 103,-21
+            2405: 104,-21
+        - node:
             id: DirtLight
           decals:
             243: -59,-28
@@ -763,14 +808,12 @@ entities:
             293: 68,-49
             294: 68,-47
             295: 68,26
-            296: 69,23
             297: 73,-57
             298: 89,-55
             299: 91,-58
             300: 91,-52
             301: 98,-53
             302: 99,-59
-            303: 104,-20
         - node:
             id: DirtMedium
           decals:
@@ -788,6 +831,9 @@ entities:
             315: -46,-1
             316: -40,-58
             317: -40,-44
+            2406: -39,20
+            2407: -37,15
+            2408: -37,16
             318: -36,-10
             319: -34,-10
             320: -34,-9
@@ -803,6 +849,9 @@ entities:
             330: -25,-60
             331: -25,-32
             332: -25,13
+            2409: -19,-19
+            2410: -18,-19
+            2411: -13,18
             333: -10,15
             334: -4,-56
             335: -4,-50
@@ -837,7 +886,6 @@ entities:
             364: 65,-43
             365: 66,28
             366: 68,27
-            367: 70,22
             368: 71,-52
             369: 73,-50
             370: 88,-56
@@ -971,7 +1019,6 @@ entities:
             476: 41,-4
             477: 41,1
             478: 41,9
-            479: 43,26
             480: 49,-13
             481: 51,5
             482: 51,30
@@ -1193,7 +1240,6 @@ entities:
             683: -43,-6
             684: -43,7
             685: -42,8
-            686: -37,18
             687: -23,-2
             688: -19,1
             689: -19,9
@@ -1249,7 +1295,6 @@ entities:
             736: -18,-1
             737: -17,-32
             738: -17,-10
-            739: -15,16
             740: -13,-20
             741: -13,-5
             742: -12,-35
@@ -1300,7 +1345,6 @@ entities:
             784: -54,24
             785: -47,1
             786: -39,12
-            787: -36,18
             788: -35,-1
             789: -32,28
             790: -31,17
@@ -1824,7 +1868,6 @@ entities:
             1165: 8,-6
             1166: 22,13
             1167: 25,-3
-            1168: 41,24
             1169: 48,20
             1170: 57,-23
         - node:
@@ -2182,7 +2225,7 @@ entities:
             1478: -3,-23
             1479: 11,-43
             1480: 18,-29
-            1481: 39,25
+            2412: 42,25
             1482: 50,-19
             1483: 56,20
             1484: 63,-23
@@ -2635,6 +2678,8 @@ entities:
         - node:
             id: RMCDecalRoadTiremark1
           decals:
+            2413: -58,-19
+            2414: -56,-19
             1912: -40,-37
             1913: -40,-36
             1914: -40,-35
@@ -2741,8 +2786,6 @@ entities:
             2005: -32,4
             2006: -30,-49
             2007: -21,-35
-            2008: -19,-17
-            2009: -18,-17
             2010: -8,-54
             2011: -8,-16
             2012: 13,-63
@@ -2918,7 +2961,6 @@ entities:
             2162: -40,18
             2163: -26,-61
             2164: -20,26
-            2165: -19,-18
             2166: -16,-22
             2167: -14,14
             2168: -13,17
@@ -3031,12 +3073,10 @@ entities:
             color: '#FFFFFFAF'
           decals:
             2261: -63,-39
-            2262: -56,-19
             2263: -41,-62
             2264: -32,2
             2265: -22,-63
             2266: -19,24
-            2267: -14,17
             2268: -13,25
             2269: -12,17
             2270: -6,-12
@@ -3150,7 +3190,6 @@ entities:
             2358: 40,-39
             2359: 87,-32
             2360: 87,-27
-            2361: 87,-10
             2362: 87,-6
             2363: 102,-46
         - node:
@@ -3823,26 +3862,6 @@ entities:
     components:
     - type: Transform
       pos: -58.5,-17.5
-      parent: 1
-  - uid: 3806
-    components:
-    - type: Transform
-      pos: -57.5,-17.5
-      parent: 1
-  - uid: 3807
-    components:
-    - type: Transform
-      pos: -56.5,-17.5
-      parent: 1
-  - uid: 3808
-    components:
-    - type: Transform
-      pos: -55.5,-17.5
-      parent: 1
-  - uid: 3809
-    components:
-    - type: Transform
-      pos: -54.5,-17.5
       parent: 1
   - uid: 3810
     components:
@@ -4807,6 +4826,56 @@ entities:
     - type: Transform
       pos: -35.5,-8.5
       parent: 1
+  - uid: 5291
+    components:
+    - type: Transform
+      parent: 1
+      pos: -60.5,-7.5
+  - uid: 5292
+    components:
+    - type: Transform
+      parent: 1
+      pos: -60.5,-6.5
+  - uid: 5293
+    components:
+    - type: Transform
+      parent: 1
+      pos: -60.5,-3.5
+  - uid: 5294
+    components:
+    - type: Transform
+      parent: 1
+      pos: -60.5,-2.5
+  - uid: 5295
+    components:
+    - type: Transform
+      parent: 1
+      pos: -60.5,-1.5
+  - uid: 5296
+    components:
+    - type: Transform
+      parent: 1
+      pos: -59.5,-7.5
+  - uid: 5297
+    components:
+    - type: Transform
+      parent: 1
+      pos: -59.5,-6.5
+  - uid: 5298
+    components:
+    - type: Transform
+      parent: 1
+      pos: -59.5,-3.5
+  - uid: 5299
+    components:
+    - type: Transform
+      parent: 1
+      pos: -59.5,-2.5
+  - uid: 5300
+    components:
+    - type: Transform
+      parent: 1
+      pos: -59.5,-1.5
 - proto: CMMagazineRifleM54C
   entities:
   - uid: 1114
@@ -4939,10 +5008,10 @@ entities:
     - type: Transform
       pos: 74.5,20.5
       parent: 1
-  - uid: 3803
+  - uid: 5301
     components:
     - type: Transform
-      pos: 41.5,25.5
+      pos: 41.5,28.5
       parent: 1
 - proto: CMPottedPlant1
   entities:
@@ -5979,6 +6048,16 @@ entities:
     - type: Transform
       pos: 28.5,-49.5
       parent: 1
+  - uid: 5302
+    components:
+    - type: Transform
+      parent: 1
+      pos: -34.5,14.5
+  - uid: 5303
+    components:
+    - type: Transform
+      parent: 1
+      pos: -33.5,14.5
 - proto: CMWallJungle
   entities:
   - uid: 176
@@ -16153,11 +16232,6 @@ entities:
     - type: Transform
       pos: -51.5,26.5
       parent: 1
-  - uid: 4094
-    components:
-    - type: Transform
-      pos: -49.5,5.5
-      parent: 1
   - uid: 4162
     components:
     - type: Transform
@@ -16168,20 +16242,10 @@ entities:
     - type: Transform
       pos: -17.5,-26.5
       parent: 1
-  - uid: 4251
-    components:
-    - type: Transform
-      pos: -17.5,-17.5
-      parent: 1
   - uid: 4263
     components:
     - type: Transform
       pos: -13.5,-34.5
-      parent: 1
-  - uid: 4264
-    components:
-    - type: Transform
-      pos: -13.5,16.5
       parent: 1
   - uid: 4277
     components:
@@ -16531,10 +16595,10 @@ entities:
     - type: Transform
       pos: 72.5,20.5
       parent: 1
-  - uid: 3800
+  - uid: 5304
     components:
     - type: Transform
-      pos: 39.5,25.5
+      pos: 39.5,28.5
       parent: 1
 - proto: RMCCrateGreen
   entities:
@@ -16753,10 +16817,10 @@ entities:
     - type: Transform
       pos: 73.5,20.5
       parent: 1
-  - uid: 3801
+  - uid: 5305
     components:
     - type: Transform
-      pos: 40.5,25.5
+      pos: 40.5,28.5
       parent: 1
 - proto: RMCCrateLarge
   entities:
@@ -17686,11 +17750,6 @@ entities:
     - type: Transform
       pos: -41.5,-11.5
       parent: 1
-  - uid: 4149
-    components:
-    - type: Transform
-      pos: -36.5,17.5
-      parent: 1
   - uid: 4151
     components:
     - type: Transform
@@ -17706,20 +17765,10 @@ entities:
     - type: Transform
       pos: -34.5,23.5
       parent: 1
-  - uid: 4169
-    components:
-    - type: Transform
-      pos: -32.5,15.5
-      parent: 1
   - uid: 4170
     components:
     - type: Transform
       pos: -32.5,21.5
-      parent: 1
-  - uid: 4180
-    components:
-    - type: Transform
-      pos: -31.5,16.5
       parent: 1
   - uid: 4205
     components:
@@ -17745,11 +17794,6 @@ entities:
     components:
     - type: Transform
       pos: -17.5,8.5
-      parent: 1
-  - uid: 4257
-    components:
-    - type: Transform
-      pos: -16.5,-16.5
       parent: 1
   - uid: 4258
     components:
@@ -27370,6 +27414,26 @@ entities:
     - type: Transform
       pos: 56.5,21.5
       parent: 1
+  - uid: 5306
+    components:
+    - type: Transform
+      parent: 1
+      pos: -38.5,21.5
+  - uid: 5307
+    components:
+    - type: Transform
+      parent: 1
+      pos: -38.5,22.5
+  - uid: 5308
+    components:
+    - type: Transform
+      parent: 1
+      pos: -12.5,19.5
+  - uid: 5309
+    components:
+    - type: Transform
+      parent: 1
+      pos: -12.5,20.5
 - proto: CMMagazineRifleM54CAP
   entities:
   - uid: 2950
@@ -27404,6 +27468,11 @@ entities:
     - type: Transform
       pos: 29.5,-56.5
       parent: 1
+  - uid: 5310
+    components:
+    - type: Transform
+      parent: 1
+      pos: -34.5,17.5
   - uid: 4978
     components:
     - type: Transform
@@ -27428,6 +27497,16 @@ entities:
     - type: Transform
       parent: 1
       pos: -36.5,-3.5
+  - uid: 5311
+    components:
+    - type: Transform
+      parent: 1
+      pos: -34.5,14.5
+  - uid: 5312
+    components:
+    - type: Transform
+      parent: 1
+      pos: -33.5,14.5
   - uid: 4973
     components:
     - type: Transform
@@ -27732,6 +27811,11 @@ entities:
     - type: Transform
       pos: 28.5,-48.5
       parent: 1
+  - uid: 5313
+    components:
+    - type: Transform
+      parent: 1
+      pos: -32.5,14.5
 - proto: RMCCacti1
   entities:
   - uid: 4751
@@ -27856,11 +27940,38 @@ entities:
     - type: Transform
       parent: 1
       pos: 36.5,24.5
-  - uid: 5111
+- proto: RMCPropSupermartBasketPears
+  entities:
+  - uid: 5314
     components:
     - type: Transform
       parent: 1
-      pos: 43.5,27.5
+      pos: -60.5,0.5
+  - uid: 4796
+    components:
+    - type: Transform
+      parent: 1
+      pos: -52.5,-3.5
+  - uid: 4814
+    components:
+    - type: Transform
+      parent: 1
+      pos: -47.5,-6.5
+  - uid: 5049
+    components:
+    - type: Transform
+      parent: 1
+      pos: 25.5,-47.5
+  - uid: 5051
+    components:
+    - type: Transform
+      parent: 1
+      pos: 25.5,8.5
+  - uid: 5076
+    components:
+    - type: Transform
+      parent: 1
+      pos: 29.5,9.5
 - proto: RMCContainerRedLeft
   entities:
   - uid: 4756
@@ -27907,6 +28018,38 @@ entities:
     - type: Transform
       parent: 1
       pos: 65.5,-60.5
+- proto: RMCPropSupermartBasketApples
+  entities:
+  - uid: 5315
+    components:
+    - type: Transform
+      parent: 1
+      pos: -59.5,0.5
+  - uid: 4779
+    components:
+    - type: Transform
+      parent: 1
+      pos: -54.5,-16.5
+  - uid: 4815
+    components:
+    - type: Transform
+      parent: 1
+      pos: -47.5,-3.5
+  - uid: 4826
+    components:
+    - type: Transform
+      parent: 1
+      pos: -45.5,-6.5
+  - uid: 5057
+    components:
+    - type: Transform
+      parent: 1
+      pos: 26.5,14.5
+  - uid: 5081
+    components:
+    - type: Transform
+      parent: 1
+      pos: 30.5,9.5
 - proto: RMCFloraTree04
   entities:
   - uid: 4759
@@ -28019,61 +28162,13 @@ entities:
     - type: Transform
       parent: 1
       pos: 66.5,-60.5
-- proto: RMCFloraTree02
-  entities:
-  - uid: 4766
-    components:
-    - type: Transform
-      parent: 1
-      pos: -58.5,28.5
-- proto: RMCContainerRedRight
-  entities:
-  - uid: 4767
-    components:
-    - type: Transform
-      parent: 1
-      pos: -57.5,-58.5
-  - uid: 5192
-    components:
-    - type: Transform
-      parent: 1
-      pos: 87.5,-60.5
-- proto: RMCContainerBlueRight
-  entities:
-  - uid: 4768
-    components:
-    - type: Transform
-      parent: 1
-      pos: -57.5,-55.5
-  - uid: 5105
-    components:
-    - type: Transform
-      parent: 1
-      pos: 40.5,-51.5
-  - uid: 5152
-    components:
-    - type: Transform
-      parent: 1
-      pos: 63.5,-60.5
-- proto: RMCContainerWeYaRight
-  entities:
-  - uid: 4769
-    components:
-    - type: Transform
-      parent: 1
-      pos: -57.5,-48.5
-  - uid: 5129
-    components:
-    - type: Transform
-      parent: 1
-      pos: 51.5,-51.5
-  - uid: 5158
-    components:
-    - type: Transform
-      parent: 1
-      pos: 67.5,-60.5
 - proto: RMCTallFloodlight
   entities:
+  - uid: 5316
+    components:
+    - type: Transform
+      parent: 1
+      pos: -58.5,-16.5
   - uid: 4770
     components:
     - type: Transform
@@ -28119,6 +28214,11 @@ entities:
     - type: Transform
       parent: 1
       pos: -25.5,5.5
+  - uid: 5317
+    components:
+    - type: Transform
+      parent: 1
+      pos: -19.5,-16.5
   - uid: 4912
     components:
     - type: Transform
@@ -28199,6 +28299,96 @@ entities:
     - type: Transform
       parent: 1
       pos: 107.5,-20.5
+- proto: RMCPropSupermartBasketOranges
+  entities:
+  - uid: 5318
+    components:
+    - type: Transform
+      parent: 1
+      pos: -58.5,0.5
+  - uid: 4782
+    components:
+    - type: Transform
+      parent: 1
+      pos: -54.5,-3.5
+  - uid: 4795
+    components:
+    - type: Transform
+      parent: 1
+      pos: -52.5,-6.5
+  - uid: 4873
+    components:
+    - type: Transform
+      parent: 1
+      pos: -28.5,-7.5
+  - uid: 5010
+    components:
+    - type: Transform
+      parent: 1
+      pos: 12.5,-7.5
+  - uid: 5035
+    components:
+    - type: Transform
+      parent: 1
+      pos: 21.5,-47.5
+  - uid: 5040
+    components:
+    - type: Transform
+      parent: 1
+      pos: 24.5,8.5
+- proto: RMCFloraTree02
+  entities:
+  - uid: 4766
+    components:
+    - type: Transform
+      parent: 1
+      pos: -58.5,28.5
+- proto: RMCContainerRedRight
+  entities:
+  - uid: 4767
+    components:
+    - type: Transform
+      parent: 1
+      pos: -57.5,-58.5
+  - uid: 5192
+    components:
+    - type: Transform
+      parent: 1
+      pos: 87.5,-60.5
+- proto: RMCContainerBlueRight
+  entities:
+  - uid: 4768
+    components:
+    - type: Transform
+      parent: 1
+      pos: -57.5,-55.5
+  - uid: 5105
+    components:
+    - type: Transform
+      parent: 1
+      pos: 40.5,-51.5
+  - uid: 5152
+    components:
+    - type: Transform
+      parent: 1
+      pos: 63.5,-60.5
+- proto: RMCContainerWeYaRight
+  entities:
+  - uid: 4769
+    components:
+    - type: Transform
+      parent: 1
+      pos: -57.5,-48.5
+  - uid: 5129
+    components:
+    - type: Transform
+      parent: 1
+      pos: 51.5,-51.5
+  - uid: 5158
+    components:
+    - type: Transform
+      parent: 1
+      pos: 67.5,-60.5
 - proto: RMCPropTentSupply
   entities:
   - uid: 4773
@@ -28300,33 +28490,6 @@ entities:
     - type: Transform
       parent: 1
       pos: 41.5,21.5
-- proto: RMCPropSupermartBasketApples
-  entities:
-  - uid: 4779
-    components:
-    - type: Transform
-      parent: 1
-      pos: -54.5,-16.5
-  - uid: 4815
-    components:
-    - type: Transform
-      parent: 1
-      pos: -47.5,-3.5
-  - uid: 4826
-    components:
-    - type: Transform
-      parent: 1
-      pos: -45.5,-6.5
-  - uid: 5057
-    components:
-    - type: Transform
-      parent: 1
-      pos: 26.5,14.5
-  - uid: 5081
-    components:
-    - type: Transform
-      parent: 1
-      pos: 30.5,9.5
 - proto: RMCContainerGreenLeft
   entities:
   - uid: 4780
@@ -28361,38 +28524,6 @@ entities:
     - type: Transform
       parent: 1
       pos: -29.5,-7.5
-- proto: RMCPropSupermartBasketOranges
-  entities:
-  - uid: 4782
-    components:
-    - type: Transform
-      parent: 1
-      pos: -54.5,-3.5
-  - uid: 4795
-    components:
-    - type: Transform
-      parent: 1
-      pos: -52.5,-6.5
-  - uid: 4873
-    components:
-    - type: Transform
-      parent: 1
-      pos: -28.5,-7.5
-  - uid: 5010
-    components:
-    - type: Transform
-      parent: 1
-      pos: 12.5,-7.5
-  - uid: 5035
-    components:
-    - type: Transform
-      parent: 1
-      pos: 21.5,-47.5
-  - uid: 5040
-    components:
-    - type: Transform
-      parent: 1
-      pos: 24.5,8.5
 - proto: RMCMachinePropBig2
   entities:
   - uid: 4783
@@ -28405,11 +28536,11 @@ entities:
     - type: Transform
       parent: 1
       pos: -46.5,-32.5
-  - uid: 5104
+  - uid: 5319
     components:
     - type: Transform
       parent: 1
-      pos: 39.5,26.5
+      pos: 42.5,26.5
 - proto: RMCAirScrubberStationary
   entities:
   - uid: 4785
@@ -28527,6 +28658,11 @@ entities:
     - type: Transform
       parent: 1
       pos: -52.5,-28.5
+  - uid: 5320
+    components:
+    - type: Transform
+      parent: 1
+      pos: -37.5,14.5
   - uid: 4931
     components:
     - type: Transform
@@ -28574,33 +28710,6 @@ entities:
     - type: Transform
       parent: 1
       pos: 93.5,-18.5
-- proto: RMCPropSupermartBasketPears
-  entities:
-  - uid: 4796
-    components:
-    - type: Transform
-      parent: 1
-      pos: -52.5,-3.5
-  - uid: 4814
-    components:
-    - type: Transform
-      parent: 1
-      pos: -47.5,-6.5
-  - uid: 5049
-    components:
-    - type: Transform
-      parent: 1
-      pos: 25.5,-47.5
-  - uid: 5051
-    components:
-    - type: Transform
-      parent: 1
-      pos: 25.5,8.5
-  - uid: 5076
-    components:
-    - type: Transform
-      parent: 1
-      pos: 29.5,9.5
 - proto: RMCPropFireHydrantRed
   entities:
   - uid: 4797
@@ -28711,6 +28820,11 @@ entities:
     - type: Transform
       parent: 1
       pos: -51.5,-28.5
+  - uid: 5321
+    components:
+    - type: Transform
+      parent: 1
+      pos: -36.5,14.5
   - uid: 4938
     components:
     - type: Transform

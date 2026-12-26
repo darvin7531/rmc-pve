@@ -1501,6 +1501,12 @@ public sealed class PveStagingTest
                         Assert.That(reachable.Contains(room), Is.True, $"No path to {room}");
                         Assert.That(roofs.IsRooved((root, grid, roof), room), Is.True, $"Missing roof at {room}");
                     }
+                    foreach (var tentType in new[] { "RMCPropTentMedical", "RMCPropTentCommand", "RMCPropTentSupply", "RMCPropTentSmall" })
+                    foreach (var tent in FindItems(tentType, root))
+                    {
+                        var entrance = Pos(tent).LocalPosition.Floored() + new Vector2i(0, -1);
+                        Assert.That(reachable.Contains(entrance), Is.True, $"No path to {tentType} at {entrance}");
+                    }
                     for (var x = -58; x <= 106; x++) Walkable(x, 3);
                     for (var x = -55; x <= -13; x++) Walkable(x, -22);
                     for (var x = -60; x <= 105; x++) Walkable(x, -40);

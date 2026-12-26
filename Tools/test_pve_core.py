@@ -86,6 +86,10 @@ for group in colony['entities'][1:]:
         x, y = map(float, tr['pos'].split(','))
         assert x % 1 == y % 1 == 0.5 and tr['parent'] == '1', tr
         placements.setdefault((int(x - 0.5), int(y - 0.5)), []).append(group['proto'])
+# The three solar arrays must be clear of equipment and loose cargo.
+arrays = {(x, y) for left, bottom in ((39, 23), (62, 21), (68, 21))
+          for x in range(left, left + 3) for y in range(bottom, bottom + 5)}
+assert arrays.isdisjoint(placements), arrays.intersection(placements)
 for (x, y), names in placements.items():
     for name in names:
         if name.startswith('RMCContainer'):
@@ -107,6 +111,7 @@ for (x, y), names in placements.items():
             continue
         for u in range(x, x + width):
             for v in range(y, y + height):
+                assert (u, v) not in arrays, (name, x, y, u, v)
                 assert (u, v) == (x, y) or (u, v) not in placements, (name, x, y, u, v)
 station = hub['stations']['Waypoint']
 assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
