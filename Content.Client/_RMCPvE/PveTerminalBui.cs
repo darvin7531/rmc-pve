@@ -108,7 +108,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         {
             Texture = IoCManager.Resolve<IResourceCache>().GetTexture("/Textures/_RMCPvE/lv624-briefing.png"),
             Stretch = TextureRect.StretchMode.Scale,
-            SetHeight = 212,
+            SetHeight = 200,
             HorizontalExpand = true,
         });
         chart.AddChild(new ScrollContainer
@@ -323,11 +323,11 @@ public sealed class PveTerminalWindow : DefaultWindow
             _equipment.AddChild(item);
         }
         _manifest.RemoveAllChildren();
+        var objectives = rows.Where(r => r[1] == "goal").ToArray();
         if (rows.FirstOrDefault(r => r[1] == "objective") is { } goal)
         {
             var paid = goal[2].Length != 0;
-            var goals = rows.Where(r => r[1] == "goal").ToArray();
-            var state = Status(goals.Length == 1 ? goals[0][0] : goal[0], paid);
+            var state = Status(objectives.Length == 1 ? objectives[0][0] : goal[0], paid);
             state.HorizontalExpand = true;
             _manifest.AddChild(new PanelContainer
             {
@@ -342,7 +342,6 @@ public sealed class PveTerminalWindow : DefaultWindow
                 },
             });
         }
-        var objectives = rows.Where(r => r[1] == "goal").ToArray();
         if (objectives.Length > 1)
         {
             foreach (var objective in objectives)
