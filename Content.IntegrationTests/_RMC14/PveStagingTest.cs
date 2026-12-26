@@ -51,6 +51,9 @@ using Content.Shared.Mobs;
 using Content.Shared.Mobs.Systems;
 using Content.Shared._RMC14.ParaDrop;
 using Content.Shared.Preferences;
+using Content.Shared.Humanoid;
+using Content.Shared._RMC14.TacticalMap;
+using Robust.Shared.IoC;
 using Content.Shared.Pulling.Events;
 using Content.Shared.Roles;
 using Content.Shared.Stacks;
@@ -61,7 +64,6 @@ using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
-using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Content.Shared.Light.Components;
@@ -77,39 +79,6 @@ namespace Content.IntegrationTests._RMC14;
 public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
-
-    [Test]
-    public async Task ExportBay()
-    {
-        await using var pair = await PoolManager.GetServerClient();
-        var server = pair.Server;
-        var tiles = server.ResolveDependency<ITileDefinitionManager>();
-        var files = server.ResolveDependency<IResourceManager>().UserData;
-        await server.WaitAssertion(() =>
-        {
-            var loader = server.System<MapLoaderSystem>();
-            Assert.That(loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/waypoint.yml"), out var map, out _), Is.True);
-            var maps = server.System<SharedMapSystem>();
-            var deck = maps.GetAllGrids(map!.Value.Comp.MapId).Single();
-            var floor = new System.Collections.Generic.List<(Vector2i, Tile)>();
-            for (var y = 16; y <= 35; y++)
-            for (var x = 15; x <= 33; x++)
-            {
-                var id = y == 35 || x is 15 or 33 ? "CMFloorPlating" :
-                    y == 16 && (x < 19 || x > 29) ? "CMFloorSteelCharlieFull" :
-                    y is 17 or 33 && x >= 19 && x <= 29 || x is 19 or 29 && y >= 17 && y <= 33 ? "CMFloorSteelCharlieFull" :
-                    x == 24 && y <= 21 ? (y == 19 ? "CMFloorCargoArrowUp" : "CMFloorCargo") :
-                    x is 23 or 25 && y <= 20 ? "CMFloorSteelSilverFull" : "CMFloorPlating";
-                floor.Add((new Vector2i(x, y), new Tile(tiles[id].TileId)));
-            }
-            maps.SetTiles(deck.Owner, deck.Comp, floor);
-            var target = new ResPath("/bay.yml");
-            Assert.That(loader.TrySaveMap(map.Value.Comp.MapId, target));
-            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "bay.yml"), files.ReadAllText(target));
-            maps.DeleteMap(map.Value.Comp.MapId);
-        });
-        await pair.CleanReturnAsync();
-    }
 
     [Test]
     public async Task CrashRecovery()
@@ -153,7 +122,7 @@ public sealed class PveStagingTest
         void BoardAtHub()
         {
             var deck = server.EntMan.GetComponent<TransformComponent>(user).ParentUid;
-            server.System<SharedTransformSystem>().SetCoordinates(user, new EntityCoordinates(deck, 24.5f, 20.5f));
+            server.System<SharedTransformSystem>().SetCoordinates(user, new EntityCoordinates(deck, 24.5f, 24.5f));
         }
         var hands = server.System<SharedHandsSystem>();
         var stacks = server.System<SharedStackSystem>();
@@ -702,6 +671,11 @@ public sealed class PveStagingTest
             var player = pair.Player!;
             Assert.That(player.AttachedEntity, Is.Not.Null);
             var body = player.AttachedEntity!.Value;
+            Assert.That(server.EntMan.GetComponent<HumanoidAppearanceComponent>(body).Species, Is.EqualTo(SharedHumanoidAppearanceSystem.DefaultSpecies));
+            var legacy = HumanoidCharacterProfile.DefaultWithSpecies("Reptilian");
+            legacy.EnsureValid(player, IoCManager.Instance!);
+            Assert.That(legacy.Species, Is.EqualTo(SharedHumanoidAppearanceSystem.DefaultSpecies));
+            Assert.That(HumanoidCharacterProfile.Random().Species, Is.EqualTo(SharedHumanoidAppearanceSystem.DefaultSpecies));
             Assert.That(stations.GetOwningStation(body), Is.EqualTo(stations.GetStations().Single()));
             Assert.That(server.EntMan.GetComponent<TransformComponent>(body).MapID, Is.EqualTo(ticker.DefaultMap));
             Assert.That(server.System<MindSystem>().TryGetMind(player.UserId, out var mind, out _), Is.True);
@@ -846,7 +820,7 @@ public sealed class PveStagingTest
         void BoardAtHub(EntityUid member)
         {
             var floor = server.EntMan.GetComponent<TransformComponent>(member).ParentUid;
-            server.System<SharedTransformSystem>().SetCoordinates(member, new EntityCoordinates(floor, 24.5f, 20.5f));
+            server.System<SharedTransformSystem>().SetCoordinates(member, new EntityCoordinates(floor, 24.5f, 24.5f));
         }
         var windows = pair.Client.ResolveDependency<IUserInterfaceManager>();
         static System.Collections.Generic.IEnumerable<Control> Controls(Control parent)
@@ -1010,7 +984,7 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     for (var i = 0; i < team.Length; i++)
-                        transform.SetCoordinates(team[i], new EntityCoordinates(homes[i].EntityId, 24.5f, 18.5f + i));
+                        transform.SetCoordinates(team[i], new EntityCoordinates(homes[i].EntityId, 24.5f, 22.5f + i));
                 });
             }
             await pair.WaitClientCommand("pveraid ready");
@@ -1067,7 +1041,7 @@ public sealed class PveStagingTest
                     }
                     for (var y = 7; y <= 29; y++) CheckAisle(40, y);
                     for (var y = 7; y <= 20; y++) CheckAisle(7, y);
-                    transform.SetCoordinates(team[0], new EntityCoordinates(deck, 24.5f, 20.5f));
+                    transform.SetCoordinates(team[0], new EntityCoordinates(deck, 24.5f, 24.5f));
                 });
                 var launch = await OpenPanel(console);
                 await Select(launch, "launch");
@@ -1078,7 +1052,7 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     for (var i = 1; i < team.Length; i++)
-                        transform.SetCoordinates(team[i], new EntityCoordinates(deck, 22.5f + i, 19.5f));
+                        transform.SetCoordinates(team[i], new EntityCoordinates(deck, 22.5f + i, 23.5f));
                 });
                 await Select(launch, "launch");
                 await pair.Client.WaitAssertion(() =>

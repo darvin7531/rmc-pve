@@ -23,6 +23,9 @@ map = "RMCPvEStaging"
 map_pool = "RMCPvEPool"
 map_rotation = false
 
+[ic]
+humans_only = true
+
 [rmc]
 planet_map_vote = false
 auto_balance = false

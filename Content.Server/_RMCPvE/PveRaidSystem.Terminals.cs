@@ -134,7 +134,7 @@ public sealed partial class PveRaidSystem
         var xf = Transform(user);
         return xf.ParentUid == deck && xf.GridUid == deck && CanTravel(user) &&
             !HasComp<ParaDroppableComponent>(user) &&
-            xf.LocalPosition is { X: >= 23 and < 26, Y: >= 17 and < 24 };
+            xf.LocalPosition is { X: >= 23 and < 26, Y: >= 21 and < 28 };
     }
 
     internal int ResaleValue(EntityUid item)

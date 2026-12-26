@@ -187,7 +187,14 @@ namespace Content.Server.GameTicking
             }
 
             string speciesId;
-            if (_randomizeCharacters)
+            if (_cfg.GetCVar(CCVars.ICHumansOnly))
+            {
+                if (_randomizeCharacters)
+                    character = HumanoidCharacterProfile.RandomWithSpecies();
+                else if (character.Species != SharedHumanoidAppearanceSystem.DefaultSpecies)
+                    character = character.WithSpecies(SharedHumanoidAppearanceSystem.DefaultSpecies);
+            }
+            else if (_randomizeCharacters)
             {
                 var weightId = _cfg.GetCVar(CCVars.ICRandomSpeciesWeights);
 
