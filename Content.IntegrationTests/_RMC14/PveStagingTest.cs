@@ -844,6 +844,9 @@ public sealed class PveStagingTest
         Content.Client._RMCPvE.PveTerminalWindow PanelWindow() => windows.WindowRoot.Children
             .OfType<Content.Client._RMCPvE.PveTerminalWindow>().Single(w => w.IsOpen);
 
+        string?[] PanelLabels() => Controls(PanelWindow().Contents).OfType<Label>()
+            .Where(c => c.VisibleInTree).Select(c => c.Text).ToArray();
+
         void Click(string text)
         {
             var button = Controls(PanelWindow().Contents).OfType<Button>().Single(b => b.VisibleInTree && b.Text == text);
@@ -1035,6 +1038,7 @@ public sealed class PveStagingTest
                     Click("Сбросить");
                     Assert.That(controls.OfType<Button>().Any(b => b.VisibleInTree && b.Disabled && b.Text == "Купить  $1000"), Is.True);
                 });
+                await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain("Не хватает $500")));
                 await Select(medic, "issue", "CMFirstAidKitFilled");
                 Assert.That(Cash(), Is.EqualTo(500), "Do not sell on credit");
                 Assert.That(deckHands.EnumerateHeld(user).Count(), Is.EqualTo(1));
@@ -1077,6 +1081,12 @@ public sealed class PveStagingTest
                 await pair.RunTicksSync(4);
                 await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
                 Assert.That(Cash(), Is.EqualTo(400));
+                await pair.Client.WaitAssertion(() =>
+                {
+                    Assert.That(PanelLabels(), Does.Contain("Руки заняты"));
+                    Assert.That(Controls(PanelWindow().Contents).OfType<Button>()
+                        .Where(b => b.VisibleInTree && b.Text?.StartsWith("Купить") == true).All(b => b.Disabled), Is.True);
+                });
                 await server.WaitPost(() =>
                 {
                     var sight = Held("RMCAttachmentS5RedDotSight");
@@ -1102,7 +1112,9 @@ public sealed class PveStagingTest
                 {
                     var controls = Controls(PanelWindow().Contents).ToArray();
                     Assert.That(controls.OfType<Label>().Any(l => l.Text is "Эвакуация" or "Высадка"), Is.False);
-                    Click("Улей");
+                    Assert.That(PanelLabels(), Does.Contain("Диск   ·   $350"));
+                    Assert.That(PanelLabels(), Does.Contain("Карта доступна"));
+                    Click("Улей   ·   $700");
                 });
                 await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() => Click("Принять: Улей"));
@@ -1161,7 +1173,7 @@ public sealed class PveStagingTest
                 if (operations != null)
                 {
                     await server.WaitAssertion(() => Assert.That(raids.SquadOrder(team[1], ["contract", "lv624"]), Is.False));
-                    await pair.Client.WaitAssertion(() => Click("Диск"));
+                    await pair.Client.WaitAssertion(() => Click("Диск   ·   $350"));
                     await pair.RunTicksSync(3);
                     await pair.Client.WaitAssertion(() => Click("Принять: Диск"));
                     await pair.RunTicksSync(12);
@@ -1230,9 +1242,12 @@ public sealed class PveStagingTest
                 var launch = await OpenPanel(console);
                 await pair.Client.WaitAssertion(() =>
                 {
-                    var labels = Controls(PanelWindow().Contents).OfType<Label>().Where(c => c.VisibleInTree).Select(c => c.Text).ToArray();
-                    Assert.That(labels, Does.Contain("Отряд   ·   готовы 4 из 4"));
-                    Assert.That(labels.Count(text => text == "Ждём в проходе"), Is.EqualTo(3));
+                    var labels = PanelLabels();
+                    Assert.That(labels, Does.Contain("Готовы 4 из 4"));
+                    Assert.That(labels, Does.Contain("В проходе 1 из 4"));
+                    Assert.That(labels.Count(text => text == "Вне прохода"), Is.EqualTo(3));
+                    Assert.That(labels.Count(text => text == "Готов"), Is.EqualTo(4));
+                    Assert.That(Controls(PanelWindow().Contents).OfType<Button>().Single(b => b.Text == "Начать высадку").Disabled, Is.True);
                 });
                 await Select(launch, "launch");
                 await Reject("pveraid", "cmd-pveraid-failed", "drop");
@@ -1244,7 +1259,13 @@ public sealed class PveStagingTest
                     for (var i = 1; i < team.Length; i++)
                         transform.SetCoordinates(team[i], new EntityCoordinates(deck, 22.5f + i, 23.5f));
                 });
-                await Select(launch, "launch");
+                await pair.RunTicksSync(38);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    Assert.That(PanelLabels(), Does.Contain("В проходе 4 из 4"));
+                    Click("Начать высадку");
+                });
+                await pair.RunTicksSync(12);
                 await pair.Client.WaitAssertion(() =>
                 {
                     Assert.That(overlays.HasOverlay<Content.Client._RMCPvE.PveDepartureOverlay>(), Is.True);
@@ -1573,7 +1594,44 @@ public sealed class PveStagingTest
                     Assert.That(raids.TryReturn(team[2]), Is.True);
             });
             if (colony)
-                await Select(await OpenPanel(FindItems("PveReturn", root).Single()), "flight");
+            {
+                var ship = operation.Alamo!.Value;
+                var bay = new EntityCoordinates(ship, 0.5f, -2.5f);
+                await server.WaitPost(() =>
+                {
+                    transform.SetCoordinates(team[3], targets[3]);
+                    if (!assault)
+                    {
+                        var disk = operation.FlightLog!.Value;
+                        Assert.That(server.System<SharedHandsSystem>().TryDrop(team[0], disk), Is.True);
+                        transform.SetCoordinates(disk, targets[0]);
+                        server.EntMan.SpawnEntity("RMCPvEFlightLog", bay);
+                    }
+                });
+                await OpenPanel(FindItems("PveReturn", root).Single());
+                await pair.Client.WaitAssertion(() =>
+                {
+                    Assert.That(PanelLabels(), Does.Contain("В проходе 3 из 4"));
+                    Assert.That(PanelLabels(), Does.Contain(assault ? "Ядро уничтожено" : "Диск не на борту"));
+                    Assert.That(Controls(PanelWindow().Contents).OfType<Button>().Single(b => b.Text == "Вернуться на Waypoint").Disabled, Is.True);
+                });
+                await server.WaitPost(() =>
+                {
+                    transform.SetCoordinates(team[3], bay);
+                    if (!assault)
+                        transform.SetCoordinates(operation.FlightLog!.Value, bay);
+                });
+                await pair.RunTicksSync(38);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var labels = PanelLabels();
+                    Assert.That(labels, Does.Contain("В проходе 4 из 4"));
+                    Assert.That(labels, Does.Contain(assault ? "Ядро уничтожено" : "Диск на борту"));
+                    Assert.That(labels, Does.Contain(assault ? "$700 каждому" : "$350 каждому"));
+                    Click("Вернуться на Waypoint");
+                });
+                await pair.RunTicksSync(12);
+            }
             if (casualties)
             {
                 // Dummy sessions skip the login handshake that records accounts before mid-round joins.
