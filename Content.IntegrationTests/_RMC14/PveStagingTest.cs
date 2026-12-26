@@ -1831,11 +1831,29 @@ public sealed class PveStagingTest
                 {
                     var cash = server.System<PveStashSystem>().Cash(player).Single();
                     Assert.That(cash.Comp.Count, Is.EqualTo(expected));
-                    server.EntMan.DeleteEntity(cash.Owner);
+                    if (late || contract == "ambush")
+                        server.EntMan.DeleteEntity(cash.Owner);
                     Assert.That(files.DirectoryEntries(directory), Is.Empty);
                 });
                 await pair.Client.WaitPost(() => PanelWindow().Close());
                 await pair.RunTicksSync(5);
+                if (contract is "lv624" or "hive")
+                {
+                    var arms = FindItems("PveArms", hubMap).First();
+                    await server.WaitPost(() =>
+                    {
+                        var position = server.EntMan.GetComponent<TransformComponent>(arms);
+                        server.System<SharedTransformSystem>().SetCoordinates(player,
+                            new EntityCoordinates(position.ParentUid, position.LocalPosition.X, position.LocalPosition.Y - 2));
+                    });
+                    await Select(await OpenPanel(arms), "issue", "WeaponSMGM63");
+                    await server.WaitAssertion(() =>
+                    {
+                        Assert.That(server.System<PveStashSystem>().Cash(player).Sum(b => b.Comp.Count), Is.EqualTo(expected - 350));
+                        Assert.That(hands.EnumerateHeld(player).Any(item =>
+                            server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID == "WeaponSMGM63"), Is.True);
+                    });
+                }
             }
             if (late)
             {
@@ -1854,12 +1872,12 @@ public sealed class PveStagingTest
                     Assert.That(server.EntMan.EntityExists(loot), Is.False);
                 });
                 var packFile = files.DirectoryEntries(directory).Single();
-                EntityUid reward = default;
+                EntityUid medkit = default;
                 await server.WaitPost(() =>
                 {
                     var owner = pair.Player!.AttachedEntity!.Value;
-                    reward = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(owner).Coordinates);
-                    Assert.That(hands.TryPickup(owner, reward), Is.True);
+                    medkit = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(owner).Coordinates);
+                    Assert.That(hands.TryPickup(owner, medkit), Is.True);
                 });
                 var locker = FindItems("PveLocker", hubMap).First();
                 await server.WaitPost(() =>
@@ -1870,7 +1888,7 @@ public sealed class PveStagingTest
                 });
                 var personal = await OpenPanel(locker);
                 await Select(personal, "put");
-                Assert.That(server.EntMan.EntityExists(reward), Is.False);
+                Assert.That(server.EntMan.EntityExists(medkit), Is.False);
                 var fullId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
                 await pair.Client.WaitAssertion(() =>
                 {
@@ -1883,16 +1901,16 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     Assert.That(hands.TryGetActiveItem(pair.Player!.AttachedEntity!.Value, out var full), Is.True);
-                    reward = full!.Value;
-                    Assert.That(server.EntMan.GetComponent<StorageComponent>(reward).StoredItems.Count, Is.EqualTo(5));
-                    var pen = KitItem(reward, "CMInaprovalineAutoInjector");
+                    medkit = full!.Value;
+                    Assert.That(server.EntMan.GetComponent<StorageComponent>(medkit).StoredItems.Count, Is.EqualTo(5));
+                    var pen = KitItem(medkit, "CMInaprovalineAutoInjector");
                     Assert.That(solutions.TryGetSolution(pen, "pen", out var dose, out _), Is.True);
                     solutions.SplitSolution(dose!.Value, FixedPoint2.New(30));
-                    server.System<SharedStackSystem>().SetCount(KitItem(reward, "CMOintment10"), 4);
-                    server.EntMan.DeleteEntity(KitItem(reward, "CMHealthAnalyzer"));
+                    server.System<SharedStackSystem>().SetCount(KitItem(medkit, "CMOintment10"), 4);
+                    server.EntMan.DeleteEntity(KitItem(medkit, "CMHealthAnalyzer"));
                 });
                 await pair.WaitClientCommand("pvestash put");
-                Assert.That(server.EntMan.EntityExists(reward), Is.False, "Store the partially used kit");
+                Assert.That(server.EntMan.EntityExists(medkit), Is.False, "Store the partially used kit");
                 kitId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
             }
             await server.WaitPost(() => ticker.RestartRound());
