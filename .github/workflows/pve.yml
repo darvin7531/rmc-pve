@@ -72,7 +72,7 @@ jobs:
                           _sample = new PveTerminalWindow();
                           _sample.OpenCentered();
                           _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name is "Team" or "Full" ? "Ops" : name is "Landing" or "Missing" or "Partial" or "Complete" ? "Return" : name), data[0], data[1], data[2], data[3],
-                              data.Skip(8).Select(row => row.Split((char)31)).ToArray(), data[4] == "" ? null : data[4], data[5] == "True", long.Parse(data[6]), System.Text.Json.JsonSerializer.Deserialize<PveQuestOffer[]>(data[7])));
+                              data.Skip(8).Select(row => row.Split((char)31)).ToArray(), data[4] == "" ? null : data[4], data[5] == "True", long.Parse(data[6]), data[7].Split((char)29, System.StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split((char)31)).Select(o => new PveQuestOffer(o[0], o[1], o[2], o[3], int.Parse(o[4]), o[5] == "" ? null : o[5])).ToArray()));
                       }
                       if ((frame - 30) % 18 == 11)
                           _logManager.GetSawmill("panel").Info("CAPTURE_" + name);
@@ -129,7 +129,7 @@ jobs:
           for file in pathlib.Path(os.environ['RUNNER_TEMP']).glob('*.json'):
               if file.stem not in ['Ops','Full','Partial','Complete']: continue
               doc = json.loads(file.read_text())
-              data = [doc[k] for k in ['Title','Heading','Briefing','Result']] + [doc['Contract'] or '', str(doc['CanPlan']), str(doc['Balance']), json.dumps(doc['Offers'])] + [chr(31).join(row) for row in doc['Rows']]
+              data = [doc[k] for k in ['Title','Heading','Briefing','Result']] + [doc['Contract'] or '', str(doc['CanPlan']), str(doc['Balance']), chr(29).join(chr(31).join(str(o[k] or '') for k in ['Id','Name','Title','Briefing','Reward','Locked']) for o in doc['Offers'])] + [chr(31).join(row) for row in doc['Rows']]
               pathlib.Path('Resources',file.stem+'.panel').write_text(chr(30).join(data))
           PY
           mkdir -p "$RUNNER_TEMP/screens"
