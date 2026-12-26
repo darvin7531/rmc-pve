@@ -3783,7 +3783,7 @@ entities:
   - uid: 644
     components:
     - type: Transform
-      pos: 14.5,14.5
+      pos: 14.5,13.5
       parent: 2
   - uid: 645
     components:
@@ -3800,12 +3800,12 @@ entities:
   - uid: 647
     components:
     - type: Transform
-      pos: 5.5,14.5
+      pos: 5.5,13.5
       parent: 2
   - uid: 648
     components:
     - type: Transform
-      pos: 42.5,14.5
+      pos: 42.5,13.5
       parent: 2
 - proto: RMCWaterCooler
   entities:

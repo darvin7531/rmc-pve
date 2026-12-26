@@ -43,35 +43,36 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path('Content.Client/Entry/EntryPoint.cs')
-          text = 'using SixLabors.ImageSharp;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
+          text = 'using SixLabors.ImageSharp;\nusing Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
           text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
           text = text.replace('public override void Update(', '''private int _frame;
                   private PveTerminalWindow? _sample;
                   private void CapturePanel()
                   {
-                      var dir = System.Environment.GetEnvironmentVariable("PVE_SCREENS");
-                      if (dir == null) return;
+                      if (!_resourceManager.ContentFileExists(new ResPath("/Gear.panel"))) return;
                       string[] names = ["Gear", "Ops", "Launch", "Mods", "Locker", "Med", "Call", "Return"];
                       var frame = _frame++;
                       if (frame < 30) return;
                       var index = (frame - 30) / 18;
-                      if (index >= names.Length) { System.Environment.Exit(0); return; }
+                      if (index >= names.Length) { _gameController.Shutdown("Screens saved"); return; }
                       var name = names[index];
-                      var path = System.IO.Path.Combine(dir, name + ".json");
-                      if (!System.IO.File.Exists(path)) return;
+                      var path = new ResPath("/" + name + ".panel");
+                      if (!_resourceManager.ContentFileExists(path)) return;
                       if ((frame - 30) % 18 == 0)
                       {
                           _sample?.Close();
-                          var data = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(path)).RootElement;
+                          var data = _resourceManager.ContentFileReadAllText(path).Split((char)30);
                           _sample = new PveTerminalWindow();
                           _sample.OpenCentered();
-                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name), data.GetProperty("Title").GetString()!,
-                              data.GetProperty("Heading").GetString()!, data.GetProperty("Briefing").GetString()!, data.GetProperty("Result").GetString()!,
-                              System.Text.Json.JsonSerializer.Deserialize<string[][]>(data.GetProperty("Rows").GetRawText())!));
+                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name), data[0], data[1], data[2], data[3],
+                              data.Skip(4).Select(row => row.Split((char)31)).ToArray()));
                       }
                       if ((frame - 30) % 18 == 11)
                           IoCManager.Resolve<IClyde>().Screenshot(ScreenshotType.Final, image =>
-                              image.SaveAsPng(System.IO.Path.Combine(dir, "screens", name + ".png")));
+                          {
+                              using var file = _resourceManager.UserData.Open(new ResPath("/" + name + ".png"), System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None);
+                              image.SaveAsPng(file);
+                          });
                   }
                   public override void Update(''')
           p.write_text(text)
@@ -120,10 +121,18 @@ jobs:
       - name: Render connected menu snapshots in Clyde
         if: always() && hashFiles('results/pve.trx') != ''
         run: |
-          export PVE_SCREENS="$RUNNER_TEMP"
+          python3 - <<'PY'
+          import os, json, pathlib
+          for file in pathlib.Path(os.environ['RUNNER_TEMP']).glob('*.json'):
+              if file.stem not in ['Gear','Ops','Launch','Mods','Locker','Med','Call','Return']: continue
+              doc = json.loads(file.read_text())
+              data = [doc[k] for k in ['Title','Heading','Briefing','Result']] + [chr(31).join(row) for row in doc['Rows']]
+              pathlib.Path('Resources',file.stem+'.panel').write_text(chr(30).join(data))
+          PY
           mkdir -p "$RUNNER_TEMP/screens"
           export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
           timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' dotnet run --no-build -c DebugOpt --project Content.Client -- --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720
+          find "$HOME" "$PWD/bin" -type f -name Gear.png -printf '%h\n' | while read -r dir; do cp "$dir"/*.png "$RUNNER_TEMP/screens/"; done
           test -f "$RUNNER_TEMP/screens/Gear.png"
       - uses: actions/upload-artifact@v4
         if: always()
