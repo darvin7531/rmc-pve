@@ -25,6 +25,19 @@ assert '- proto: SpawnPointLatejoin\n' in world
 assert hub['mapPath'] == '/Maps/_RMCPvE/waypoint.yml'
 for service in ('Arms', 'Ammo', 'Mods', 'Gear', 'Med', 'Food', 'Ops', 'Locker', 'RangeTarget', 'Launch'):
     assert f'- proto: Pve{service}\n' in world, service
+# Keep the waiting areas on the dark strip, not on the two light walkway rows.
+waypoint = yaml.load(world, Loader=yaml.BaseLoader)
+uids = [e['uid'] for group in waypoint['entities'] for e in group['entities']]
+assert len(set(uids)) == len(uids) == int(waypoint['meta']['entityCount'])
+for group in waypoint['entities']:
+    if group['proto'] not in ('RMCBenchLeft', 'RMCBenchRight', 'RMCPlanter', 'RMCPlanterAlt',
+                              'CMPottedPlant27', 'RMCWaterCooler'):
+        continue
+    for entity in group['entities']:
+        pos = next(c['pos'] for c in entity['components'] if c['type'] == 'Transform')
+        _, y = map(float, pos.split(','))
+        if 12 <= y < 16:
+            assert y == 14.5, f"Waypoint: {group['proto']} at {pos} is off the seating row"
 station = hub['stations']['Waypoint']
 assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']
