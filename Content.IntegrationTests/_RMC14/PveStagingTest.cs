@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
@@ -1083,6 +1084,15 @@ public sealed class PveStagingTest
                 });
                 await pair.Client.WaitAssertion(() => Click("Прицелы"));
                 await pair.RunTicksSync(4);
+                var notes = deckHands.EnumerateHeld(user).Single();
+                await server.WaitPost(() => Assert.That(deckHands.TryDrop(user, notes), Is.True));
+                await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(deckHands.EnumerateHeld(user), Is.Empty, "Dropped bills cannot pay for a stale offer");
+                    Assert.That(deckHands.TryPickup(user, notes), Is.True);
+                    Assert.That(Cash(), Is.EqualTo(500));
+                });
                 await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
                 Assert.That(Cash(), Is.EqualTo(400));
                 await pair.Client.WaitAssertion(() =>
@@ -1584,17 +1594,18 @@ public sealed class PveStagingTest
                     foreach (var caste in new[] { "RMCPvERunner", "RMCPvEDrone", "RMCPvEDefender", "RMCPvESpitter" })
                     {
                         var previous = FixedPoint2.New(100);
-                        foreach (var suit in new[] { "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy" })
+                        foreach (var suit in new[] { null, "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy" })
                         {
                             var marine = manager.SpawnEntity("CMMobHuman", Site(8, 8));
                             Assert.That(gear.SpawnItemInSlot(marine, "jumpsuit", "JumpsuitMarine"), Is.True);
-                            Assert.That(gear.SpawnItemInSlot(marine, "outerClothing", suit), Is.True);
+                            if (suit != null)
+                                Assert.That(gear.SpawnItemInSlot(marine, "outerClothing", suit), Is.True);
                             var xeno = manager.SpawnEntity(caste, Site(8, 9));
                             server.System<SharedCombatModeSystem>().SetInCombatMode(xeno, true);
                             Assert.That(melee.AttemptLightAttack(xeno, xeno, manager.GetComponent<MeleeWeaponComponent>(xeno), marine), Is.True, caste);
                             var slash = manager.GetComponent<DamageableComponent>(marine).Damage.DamageDict.GetValueOrDefault("Slash");
                             TestContext.Out.WriteLine($"PvE claws: {caste} vs {suit}: {slash}");
-                            Assert.That(slash > 0 && slash < previous, Is.True, $"{caste} vs {suit}: {slash} slash");
+                            Assert.That(slash >= (suit == null ? 15 : 4) && slash < previous, Is.True, $"{caste} vs {suit ?? "uniform"}: {slash} slash");
                             previous = slash;
                             manager.DeleteEntity(xeno);
                             manager.DeleteEntity(marine);
@@ -1990,7 +2001,20 @@ public sealed class PveStagingTest
                         server.System<SharedTransformSystem>().SetCoordinates(player,
                             new EntityCoordinates(position.ParentUid, position.LocalPosition.X, position.LocalPosition.Y - 2));
                     });
-                    await Select(await OpenPanel(arms), "issue", "WeaponSMGM63");
+                    var shop = await OpenPanel(arms);
+                    var bills = server.System<PveStashSystem>().Cash(player).Single();
+                    var smgs = FindItems("WeaponSMGM63", hubMap).Length;
+                    await server.WaitPost(() => Assert.That(hands.TryDrop(player, bills.Owner), Is.True));
+                    // Send the old paid offer before the next panel refresh.
+                    await Select(shop, "issue", "WeaponSMGM63");
+                    await server.WaitAssertion(() =>
+                    {
+                        Assert.That(FindItems("WeaponSMGM63", hubMap), Has.Length.EqualTo(smgs));
+                        Assert.That(hands.EnumerateHeld(player), Is.Empty);
+                        Assert.That(bills.Comp.Count, Is.EqualTo(expected));
+                        Assert.That(hands.TryPickup(player, bills.Owner), Is.True);
+                    });
+                    await Select(shop, "issue", "WeaponSMGM63");
                     await server.WaitAssertion(() =>
                     {
                         Assert.That(server.System<PveStashSystem>().Cash(player).Sum(b => b.Comp.Count), Is.EqualTo(expected - 350));
