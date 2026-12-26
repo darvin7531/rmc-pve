@@ -61,6 +61,7 @@ using Robust.Shared.Console;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
+using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Content.Shared.Light.Components;
@@ -76,6 +77,39 @@ namespace Content.IntegrationTests._RMC14;
 public sealed class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
+
+    [Test]
+    public async Task ExportBay()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var tiles = server.ResolveDependency<ITileDefinitionManager>();
+        var files = server.ResolveDependency<IResourceManager>().UserData;
+        await server.WaitAssertion(() =>
+        {
+            var loader = server.System<MapLoaderSystem>();
+            Assert.That(loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/waypoint.yml"), out var map, out _), Is.True);
+            var maps = server.System<SharedMapSystem>();
+            var deck = maps.GetAllGrids(map!.Value.Comp.MapId).Single();
+            var floor = new System.Collections.Generic.List<(Vector2i, Tile)>();
+            for (var y = 16; y <= 35; y++)
+            for (var x = 15; x <= 33; x++)
+            {
+                var id = y == 35 || x is 15 or 33 ? "CMFloorPlating" :
+                    y == 16 && (x < 19 || x > 29) ? "CMFloorSteelCharlieFull" :
+                    y is 17 or 33 && x >= 19 && x <= 29 || x is 19 or 29 && y >= 17 && y <= 33 ? "CMFloorSteelCharlieFull" :
+                    x == 24 && y <= 21 ? (y == 19 ? "CMFloorCargoArrowUp" : "CMFloorCargo") :
+                    x is 23 or 25 && y <= 20 ? "CMFloorSteelSilverFull" : "CMFloorPlating";
+                floor.Add((new Vector2i(x, y), new Tile(tiles[id].TileId)));
+            }
+            maps.SetTiles(deck.Owner, deck.Comp, floor);
+            var target = new ResPath("/bay.yml");
+            Assert.That(loader.TrySaveMap(map.Value.Comp.MapId, target));
+            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "bay.yml"), files.ReadAllText(target));
+            maps.DeleteMap(map.Value.Comp.MapId);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task CrashRecovery()
@@ -1022,7 +1056,10 @@ public sealed class PveStagingTest
                         Assert.That(turf.TryGetTileRef(site, out var tile) && !turf.IsSpace(tile.Value) &&
                             !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Waypoint aisle blocked at {site}");
                     }
-                    for (var y = 6; y <= 20; y++) CheckAisle(24, y);
+                    for (var y = 6; y <= 24; y++) CheckAisle(24, y);
+                    for (var y = 13; y <= 16; y++)
+                    for (var x = 16; x <= 32; x++)
+                        CheckAisle(x, y);
                     for (var x = 7; x <= 40; x++)
                     {
                         CheckAisle(x, 7);

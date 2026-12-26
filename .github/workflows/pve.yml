@@ -28,6 +28,13 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
+      - name: Export expanded Waypoint bay
+        run: dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.ExportBay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bay
+          path: ${{ runner.temp }}/bay.yml
+          if-no-files-found: error
       - name: Render LV-624 from the deployed map
         run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
       - uses: actions/upload-artifact@v4
