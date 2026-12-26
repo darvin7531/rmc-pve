@@ -1087,9 +1087,26 @@ public sealed class PveStagingTest
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "disk");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "free");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
-                operations = await Visit("PveBriefingTable");
-                await pair.Client.WaitAssertion(() => Click("Улей"));
-                await pair.RunSeconds(1);
+                operations = await Visit("PveBriefingTable", assault ? 2 : -1);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    if (!assault)
+                    {
+                        Click("Улей");
+                        return;
+                    }
+
+                    var chart = Controls(PanelWindow().Contents).OfType<Content.Client._RMCPvE.PveMissionMap>().Single();
+                    Assert.That(chart.Width, Is.Positive);
+                    Assert.That(chart.Height, Is.Positive);
+                    var point = new System.Numerics.Vector2(86.5f / 96 * chart.Width, 38.5f / 64 * chart.Height);
+                    var screen = new ScreenCoordinates(chart.GlobalPixelPosition + (Vector2i)(point * chart.UIScale), WindowId.Main);
+                    var args = new GUIBoundKeyEventArgs(EngineKeyFunctions.UIClick, BoundKeyState.Down,
+                        screen, true, point, screen.Position - chart.GlobalPixelPosition);
+                    chart.GetType().GetMethod("KeyBindDown", System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Instance)!.Invoke(chart, [args]);
+                });
+                await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() => Click("Принять: Улей"));
                 await pair.RunTicksSync(12);
                 await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()

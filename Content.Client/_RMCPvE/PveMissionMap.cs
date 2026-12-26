@@ -4,6 +4,7 @@ using Robust.Client.Graphics;
 using Robust.Client.ResourceManagement;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
+using Robust.Shared.Input;
 using Robust.Shared.Maths;
 
 namespace Content.Client._RMCPvE;
@@ -26,6 +27,7 @@ public sealed class PveMissionMap : Control
 
     public PveMissionMap()
     {
+        MouseFilter = MouseFilterMode.Stop;
         var group = new ButtonGroup();
         _archive.Group = _hive.Group = group;
         _archive.OnPressed += _ => Selected?.Invoke(false);
@@ -44,6 +46,20 @@ public sealed class PveMissionMap : Control
 
     private static Vector2 Point(Vector2 tile, Vector2 size) =>
         new((tile.X + 16.5f) * size.X / 96, (31.5f - tile.Y) * size.Y / 64);
+
+    protected override void KeyBindDown(GUIBoundKeyEventArgs args)
+    {
+        base.KeyBindDown(args);
+        if (args.Function != EngineKeyFunctions.UIClick)
+            return;
+
+        var hive = Vector2.Distance(args.RelativePosition, Point(HiveRoute[^1], Size)) <= 14;
+        if (!hive && Vector2.Distance(args.RelativePosition, Point(ArchiveRoute[^1], Size)) > 14)
+            return;
+
+        Selected?.Invoke(hive);
+        args.Handle();
+    }
 
     protected override Vector2 ArrangeOverride(Vector2 finalSize)
     {
