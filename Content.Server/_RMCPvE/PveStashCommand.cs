@@ -26,6 +26,7 @@ using Content.Shared.Storage;
 using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.Console;
+using Robust.Shared.Map;
 using Robust.Shared.ContentPack;
 using Robust.Shared.EntitySerialization;
 using Robust.Shared.EntitySerialization.Systems;
