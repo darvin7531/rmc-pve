@@ -88,7 +88,16 @@ for group in colony['entities'][1:]:
         placements.setdefault((int(x - 0.5), int(y - 0.5)), []).append(group['proto'])
 for (x, y), names in placements.items():
     for name in names:
-        if name == 'RMCBarrelPileYard':
+        if name.startswith('RMCContainer'):
+            if name.endswith('Left'):
+                assert name[:-4] + 'Middle' in placements.get((x + 1, y), []), (name, x, y)
+                assert name[:-4] + 'Right' in placements.get((x + 2, y), []), (name, x, y)
+            width, height = 1, 2
+        elif name.startswith(('RMCMachinePropBig', 'RMCPropBodybagPile')):
+            width, height = 2, 2
+        elif name == 'RMCDrill':
+            width, height = 1, 3
+        elif name == 'RMCBarrelPileYard':
             width, height = 3, 3
         elif name.startswith(('RMCPropVehicleLoaderTruck', 'RMCPropVehicleAmbulance')):
             width, height = 4, 2

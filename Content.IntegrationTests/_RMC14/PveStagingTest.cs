@@ -1285,6 +1285,15 @@ public sealed class PveStagingTest
                         Assert.That(turf.TryGetTileRef(site, out var tile) && !turf.IsSpace(tile.Value) &&
                             !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask), Is.True, $"Waypoint aisle blocked at {site}");
                     }
+                    var parcels = FindItems("PveParcel", hubMap);
+                    Assert.That(parcels, Is.Not.Empty);
+                    foreach (var decoration in parcels.Append(FindItems("PveWinterTree", hubMap).Single()))
+                    {
+                        Assert.That(server.EntMan.HasComponent<Content.Server.Holiday.Christmas.LimitedItemGiverComponent>(decoration), Is.False);
+                        Assert.That(server.EntMan.HasComponent<Content.Server.Holiday.Christmas.RandomGiftComponent>(decoration), Is.False);
+                        Assert.That(server.EntMan.HasComponent<Content.Server.Storage.Components.SpawnItemsOnUseComponent>(decoration), Is.False);
+                        Assert.That(server.EntMan.HasComponent<Content.Shared.Item.ItemComponent>(decoration), Is.False);
+                    }
                     foreach (var lamp in FindItems("PveWaypointWallLight", hubMap))
                     {
                         var mount = server.EntMan.GetComponent<TransformComponent>(lamp);
