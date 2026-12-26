@@ -26,60 +26,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Record actual connected panels for visual review
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.IntegrationTests/_RMC14/PveStagingTest.cs')
-          text = p.read_text().replace('var window = PanelWindow();', '''var window = PanelWindow();
-                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
-                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                      File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service == PveService.Return && contract == "lv624" ? "Missing.json" : sample.Service + ".json"),
-                          System.Text.Json.JsonSerializer.Serialize(new { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Contract, sample.CanPlan, sample.Balance, sample.Rows }));''', 1)
-          text = text.replace('var button = Controls(PanelWindow().Contents).OfType<Button>().Single', '''var window = PanelWindow();
-                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
-                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                      File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service == PveService.Ops ? (text == "Готов к высадке" ? "Full.json" : "Team.json") : sample.Service == PveService.Return ? "Landing.json" : "LastClick.json"),
-                          System.Text.Json.JsonSerializer.Serialize(new { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Contract, sample.CanPlan, sample.Balance, sample.Rows }));
-                      var button = Controls(PanelWindow().Contents).OfType<Button>().Single''',1)
-          p.write_text(text)
-          PY
-      - name: Prepare Clyde screenshots
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.Client/Entry/EntryPoint.cs')
-          text = 'using Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
-          text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
-          text = text.replace('public override void Update(', '''private int _frame;
-                  private PveTerminalWindow? _sample;
-                  private void CapturePanel()
-                  {
-                      if (!_resourceManager.ContentFileExists(new ResPath("/Ops.panel"))) return;
-                      string[] names = ["Ops", "Team", "Full", "Launch", "Missing", "Landing", "Ammo"];
-                      var frame = _frame++;
-                      if (frame == 10) _baseClient.StartSinglePlayer();
-                      if (frame < 30) return;
-                      var index = (frame - 30) / 18;
-                      if (index >= names.Length) { _gameController.Shutdown("Screens saved"); return; }
-                      var name = names[index];
-                      var path = new ResPath("/" + name + ".panel");
-                      if (!_resourceManager.ContentFileExists(path)) { _frame = 30 + (index + 1) * 18; return; }
-                      if ((frame - 30) % 18 == 0)
-                      {
-                          _sample?.Close();
-                          var data = _resourceManager.ContentFileReadAllText(path).Split((char)30);
-                          _sample = new PveTerminalWindow();
-                          _sample.OpenCentered();
-                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name is "Team" or "Full" ? "Ops" : name is "Landing" or "Missing" ? "Return" : name), data[0], data[1], data[2], data[3],
-                              data.Skip(7).Select(row => row.Split((char)31)).ToArray(), data[4] == "" ? null : data[4], data[5] == "True", long.Parse(data[6])));
-                      }
-                      if ((frame - 30) % 18 == 11)
-                          _logManager.GetSawmill("panel").Info("CAPTURE_" + name);
-                  }
-                  public override void Update(''')
-          p.write_text(text)
-          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
       - name: Render LV-624 from the deployed map
@@ -121,36 +67,6 @@ jobs:
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
           assert int(counts['total']) >= 5 and counts['passed'] == counts['total'], counts
           PY
-      - name: Render connected menu snapshots in Clyde
-        if: always() && hashFiles('results/pve.trx') != ''
-        run: |
-          python3 - <<'PY'
-          import os, json, pathlib
-          for file in pathlib.Path(os.environ['RUNNER_TEMP']).glob('*.json'):
-              if file.stem not in ['Ammo','Ops','Team','Full','Launch','Missing','Landing']: continue
-              doc = json.loads(file.read_text())
-              data = [doc[k] for k in ['Title','Heading','Briefing','Result']] + [doc['Contract'] or '', str(doc['CanPlan']), str(doc['Balance'])] + [chr(31).join(row) for row in doc['Rows']]
-              pathlib.Path('Resources',file.stem+'.panel').write_text(chr(30).join(data))
-          PY
-          mkdir -p "$RUNNER_TEMP/screens"
-          export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
-          cat > "$RUNNER_TEMP/record.sh" <<'SH'
-          set -eo pipefail
-          dotnet RobustToolbox/bin/Client/Robust.Client.dll --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
-            printf '%s\n' "$line"
-            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
-              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}.png"
-            fi
-          done
-          SH
-          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
-          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' bash "$RUNNER_TEMP/record.sh"
-          test -f "$RUNNER_TEMP/screens/Ops.png"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: TerminalScreens
-          path: ${{ runner.temp }}/screens/*.png
   beta:
     needs: staging
     runs-on: ubuntu-24.04
