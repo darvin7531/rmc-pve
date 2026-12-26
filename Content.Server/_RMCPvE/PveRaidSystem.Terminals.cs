@@ -306,8 +306,6 @@ public sealed partial class PveRaidSystem
                 {
                     if (!SquadOrder(user, action is "invite" or "join" or "contract" ? [action, value] : [action]))
                         result = "Состав изменился. Выберите действие ещё раз.";
-                    else if (action == "invite")
-                        result = $"Приглашение отправлено: {value}";
                 }
                 _squads.TryGetValue(user, out var squad);
                 var leader = squad == null || squad.Members[0] == user;
@@ -327,7 +325,7 @@ public sealed partial class PveRaidSystem
                 {
                     (true, true) => "Быстрый вылет за диском. Сменить задание можно за тактическим столом.",
                     (true, false) => "Встаньте между пультами. Не садитесь в кресла.",
-                    (false, true) => "Примите задание для одиночного вылета или пригласите бойцов после выбора.",
+                    (false, true) => "Примите задание. Затем можно пригласить до трёх бойцов или вылететь одному.",
                     _ => "Подтвердите готовность и идите на север к корме «Аламо».",
                 };
                 if (!aboard)
@@ -395,7 +393,7 @@ public sealed partial class PveRaidSystem
                 balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
                 heading = $"Наличные: ${balance}";
                 var full = _hands.CountFreeHands(user) == 0;
-                brief = full ? "Руки заняты" : "Свободная рука есть";
+                brief = full ? "Руки заняты" : "Можно брать снаряжение";
                 if (_hands.GetActiveItem(user) is { } offered && _stash.Supported(offered) &&
                     MetaData(offered).EntityPrototype is { } offeredType && Supplies[service].Any(s => s.Id == offeredType.ID) &&
                     ResaleValue(offered) is > 0 and var worth)

@@ -1122,6 +1122,31 @@ public sealed class PveStagingTest
                 await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
                     .Any(l => l.VisibleInTree && l.Text == "Отряд   ·   готовы 0 из 1"), Is.True));
                 await Select(operations, "invite", peers[0].Name);
+                // The roster can overflow, but never push either squad action off the table.
+                foreach (var factor in new[] { 1f, 1.5f })
+                {
+                    await pair.Client.WaitPost(() => display.SetCVar(Robust.Shared.CVars.DisplayUIScale, factor));
+                    await pair.RunTicksSync(4);
+                    await pair.Client.WaitAssertion(() =>
+                    {
+                        var table = PanelWindow();
+                        table.Measure(new System.Numerics.Vector2(1280, 720) / factor);
+                        table.Arrange(UIBox2.FromDimensions(table.Position, table.DesiredSize));
+                        var controls = Controls(table.Contents).Where(c => c.VisibleInTree).ToArray();
+                        var roster = controls.OfType<ScrollContainer>().Single();
+                        Assert.That(roster.Height, Is.GreaterThanOrEqualTo(38));
+                        foreach (var caption in new[] { "Готов к высадке", "Покинуть отряд" })
+                        {
+                            var action = controls.OfType<Button>().Single(b => b.Text == caption);
+                            Assert.That(action.Height, Is.GreaterThanOrEqualTo(31), caption);
+                            Assert.That(action.GlobalPosition.Y, Is.GreaterThanOrEqualTo(roster.GlobalPosition.Y + roster.Height - 1));
+                            Assert.That(action.GlobalPosition.Y + action.Height, Is.LessThanOrEqualTo(
+                                table.Contents.GlobalPosition.Y + table.Contents.Height + 1), caption);
+                        }
+                    });
+                }
+                await pair.Client.WaitPost(() => display.SetCVar(Robust.Shared.CVars.DisplayUIScale, scale));
+                await pair.RunTicksSync(4);
             }
             else
                 await pair.WaitClientCommand($"pveraid invite {peers[0].Name}");
@@ -1191,7 +1216,11 @@ public sealed class PveStagingTest
                         Order(i, "ready");
                 });
                 if (operations != null)
-                    await Select(operations, "ready");
+                {
+                    await pair.Client.WaitAssertion(() => Click("Готов к высадке"));
+                    await pair.RunTicksSync(12);
+                    await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain("Отряд   ·   готовы 4 из 4")));
+                }
                 else
                     await pair.WaitClientCommand("pveraid ready");
             }

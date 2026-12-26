@@ -71,7 +71,6 @@ public sealed class PveTerminalWindow : DefaultWindow
     {
         VerticalExpand = true,
         HScrollEnabled = false,
-        ReturnMeasure = true,
         ReserveScrollbarSpace = true,
     };
     private readonly BoxContainer _choices = Column();
@@ -147,8 +146,8 @@ public sealed class PveTerminalWindow : DefaultWindow
         (assault ? _hive : _archive).Pressed = true;
         _objective.Text = assault ? "Штурм улья   /   Высокий риск" : "Вывоз диска   /   Средний риск";
         _orders.SetMessage(assault
-            ? "Уничтожьте ядро улья. После эвакуации каждый выживший получит деньги в личный шкаф."
-            : "Вывезите красный диск на «Аламо». После эвакуации каждый выживший получит деньги в личный шкаф.");
+            ? "Уничтожьте ядро улья и эвакуируйтесь. Выплата каждому выжившему в личный шкаф."
+            : "Вывезите красный диск на «Аламо». Выплата каждому выжившему в личный шкаф.");
         var active = _panel!.Contract == (assault ? "hive" : "lv624");
         _accept.Disabled = active || !_panel.CanPlan;
         _accept.Text = active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :

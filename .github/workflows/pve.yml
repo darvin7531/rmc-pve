@@ -39,7 +39,7 @@ jobs:
           text = text.replace('var button = Controls(PanelWindow().Contents).OfType<Button>().Single', '''var window = PanelWindow();
                       var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
                           .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                      File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service == PveService.Ops ? "Team.json" : sample.Service == PveService.Return ? "Landing.json" : "LastClick.json"),
+                      File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service == PveService.Ops ? (text == "Готов к высадке" ? "Full.json" : "Team.json") : sample.Service == PveService.Return ? "Landing.json" : "LastClick.json"),
                           System.Text.Json.JsonSerializer.Serialize(new { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Contract, sample.CanPlan, sample.Balance, sample.Rows }));
                       var button = Controls(PanelWindow().Contents).OfType<Button>().Single''',1)
           p.write_text(text)
@@ -56,7 +56,7 @@ jobs:
                   private void CapturePanel()
                   {
                       if (!_resourceManager.ContentFileExists(new ResPath("/Ops.panel"))) return;
-                      string[] names = ["Ops", "Team", "Launch", "Missing", "Landing", "Ammo"];
+                      string[] names = ["Ops", "Team", "Full", "Launch", "Missing", "Landing", "Ammo"];
                       var frame = _frame++;
                       if (frame == 10) _baseClient.StartSinglePlayer();
                       if (frame < 30) return;
@@ -71,7 +71,7 @@ jobs:
                           var data = _resourceManager.ContentFileReadAllText(path).Split((char)30);
                           _sample = new PveTerminalWindow();
                           _sample.OpenCentered();
-                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name == "Team" ? "Ops" : name is "Landing" or "Missing" ? "Return" : name), data[0], data[1], data[2], data[3],
+                          _sample.Display(new PvePanel(System.Enum.Parse<PveService>(name is "Team" or "Full" ? "Ops" : name is "Landing" or "Missing" ? "Return" : name), data[0], data[1], data[2], data[3],
                               data.Skip(7).Select(row => row.Split((char)31)).ToArray(), data[4] == "" ? null : data[4], data[5] == "True", long.Parse(data[6])));
                       }
                       if ((frame - 30) % 18 == 11)
@@ -127,7 +127,7 @@ jobs:
           python3 - <<'PY'
           import os, json, pathlib
           for file in pathlib.Path(os.environ['RUNNER_TEMP']).glob('*.json'):
-              if file.stem not in ['Ammo','Ops','Team','Launch','Missing','Landing']: continue
+              if file.stem not in ['Ammo','Ops','Team','Full','Launch','Missing','Landing']: continue
               doc = json.loads(file.read_text())
               data = [doc[k] for k in ['Title','Heading','Briefing','Result']] + [doc['Contract'] or '', str(doc['CanPlan']), str(doc['Balance'])] + [chr(31).join(row) for row in doc['Rows']]
               pathlib.Path('Resources',file.stem+'.panel').write_text(chr(30).join(data))
