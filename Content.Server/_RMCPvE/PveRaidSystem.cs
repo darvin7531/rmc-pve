@@ -228,30 +228,14 @@ public sealed partial class PveRaidSystem : EntitySystem
     private static bool InCabin(TransformComponent xform) =>
         xform.LocalPosition is { X: >= -1 and < 2, Y: >= -4 and < 4 };
 
-    public bool TryReturn(EntityUid marine)
+    private bool InReturnAisle(EntityUid member, EntityUid ship)
     {
-        if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
-            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
-            raid.Closed || raid.Transit != null || raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
-            !InCabin(Transform(marine)) ||
-            !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
-            return false;
+        var passenger = Transform(member);
+        return passenger.ParentUid == ship && InCabin(passenger) && !_buckle.IsBuckled(member);
+    }
 
-        // A session visiting a ghost is not a disconnect. Check the original account.
-        RefreshConnections(raid);
-        foreach (var member in raid.Homes.Keys)
-        {
-            if (!Exists(member))
-                continue;
-            var passenger = Transform(member);
-            if (passenger.ParentUid == ship && InCabin(passenger) && !_buckle.IsBuckled(member))
-                continue;
-            if (MustWait(root, raid, member))
-                return false;
-        }
-
-        CloseRoster(root, raid, ship);
-
+    private void CollectCargo(EntityUid ship, List<EntityUid> cargo)
+    {
         // Only record cargo roots. Contents of a carried bag travel with their parent.
         var children = Transform(ship).ChildEnumerator;
         while (children.MoveNext(out var child))
@@ -259,10 +243,31 @@ public sealed partial class PveRaidSystem : EntitySystem
             var xform = Transform(child);
             if (MetaData(child).EntityPrototype?.ID == "RMCDropshipStorageCompartment" &&
                 TryComp(child, out StorageComponent? locker))
-                raid.Cargo.AddRange(locker.Container.ContainedEntities);
+                cargo.AddRange(locker.Container.ContainedEntities);
             else if (!xform.Anchored && HasComp<ItemComponent>(child) && InCabin(xform))
-                raid.Cargo.Add(child);
+                cargo.Add(child);
         }
+    }
+
+    public bool TryReturn(EntityUid marine)
+    {
+        if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
+            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
+            raid.Closed || raid.Transit != null || raid.Alamo is not { } ship || !InReturnAisle(marine, ship) ||
+            !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
+            return false;
+
+        // A session visiting a ghost is not a disconnect. Check the original account.
+        RefreshConnections(raid);
+        foreach (var member in raid.Homes.Keys)
+        {
+            if (MustWait(root, raid, member) && !InReturnAisle(member, ship))
+                return false;
+        }
+
+        CloseRoster(root, raid, ship);
+
+        CollectCargo(ship, raid.Cargo);
 
         // Keep the actual ship and manifest together, isolated from other flights.
         var transit = _maps.CreateMap();
@@ -358,6 +363,17 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
+    private bool DiskOnBoard(PveRaidMapComponent raid, List<EntityUid> cargo, EntityUid? boarding = null)
+    {
+        if (raid.FlightLog is not { } disk || !Exists(disk))
+            return false;
+
+        var root = disk;
+        while (!cargo.Contains(root) && _containers.TryGetContainingContainer(root, out var container))
+            root = container.Owner;
+        return cargo.Contains(root) || raid.Homes.ContainsKey(root) && (boarding == null || InReturnAisle(root, boarding.Value));
+    }
+
     private void PrepareReward(PveRaidMapComponent raid, EntityUid transit)
     {
         if (raid.Payout > 0)
@@ -370,13 +386,8 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
         else
         {
-            if (raid.FlightLog is not { } disk || !Exists(disk) || Transform(disk).MapUid != transit)
-                return;
-
-            var root = disk;
-            while (_containers.TryGetContainingContainer(root, out var container) && !raid.Cargo.Contains(root))
-                root = container.Owner;
-            if (!raid.Cargo.Contains(root) && !raid.Homes.ContainsKey(root))
+            if (!DiskOnBoard(raid, raid.Cargo) ||
+                raid.FlightLog is not { } disk || Transform(disk).MapUid != transit)
                 return;
 
             raid.Cargo.Remove(disk);

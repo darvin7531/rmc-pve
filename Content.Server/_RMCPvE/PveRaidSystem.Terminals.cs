@@ -1,5 +1,8 @@
 using System.Linq;
 using Content.Shared._RMC14.ParaDrop;
+using Content.Shared._RMC14.Armor;
+using Content.Shared._RMC14.TacticalMap;
+using Content.Shared.Inventory;
 using Robust.Shared.Prototypes;
 using Content.Server.Administration.Systems;
 using Content.Shared._RMCPvE;
@@ -17,6 +20,7 @@ public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly SharedUserInterfaceSystem _ui = default!;
     [Dependency] private readonly SharedHandsSystem _hands = default!;
+    [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly ActionBlockerSystem _blocker = default!;
     [Dependency] private readonly RejuvenateSystem _medical = default!;
 
@@ -223,29 +227,48 @@ public sealed partial class PveRaidSystem
         var heading = "";
         string? contract = null;
         var canPlan = false;
+        long balance = 0;
         string brief;
         switch (service)
         {
             case PveService.Call:
             case PveService.Return:
                 var call = service == PveService.Call;
-                heading = call ? "Маяк эвакуации" : "Эвакуация отряда";
-                brief = call ? "Встаньте между огнями. После вызова дождитесь открытия ворот." :
-                    "Отстегнитесь и встаньте в проходе. Груз положите в шкафы или на пол прохода.\nПосле 30 с без связи боец останется на планете.";
-                if (!call && Transform(user).MapUid is { } sector && TryComp(sector, out PveRaidMapComponent? flight) && flight.Alamo is { } ship)
+                heading = "Маяк эвакуации";
+                brief = "Встаньте между огнями. После вызова дождитесь открытия ворот.";
+                if (call)
+                    Add("Вызвать «Аламо»", "flight");
+                else
                 {
-                    if (flight.Contract == "hive")
-                        heading = flight.CoreDestroyed ? "Ядро уничтожено" : "Ядро цело · вылет без награды";
+                    if (Transform(user).MapUid is not { } sector || !TryComp(sector, out PveRaidMapComponent? flight) || flight.Closed ||
+                        !flight.Accounts.ContainsKey(user) || flight.Alamo is not { } ship || Transform(ent.Owner).ParentUid != ship)
+                        return;
+
+                    heading = ContractName(flight.Contract);
+                    brief = "Груз оставьте в шкафах или на полу прохода. Отстегните ремни.";
+                    if (flight.Contract != "free")
+                    {
+                        var hive = flight.Contract == "hive";
+                        var cargo = new List<EntityUid>();
+                        if (!hive)
+                            CollectCargo(ship, cargo);
+                        var complete = hive ? flight.CoreDestroyed : DiskOnBoard(flight, cargo, ship);
+                        var goal = hive ? (complete ? "Ядро уничтожено" : "Ядро цело") :
+                            (complete ? "Диск на борту" : "Диск не на борту");
+                        Add(goal, "objective", complete ? (hive ? PvePay.Hive : PvePay.Archive).ToString() : "");
+                    }
+                    var waiting = false;
                     foreach (var passenger in flight.Accounts.Keys)
                     {
                         if (!MustWait(sector, flight, passenger))
                             continue;
-                        var pos = Transform(passenger);
-                        if (pos.ParentUid != ship || !InCabin(pos) || _buckle.IsBuckled(passenger))
-                            brief += $"\nЖдём в проходе: {Name(passenger)}";
+                        var inAisle = InReturnAisle(passenger, ship);
+                        waiting |= !inAisle;
+                        var status = inAisle ? "aboard" : _buckle.IsBuckled(passenger) ? "buckled" : "away";
+                        Add(passenger == user ? $"{Name(passenger)}  ·  вы" : Name(passenger), "passenger", status);
                     }
+                    Add("Вернуться на Waypoint", waiting ? "" : "flight");
                 }
-                Add(call ? "Вызвать «Аламо»" : "Вернуться на Waypoint", "flight");
                 if (action == "flight")
                 {
                     if (call ? TryCall(user) : TryReturn(user))
@@ -304,9 +327,16 @@ public sealed partial class PveRaidSystem
                 {
                     (true, true) => "Быстрый вылет за диском. Сменить задание можно за тактическим столом.",
                     (true, false) => "Встаньте между пультами. Не садитесь в кресла.",
-                    (false, true) => "Выберите задание или вступите в отряд. Выплата ждёт в личном шкафу после эвакуации.",
+                    (false, true) => "Примите задание для одиночного вылета или пригласите бойцов после выбора.",
                     _ => "Подтвердите готовность и идите на север к корме «Аламо».",
                 };
+                if (!aboard)
+                {
+                    bool Protected(string slot) => _inventory.TryGetSlotEntity(user, slot, out var item) && HasComp<CMArmorComponent>(item);
+                    Add("Броня", "gear", Protected("outerClothing") ? "Надета" : "");
+                    Add("Шлем", "gear", Protected("head") ? "Надет" : "");
+                    Add("Гарнитура", "gear", HasComp<TacticalMapUserComponent>(user) ? "Карта доступна" : "");
+                }
                 if (squad != null)
                 {
                     var boarded = true;
@@ -314,7 +344,7 @@ public sealed partial class PveRaidSystem
                     {
                         var missing = aboard && !InDropship(member, Transform(ent.Owner).ParentUid);
                         boarded &= !missing;
-                        var name = Username(member) + (member == squad.Members[0] ? "  ·  лидер" : "");
+                        var name = Username(member) + (member == user ? "  ·  вы" : "") + (member == squad.Members[0] ? "  ·  лидер" : "");
                         var confirmed = squad.Ready.Contains(member);
                         Add(name, "member", missing ? (confirmed ? "ready-away" : "away") : (confirmed ? "ready" : "waiting"));
                     }
@@ -322,9 +352,7 @@ public sealed partial class PveRaidSystem
                     var allReady = squad.Ready.SetEquals(squad.Members);
                     Add(ready ? "Снять готовность" : "Готов к высадке", ready ? "unready" : "ready");
                     if (leader && aboard)
-                        Add(!boarded ? "Соберите отряд в проходе" : allReady ?
-                            "Начать высадку" : "Ждём подтверждения готовности",
-                            boarded && allReady ? "launch" : "");
+                        Add("Начать высадку", boarded && allReady ? "launch" : "");
                     Add("Покинуть отряд", "leave");
                 }
                 foreach (var player in _players.Sessions)
@@ -364,19 +392,20 @@ public sealed partial class PveRaidSystem
                     var paid = Sell(user, service);
                     result = paid > 0 ? $"Продано за ${paid}" : "Этот предмет здесь не купят.";
                 }
-                var balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
+                balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
                 heading = $"Наличные: ${balance}";
-                brief = "Для выдачи нужна свободная рука";
+                var full = _hands.CountFreeHands(user) == 0;
+                brief = full ? "Руки заняты" : "Свободная рука есть";
                 if (_hands.GetActiveItem(user) is { } offered && _stash.Supported(offered) &&
                     MetaData(offered).EntityPrototype is { } offeredType && Supplies[service].Any(s => s.Id == offeredType.ID) &&
                     ResaleValue(offered) is > 0 and var worth)
                     Add($"Продать: {Loc.GetString($"pve-stock-{offeredType.ID}")} за ${worth}", "sell");
                 foreach (var (category, id, price) in Supplies[service])
-                    rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance >= price ? "issue" : "", id, id, price.ToString(), category]);
+                    rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance < price ? "" : full ? "full" : "issue", id, id, price.ToString(), category]);
                 break;
         }
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,
-            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray(), contract, canPlan), user);
+            new PvePanel(service, Name(ent.Owner), heading, brief, result, rows.ToArray(), contract, canPlan, balance), user);
     }
 
     private static string ContractName(string contract) => contract switch
