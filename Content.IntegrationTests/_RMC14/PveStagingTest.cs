@@ -1613,6 +1613,7 @@ public sealed class PveStagingTest
                 {
                     Assert.That(PanelLabels(), Does.Contain("В проходе 3 из 4"));
                     Assert.That(PanelLabels(), Does.Contain(assault ? "Ядро уничтожено" : "Диск не на борту"));
+                    Assert.That(PanelLabels(), Does.Contain(assault ? "$700 каждому" : "Без выплаты"));
                     Assert.That(Controls(PanelWindow().Contents).OfType<Button>().Single(b => b.Text == "Вернуться на Waypoint").Disabled, Is.True);
                 });
                 await server.WaitPost(() =>

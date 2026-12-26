@@ -303,7 +303,20 @@ public sealed class PveTerminalWindow : DefaultWindow
         if (rows.FirstOrDefault(r => r[1] == "objective") is { } goal)
         {
             var paid = goal[2].Length != 0;
-            _manifest.AddChild(Line(goal[0], Status(paid ? $"${goal[2]} каждому" : "Без выплаты", paid), actionWidth: 158));
+            var state = Status(goal[0], paid);
+            state.HorizontalExpand = true;
+            _manifest.AddChild(new PanelContainer
+            {
+                StyleClasses = { StyleNano.StyleClassBackgroundBaseDark },
+                Children =
+                {
+                    new BoxContainer
+                    {
+                        Margin = new Thickness(8, 6),
+                        Children = { state, Status(paid ? $"${goal[2]} каждому" : "Без выплаты", paid) },
+                    },
+                },
+            });
         }
         var members = rows.Where(r => r[1] is "member" or "passenger").ToArray();
         var launch = _panel!.Service == PveService.Launch;
