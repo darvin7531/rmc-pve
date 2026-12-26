@@ -1139,6 +1139,9 @@ public sealed class PveStagingTest
                         table.Measure(new System.Numerics.Vector2(1280, 720) / factor);
                         table.Arrange(UIBox2.FromDimensions(table.Position, table.DesiredSize));
                         var controls = Controls(table.Contents).Where(c => c.VisibleInTree).ToArray();
+                        var offers = controls.OfType<ScrollContainer>().Single(c => c.HScrollEnabled);
+                        var last = Controls(offers).OfType<Button>().Single(b => b.Text == "Зачистка   ·   $950");
+                        Assert.That(last.GlobalPosition.X + last.Width, Is.LessThanOrEqualTo(offers.GlobalPosition.X + offers.Width + 1));
                         var roster = controls.OfType<ScrollContainer>().Single(c => !c.HScrollEnabled);
                         Assert.That(roster.Height, Is.GreaterThanOrEqualTo(38));
                         foreach (var caption in new[] { "Готов к высадке", "Покинуть отряд" })

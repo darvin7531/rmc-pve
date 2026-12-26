@@ -111,8 +111,9 @@ public sealed class PveTerminalWindow : DefaultWindow
             SetHeight = 200,
             HorizontalExpand = true,
         });
-        chart.AddChild(new ScrollContainer
+        _body.AddChild(new ScrollContainer
         {
+            HorizontalExpand = true,
             VScrollEnabled = false,
             SetHeight = 48,
             Children = { _quests },
@@ -149,7 +150,8 @@ public sealed class PveTerminalWindow : DefaultWindow
     {
         _quests.RemoveAllChildren();
         var group = new ButtonGroup();
-        var selected = panel.Offers.FirstOrDefault(q => q.Id == panel.Contract) ?? panel.Offers.FirstOrDefault();
+        var selected = panel.Offers.FirstOrDefault(q => q.Id == panel.Contract) ??
+            panel.Offers.FirstOrDefault(q => q.Locked == null) ?? panel.Offers.FirstOrDefault();
         foreach (var offer in panel.Offers)
         {
             var button = new Button
