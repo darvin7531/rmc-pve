@@ -1113,8 +1113,24 @@ public sealed class PveStagingTest
                 });
                 await Select(mods, "sell");
                 Assert.That(Cash(), Is.EqualTo(450));
+                // A second stack in the backpack can pay; the dropped one must stay intact.
                 await server.WaitPost(() =>
                 {
+                    Assert.That(server.System<InventorySystem>().TryGetSlotEntity(user, "back", out var pack), Is.True);
+                    var pos = server.EntMan.GetComponent<TransformComponent>(user).Coordinates;
+                    var spare = server.System<Content.Server.Stack.StackSystem>().Split(notes, 100, pos);
+                    Assert.That(server.System<StorageSystem>().Insert(pack!.Value, spare!.Value, out _, out _), Is.True);
+                    Assert.That(deckHands.TryDrop(user, notes), Is.True);
+                    Assert.That(Cash(), Is.EqualTo(100));
+                });
+                await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
+                await Select(mods, "issue", "RMCAttachmentS5RedDotSight");
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(deckHands.EnumerateHeld(user), Is.EqualTo(new[] { Held("RMCAttachmentS5RedDotSight") }));
+                    Assert.That(Cash(), Is.Zero);
+                    Assert.That(deckHands.TryPickupAnyHand(user, notes), Is.True);
+                    Assert.That(Cash(), Is.EqualTo(350));
                     foreach (var item in deckHands.EnumerateHeld(user).ToArray())
                         server.EntMan.DeleteEntity(item);
                 });
