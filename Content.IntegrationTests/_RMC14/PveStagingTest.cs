@@ -401,7 +401,13 @@ public sealed class PveStagingTest
                 }
 
                 var originalFile = File.ReadAllText(Path.Combine(root!, "personal"));
-                Assert.That(entries, Has.Length.EqualTo(3), "Restore both held items and the worn pack");
+                Assert.That(entries, Has.Length.EqualTo(4), "Restore both held items, the worn pack and one payment");
+                var payout = entries.Single(file => files.ReadAllText(directory / file).Contains("RMCSpaceCash1"));
+                Stash("take", Path.GetFileNameWithoutExtension(payout));
+                var bills = hands.GetActiveItem(user)!.Value;
+                Assert.That(stacks.GetCount(bills), Is.EqualTo(350));
+                server.EntMan.DeleteEntity(bills);
+                entries = entries.Where(file => file != payout).ToArray();
                 Assert.That(entries, Does.Contain(originalFile));
                 Stash("take", Path.GetFileNameWithoutExtension(originalFile));
                 Assert.That(stacks.GetCount(hands.GetActiveItem(user)!.Value), Is.EqualTo(2));
@@ -442,7 +448,7 @@ public sealed class PveStagingTest
                 Stash("list");
                 Assert.That(files.DirectoryEntries(directory).Any(f => f.EndsWith(".yml")), Is.False);
 
-                // Count only the payout unloaded at this spawn.
+                // Cargo is public; contract pay must never be dropped with it.
                 var spawn = server.EntMan.GetComponent<TransformComponent>(user);
                 var restored = server.EntMan.AllEntityQueryEnumerator<StorageComponent, TransformComponent>();
                 var kits = 0;
@@ -460,7 +466,7 @@ public sealed class PveStagingTest
                         cargo++;
                 }
                 Assert.That(cargo, Is.EqualTo(1), "Missing or duplicated cargo after unloading crash");
-                Assert.That(kits, Is.EqualTo(1), "Missing or duplicated contract payout");
+                Assert.That(kits, Is.Zero);
                 Assert.That(files.DirectoryEntries(directory.Directory).Any(f => f.EndsWith(".txt")), Is.False);
                 return;
             }
@@ -574,6 +580,7 @@ public sealed class PveStagingTest
     [TestCase(true, false, "free")]
     [TestCase(false, true, "disk")]
     [TestCase(false, false, "ambush")]
+    [TestCase(false, true, "ambush")]
     [TestCase(false, false, "lv624")]
     [TestCase(false, false, "hive")]
     public async Task JoinStaging(bool late, bool casualties, string contract)
@@ -908,18 +915,21 @@ public sealed class PveStagingTest
                 Assert.That(control.TryGetTileFlags(pos.LocalPosition.Floored(), out _), Is.True);
                 if (expected == "LV-624")
                 {
-                    Assert.That(control.TryGetTileFlags(new Vector2i(42, -29), out _), Is.True, "Archive");
-                    Assert.That(control.TryGetTileFlags(new Vector2i(7, 13), out _), Is.True, "Extraction");
-                    Assert.That(control.TryGetTileFlags(new Vector2i(70, -7), out _), Is.True, "Hive core");
+                    foreach (var tile in new Vector2i[] { new(42, -29), new(7, 13), new(70, -7), new(22, -7), new(54, -24) })
+                    {
+                        Assert.That(control.TryGetTileFlags(tile, out _), Is.True);
+                        Assert.That(control.GetAreaInfo(tile).AreaLabel, Is.Null, $"Don't reveal {tile}");
+                    }
                 }
             });
             await server.WaitPost(Toggle);
             await pair.RunTicksSync(5);
         }
 
-        var existingKits = FindItems("CMFirstAidKitFilled", hubMap);
-        var kits = existingKits.Length;
-        EntityUid reward = default;
+        var kits = FindItems("CMFirstAidKitFilled", hubMap).Length;
+        var files = server.ResolveDependency<IResourceManager>().UserData;
+        var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
+        Assert.That(files.IsDir(directory), Is.False);
         if (!late)
         {
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
@@ -1090,21 +1100,9 @@ public sealed class PveStagingTest
                 operations = await Visit("PveBriefingTable", assault ? 2 : -1);
                 await pair.Client.WaitAssertion(() =>
                 {
-                    if (!assault)
-                    {
-                        Click("Улей");
-                        return;
-                    }
-
-                    var chart = Controls(PanelWindow().Contents).OfType<Content.Client._RMCPvE.PveMissionMap>().Single();
-                    Assert.That(chart.Width, Is.Positive);
-                    Assert.That(chart.Height, Is.Positive);
-                    var point = new System.Numerics.Vector2(86.5f / 96 * chart.Width, 38.5f / 64 * chart.Height);
-                    var screen = new ScreenCoordinates(chart.GlobalPixelPosition + (Vector2i)(point * chart.UIScale), WindowId.Main);
-                    var args = new GUIBoundKeyEventArgs(EngineKeyFunctions.UIClick, BoundKeyState.Down,
-                        screen, true, point, screen.Position - chart.GlobalPixelPosition);
-                    chart.GetType().GetMethod("KeyBindDown", System.Reflection.BindingFlags.NonPublic |
-                        System.Reflection.BindingFlags.Instance)!.Invoke(chart, [args]);
+                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    Assert.That(controls.OfType<Label>().Any(l => l.Text is "Эвакуация" or "Высадка"), Is.False);
+                    Click("Улей");
                 });
                 await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() => Click("Принять: Улей"));
@@ -1477,7 +1475,7 @@ public sealed class PveStagingTest
                 var acidBefore = manager.GetComponent<DamageableComponent>(victim).TotalDamage;
                 var core = FindItems("RMCPvEBroodCore", root).Single();
                 var magazines = FindItems("CMMagazineRifleM54CExt", root).Length;
-                var supplies = FindItems("CMFirstAidKitFilled", root).Length;
+                var apMags = FindItems("CMMagazineRifleM54CAP", root).Length;
                 await server.WaitPost(() =>
                 {
                     transform.SetCoordinates(spitter, Site(66, 3));
@@ -1497,7 +1495,7 @@ public sealed class PveStagingTest
                     Assert.That(manager.EntityExists(core), Is.False);
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).CoreDestroyed, Is.EqualTo(assault));
                     Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
-                    Assert.That(FindItems("CMFirstAidKitFilled", root), Has.Length.EqualTo(supplies + 1));
+                    Assert.That(FindItems("CMMagazineRifleM54CAP", root), Has.Length.EqualTo(apMags + 1));
                     transform.SetCoordinates(victim, targets[1]);
                 });
             }
@@ -1559,7 +1557,7 @@ public sealed class PveStagingTest
                 var ship = server.EntMan.GetComponent<PveRaidMapComponent>(root).Alamo!.Value;
                 if (colony)
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(team[0]).ParentUid, Is.EqualTo(ship));
-                if (casualties)
+                if (casualties && contract == "disk")
                     server.EntMan.SpawnEntity("RMCPvEFlightLog", new EntityCoordinates(ship, 0.5f, -3.5f));
                 if (contract == "ambush")
                     transform.SetCoordinates(FindItems("RMCPvEFlightLog", root).Single(), new EntityCoordinates(ship, 0.5f, -3.5f));
@@ -1614,7 +1612,16 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(transitMap), Is.False);
                 Assert.That(server.EntMan.EntityExists(dropship), Is.False);
                 Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero);
-                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits + (assault ? 2 : recover ? 1 : 0)), "Pay once for this raid’s objective");
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits));
+                foreach (var session in peers.Prepend(leader))
+                {
+                    var personal = new ResPath($"/pve-stash/{session.UserId.UserId:N}");
+                    var paid = (assault || recover) && session != peers[3] &&
+                        (!casualties || session == leader || session == peers[0]);
+                    Assert.That(files.IsDir(personal) && files.DirectoryEntries(personal).Any(), Is.EqualTo(paid), session.Name);
+                    if (paid)
+                        Assert.That(files.DirectoryEntries(personal).Single(), Does.EndWith(".yml"));
+                }
                 if (casualties)
                 {
                     Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
@@ -1775,8 +1782,7 @@ public sealed class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(transit), Is.False);
                 Assert.That(server.EntMan.EntityExists(leftBehind), Is.False);
                 Assert.That(server.EntMan.EntityExists(disk), Is.False);
-                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits + 1));
-                reward = FindItems("CMFirstAidKitFilled", hubMap).Except(existingKits).Single();
+                Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(stowed).MapID, Is.EqualTo(ticker.DefaultMap));
                 Assert.That(server.System<SharedStackSystem>().GetCount(stowed), Is.EqualTo(1));
                 Assert.That(server.EntMan.GetComponent<TransformComponent>(parcel).MapID, Is.EqualTo(ticker.DefaultMap));
@@ -1791,16 +1797,41 @@ public sealed class PveStagingTest
                     Is.EqualTo(new[] { loot }));
             });
         }
-        var files = server.ResolveDependency<IResourceManager>().UserData;
-        var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
         var hands = server.System<SharedHandsSystem>();
         var solutions = server.System<SharedSolutionContainerSystem>();
         var kitId = "";
         EntityUid KitItem(EntityUid kit, string proto) => server.EntMan.GetComponent<StorageComponent>(kit)
             .Container.ContainedEntities.Single(uid => server.EntMan.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID == proto);
-        Assert.That(files.IsDir(directory), Is.False);
         try
         {
+            if (late || contract is "lv624" or "hive" or "ambush")
+            {
+                var player = pair.Player!.AttachedEntity!.Value;
+                var expected = contract == "hive" ? 700 : 350;
+                var key = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single());
+                var locker = FindItems("PveLocker", hubMap).First();
+                await server.WaitPost(() =>
+                {
+                    foreach (var held in hands.EnumerateHeld(player).ToArray())
+                        Assert.That(hands.TryDrop(player, held), Is.True);
+                    var position = server.EntMan.GetComponent<TransformComponent>(locker);
+                    server.System<SharedTransformSystem>().SetCoordinates(player,
+                        new EntityCoordinates(position.ParentUid, position.LocalPosition.X, position.LocalPosition.Y - 1));
+                });
+                await OpenPanel(locker);
+                await pair.Client.WaitAssertion(() => Click("Забрать"));
+                await pair.RunTicksSync(8);
+                await Reject("pvestash", "cmd-pvestash-failed", "take", key);
+                await server.WaitAssertion(() =>
+                {
+                    var cash = server.System<PveStashSystem>().Cash(player).Single();
+                    Assert.That(cash.Comp.Count, Is.EqualTo(expected));
+                    server.EntMan.DeleteEntity(cash.Owner);
+                    Assert.That(files.DirectoryEntries(directory), Is.Empty);
+                });
+                await pair.Client.WaitPost(() => PanelWindow().Close());
+                await pair.RunTicksSync(5);
+            }
             if (late)
             {
                 await server.WaitPost(() =>
@@ -1818,7 +1849,13 @@ public sealed class PveStagingTest
                     Assert.That(server.EntMan.EntityExists(loot), Is.False);
                 });
                 var packFile = files.DirectoryEntries(directory).Single();
-                await server.WaitPost(() => Assert.That(hands.TryPickup(pair.Player!.AttachedEntity!.Value, reward), Is.True));
+                EntityUid reward = default;
+                await server.WaitPost(() =>
+                {
+                    var owner = pair.Player!.AttachedEntity!.Value;
+                    reward = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(owner).Coordinates);
+                    Assert.That(hands.TryPickup(owner, reward), Is.True);
+                });
                 var locker = FindItems("PveLocker", hubMap).First();
                 await server.WaitPost(() =>
                 {
@@ -1850,7 +1887,7 @@ public sealed class PveStagingTest
                     server.EntMan.DeleteEntity(KitItem(reward, "CMHealthAnalyzer"));
                 });
                 await pair.WaitClientCommand("pvestash put");
-                Assert.That(server.EntMan.EntityExists(reward), Is.False, "Stash the actual contract reward");
+                Assert.That(server.EntMan.EntityExists(reward), Is.False, "Store the partially used kit");
                 kitId = Path.GetFileNameWithoutExtension(files.DirectoryEntries(directory).Single(file => file != packFile));
             }
             await server.WaitPost(() => ticker.RestartRound());
