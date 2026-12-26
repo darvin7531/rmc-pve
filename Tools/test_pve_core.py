@@ -51,6 +51,8 @@ faces = {'0': (0, -1), '3.141592653589793 rad': (0, 1),
 assert any('PveWaypointWallLight' in cell for cell in cells.values())
 for (x, y), cell in cells.items():
     assert 'PveDeckLight' not in cell, (x, y)
+    if 'RMCPlanterAlt' in cell:
+        assert (x + 1, y) not in cells, (x, y, 'wide planter overlaps its neighbor')
     if 'PveGarland' in cell:
         assert len(cell) == 2 and any(n.startswith('CMWall') for n in cell), (x, y, cell)
     if 'PveTableTree' in cell:
@@ -73,6 +75,30 @@ for (x, y), cell in cells.items():
         assert faces[cell[name]] == ((1, 0) if x < 24 else (-1, 0)), (name, x, y)
     if any(n.startswith('RMCProp') and 'Computer' in n for n in cell):
         assert any(n.startswith('CMTable') for n in cell), (x, y, cell)
+# Colony props are streamed by position. Keep the entire footprint clear, not just the anchor.
+colony = yaml.load((resources / 'Maps/_RMCPvE/lv624.yml').read_text(), Loader=yaml.BaseLoader)
+ids = [e['uid'] for group in colony['entities'] for e in group['entities']]
+assert len(set(ids)) == len(ids) == int(colony['meta']['entityCount'])
+placements = {}
+for group in colony['entities'][1:]:
+    for entity in group['entities']:
+        tr, = entity['components']
+        x, y = map(float, tr['pos'].split(','))
+        assert x % 1 == y % 1 == 0.5 and tr['parent'] == '1', tr
+        placements.setdefault((int(x - 0.5), int(y - 0.5)), []).append(group['proto'])
+for (x, y), names in placements.items():
+    for name in names:
+        if name == 'RMCBarrelPileYard':
+            width, height = 3, 3
+        elif name.startswith(('RMCPropVehicleLoaderTruck', 'RMCPropVehicleAmbulance')):
+            width, height = 4, 2
+        elif name.startswith('RMCPropVehicleMonoSupron'):
+            width, height = 2, 2
+        else:
+            continue
+        for u in range(x, x + width):
+            for v in range(y, y + height):
+                assert (u, v) == (x, y) or (u, v) not in placements, (name, x, y, u, v)
 station = hub['stations']['Waypoint']
 assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']

@@ -1462,6 +1462,36 @@ public sealed class PveStagingTest
                         if (x is 0 or 15 || y == 31)
                             Assert.That(turf.IsTileBlocked(root, new Vector2i(x, y), CollisionGroup.MobMask), Is.True);
                     }
+                    // A clear doorway alone does not guarantee a route from the drop zone.
+                    var reachable = new HashSet<Vector2i> { new(8, 3) };
+                    var pending = new Queue<Vector2i>(reachable);
+                    Vector2i[] steps = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
+                    while (pending.TryDequeue(out var from))
+                    {
+                        foreach (var step in steps)
+                        {
+                            var next = from + step;
+                            if (next.X is <= -64 or >= 111 || next.Y is <= -64 or >= 31 || reachable.Contains(next))
+                                continue;
+                            if (turf.TryGetTileRef(Site(next.X, next.Y), out var tile) && !turf.IsSpace(tile.Value) &&
+                                !turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask))
+                            {
+                                reachable.Add(next);
+                                pending.Enqueue(next);
+                            }
+                        }
+                    }
+                    Vector2i[] rooms =
+                    [
+                        new(-51, -6), new(-33, -7), new(-49, 16), new(-25, 14), new(-51, -30), new(-32, -30),
+                        new(-45, -53), new(-17, -53), new(3, -54), new(23, -53), new(45, -54), new(66, -53),
+                        new(93, -52), new(96, -28), new(98, -6), new(96, 16), new(26, 23), new(51, 23),
+                    ];
+                    foreach (var room in rooms)
+                    {
+                        Assert.That(reachable.Contains(room), Is.True, $"No path to {room}");
+                        Assert.That(roofs.IsRooved((root, grid, roof), room), Is.True, $"Missing roof at {room}");
+                    }
                     for (var x = -58; x <= 106; x++) Walkable(x, 3);
                     for (var x = -55; x <= -13; x++) Walkable(x, -22);
                     for (var x = -60; x <= 105; x++) Walkable(x, -40);

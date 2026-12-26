@@ -19,7 +19,8 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly Content.Server._RMC14.TacticalMap.TacticalMapSystem _tactical = default!;
     [Dependency] private readonly ISerializationManager _serialization = default!;
 
-    private const int CleanupBatch = 24;
+    // Clear the expanded colony during the return flight, still under the shared 4 ms budget.
+    private const int CleanupBatch = 48;
     private const string ColonyPath = "/Maps/_RMCPvE/lv624.yml";
     private const string ShipPath = "/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml";
     private MappingDataNode? _terrain;

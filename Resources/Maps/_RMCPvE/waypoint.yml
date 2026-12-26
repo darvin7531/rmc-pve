@@ -6115,27 +6115,25 @@ entities:
     - type: Transform
       pos: 65.5,3.5
       parent: 2
-  - uid: 1047
-    components:
-    - type: Transform
-      pos: 70.5,3.5
-      parent: 2
-  - uid: 1049
-    components:
-    - type: Transform
-      pos: 75.5,3.5
-      parent: 2
-- proto: RMCPlanterAlt
-  entities:
   - uid: 1046
     components:
     - type: Transform
       pos: 65.5,8.5
       parent: 2
+  - uid: 1047
+    components:
+    - type: Transform
+      pos: 70.5,3.5
+      parent: 2
   - uid: 1048
     components:
     - type: Transform
       pos: 70.5,8.5
+      parent: 2
+  - uid: 1049
+    components:
+    - type: Transform
+      pos: 75.5,3.5
       parent: 2
   - uid: 1050
     components:
