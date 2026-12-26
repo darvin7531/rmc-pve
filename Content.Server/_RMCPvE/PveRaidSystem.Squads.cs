@@ -49,12 +49,12 @@ public sealed partial class PveRaidSystem
 
         var outcome = raid.Contract switch
         {
-            "hive" => raid.RewardIssued ? "cmd-pveraid-core-success" : "cmd-pveraid-core-failed",
+            "hive" => raid.Payout > 0 ? "cmd-pveraid-core-success" : "cmd-pveraid-core-failed",
             "free" => "cmd-pveraid-free",
-            _ => raid.RewardIssued ? "cmd-pveraid-delivered" : "cmd-pveraid-lost",
+            _ => raid.Payout > 0 ? "cmd-pveraid-delivered" : "cmd-pveraid-lost",
         };
         Notify(squad.Members, Loc.GetString("cmd-pveraid-report", ("count", squad.Members.Count),
-            ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", Loc.GetString(outcome))));
+            ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", Loc.GetString(outcome, ("pay", $"${raid.Payout}")))));
     }
 
     private void TrackDisk(PveRaidMapComponent raid, EntityUid disk)

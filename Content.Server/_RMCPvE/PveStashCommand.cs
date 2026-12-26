@@ -21,6 +21,7 @@ using Content.Shared.Inventory;
 using Content.Shared.Mobs.Systems;
 using Content.Shared._RMC14.ParaDrop;
 using Content.Shared.Stacks;
+using Content.Server.Stack;
 using Content.Shared.Storage;
 using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.Audio.Components;
@@ -55,6 +56,7 @@ public sealed class PveStashCommand : IConsoleCommand
 
 public sealed partial class PveStashSystem : EntitySystem
 {
+    [Dependency] private readonly StackSystem _stacks = default!;
     [Dependency] private readonly SharedActionsSystem _actions = default!;
     [Dependency] private readonly IResourceManager _resources = default!;
     [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
@@ -218,6 +220,23 @@ public sealed partial class PveStashSystem : EntitySystem
             }
             var owners = raid.Accounts.Where(p => Exists(p.Key) && Transform(p.Key).MapUid == transit && !_mobs.IsDead(p.Key))
                 .Select(p => p.Value.UserId.ToString("N"));
+            // Stage one ordinary cash stack per survivor under the same commit marker as cargo.
+            if (raid.Payout > 0)
+            {
+                var cash = _stacks.Spawn(raid.Payout, "Dollar", new EntityCoordinates(transit, 0, 0));
+                try
+                {
+                    foreach (var owner in owners)
+                    {
+                        if (!Save(cash, directory / $"{owner}.{id:N}.sav"))
+                            return false;
+                    }
+                }
+                finally
+                {
+                    Del(cash);
+                }
+            }
             if (!Files.IsDir(directory))
             {
                 Settle(raid);
@@ -242,6 +261,40 @@ public sealed partial class PveStashSystem : EntitySystem
         {
             Log.Warning($"PvE delivery {id:N} delayed: {e.Message}");
             return false;
+        }
+    }
+
+    // A raid ID is unique to this trip. Other .sav files restore equipment only after a crash.
+    internal bool DeliverPay(Guid id)
+    {
+        try
+        {
+            DeliverPersonal(CargoDir(id), $".{id:N}.sav");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"PvE pay {id:N} delayed: {e.Message}");
+            return false;
+        }
+    }
+
+    private void DeliverPersonal(ResPath cargoDir, string suffix)
+    {
+        // Rename, never copy: a second crash resumes with only the files still pending.
+        foreach (var file in Files.DirectoryEntries(cargoDir).ToArray())
+        {
+            if (!file.EndsWith(suffix, StringComparison.Ordinal))
+                continue;
+            if (file.Split('.') is not [var owner, var key, _] || !Guid.TryParseExact(owner, "N", out _) ||
+                !Guid.TryParseExact(key, "N", out _))
+                throw new IOException("Invalid passenger manifest entry");
+            var stash = cargoDir.Directory / owner;
+            Files.CreateDir(stash);
+            var target = stash / $"{key}.yml";
+            if (Files.Exists(target))
+                throw new IOException($"Conflicting stash entry {key}");
+            Files.Rename(cargoDir / file, target);
         }
     }
 
@@ -289,21 +342,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (cargo.Count != count)
                     continue;
 
-                // Rename, never copy: a second crash resumes with only the files still pending.
-                foreach (var file in Files.DirectoryEntries(cargoDir).ToArray())
-                {
-                    if (!file.EndsWith(legacy ? ".personal" : ".sav", StringComparison.Ordinal))
-                        continue;
-                    if (file.Split('.') is not [var owner, var key, _] || !Guid.TryParseExact(owner, "N", out _) ||
-                        !Guid.TryParseExact(key, "N", out _))
-                        throw new IOException("Invalid passenger manifest entry");
-                    var stash = directory / owner;
-                    Files.CreateDir(stash);
-                    var target = stash / $"{key}.yml";
-                    if (Files.Exists(target))
-                        throw new IOException($"Conflicting stash entry {key}");
-                    Files.Rename(cargoDir / file, target);
-                }
+                DeliverPersonal(cargoDir, legacy ? ".personal" : ".sav");
                 foreach (var item in cargo)
                     _transform.SetCoordinates(item, hub.Coordinates);
                 FinishDelivery(id, legacy);
@@ -397,7 +436,7 @@ public sealed partial class PveStashSystem : EntitySystem
     }
 
     internal bool Execute(EntityUid user, string[] args, Robust.Shared.Player.ICommonSession? session,
-        Action<string> report, Action<Guid, EntityPrototype?>? list = null)
+        Action<string> report, Action<Guid, EntityPrototype?, string>? list = null)
     {
         if (!HasComp<PveHubMapComponent>(Transform(user).MapUid) || HasComp<ParaDroppingComponent>(user) ||
             HasComp<SkyFallingComponent>(user) ||
@@ -426,7 +465,10 @@ public sealed partial class PveStashSystem : EntitySystem
                             if (list == null)
                                 report($"pvestash take {key:N}");
                             else
-                                list(key, StoredPrototype(directory / name));
+                            {
+                                var proto = StoredPrototype(directory / name, out var label);
+                                list(key, proto, label);
+                            }
                             found = true;
                         }
                     }
@@ -774,8 +816,9 @@ public sealed partial class PveStashSystem : EntitySystem
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
 
     // Read the root prototype without spawning the saved entity or its contents.
-    private EntityPrototype? StoredPrototype(ResPath file)
+    private EntityPrototype? StoredPrototype(ResPath file, out string label)
     {
+        label = "Предмет";
         using var stream = Files.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var reader = new StreamReader(stream);
         var doc = (MappingDataNode) DataNodeParser.ParseYamlStream(reader).First().Root;
@@ -786,10 +829,20 @@ public sealed partial class PveStashSystem : EntitySystem
         {
             foreach (var group in doc.Get<SequenceDataNode>("entities").OfType<MappingDataNode>())
             {
-                if (group.Get<SequenceDataNode>("entities").OfType<MappingDataNode>().Any(e =>
-                        e.Get<ValueDataNode>("uid").Value == root.Value) &&
-                    _prototypes.TryIndex<EntityPrototype>(group.Get<ValueDataNode>("proto").Value, out var proto))
-                    return proto;
+                var item = group.Get<SequenceDataNode>("entities").OfType<MappingDataNode>()
+                    .FirstOrDefault(e => e.Get<ValueDataNode>("uid").Value == root.Value);
+                if (item == null || !_prototypes.TryIndex<EntityPrototype>(group.Get<ValueDataNode>("proto").Value, out var proto))
+                    continue;
+                label = proto.Name;
+                if (proto.ID == "RMCSpaceCash1")
+                {
+                    var stack = item.TryGet<SequenceDataNode>("components", out var components)
+                        ? components.OfType<MappingDataNode>().FirstOrDefault(c => c.Get<ValueDataNode>("type").Value == "Stack")
+                        : null;
+                    label = stack != null && stack.TryGet<ValueDataNode>("count", out var count)
+                        ? $"Наличные · ${count.Value}" : "Наличные · $1";
+                }
+                return proto;
             }
         }
         return null;

@@ -49,6 +49,8 @@ squad, = yaml.safe_load((roles / 'Jobs/Departments/marine_department.yml').read_
 parents = {p['id']: p for p in yaml.safe_load((roles / 'cm_jobs_base.yml').read_text())}
 assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(squad['roles'])
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
+ids = [line.split(' = ', 1)[0] for line in ftl.splitlines() if line and line[0].isalpha() and ' = ' in line]
+assert len(ids) == len(set(ids))
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 assert 'rmc-pve-hub-personal-gear = ' in ftl
 assert all(f'cmd-pveraid-{key} = ' in ftl for key in ('desc', 'help', 'failed', 'invited', 'roster', 'board', 'flight'))

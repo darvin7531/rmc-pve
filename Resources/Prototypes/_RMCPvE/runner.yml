@@ -177,7 +177,7 @@
           CMMagazineRifleM54CExt:
             min: 2
             max: 2
-          CMFirstAidKitFilled:
+          CMMagazineRifleM54CAP:
             min: 1
             max: 1
       - !type:DoActsBehavior

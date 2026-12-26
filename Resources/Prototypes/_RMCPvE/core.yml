@@ -38,5 +38,5 @@
   parent: RMCIntelComputerDisk8
   id: RMCPvEFlightLog
   name: contract disk (flight log)
-  description: Return this red disk aboard the Alamo. The client takes the original in exchange for one stocked first-aid kit for the squad.
+  description: Return this red disk aboard the Alamo. Only the original counts towards the contract.
   categories: [HideSpawnMenu]

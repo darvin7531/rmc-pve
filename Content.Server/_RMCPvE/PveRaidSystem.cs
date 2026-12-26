@@ -46,7 +46,7 @@ public sealed partial class PveRaidMapComponent : Component
     public TimeSpan ForgetAt;
     public TimeSpan NextScan;
     public bool CoreDestroyed;
-    public bool RewardIssued;
+    public int Payout;
     public bool Unloading;
     public EntityUid? Alamo;
     public readonly List<EntityUid> HangarDoors = new();
@@ -360,7 +360,7 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     private void PrepareReward(PveRaidMapComponent raid, EntityUid transit)
     {
-        if (raid.RewardIssued)
+        if (raid.Payout > 0)
             return;
 
         if (raid.Contract == "hive")
@@ -383,10 +383,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             Del(disk);
         }
 
-        var kits = raid.Contract == "hive" ? 2 : 1;
-        for (var i = 0; i < kits; i++)
-            raid.Cargo.Add(Spawn("CMFirstAidKitFilled", new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f)));
-        raid.RewardIssued = true;
+        raid.Payout = raid.Contract == "hive" ? PvePay.Hive : PvePay.Archive;
     }
 
     public override void Update(float frameTime)
@@ -458,6 +455,12 @@ public sealed partial class PveRaidSystem : EntitySystem
                     continue;
                 }
                 raid.Unloading = raid.Snapshots.Count == 0;
+                continue;
+            }
+            if (raid.Payout > 0 && !_stash.DeliverPay(raid.ReserveId))
+            {
+                raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
+                Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-retry"));
                 continue;
             }
             _maps.SetPaused(transit, false);

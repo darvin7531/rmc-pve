@@ -124,20 +124,7 @@ public sealed partial class PveRaidSystem
         if (raid.Placement == _placements.Count && WithinBudget(start))
         {
             raid.Placement = -1;
-            _tactical.ChartSector(root, "LV-624", new()
-            {
-                [new(8, 20)] = "Аламо",
-                [new(7, 13)] = "Вызов",
-                [new(8, 5)] = "Высадка",
-                [new(22, -7)] = "Лаборатория",
-                [new(-6, -20)] = "Погрузка",
-                [new(39, -10)] = "Медпункт",
-                [new(42, -29)] = raid.Contract == "hive" ? "Архив" : "Архив · диск",
-                [new(54, 10)] = "Пост",
-                [new(54, -24)] = "Склад",
-                [new(70, -7)] = raid.Contract == "hive" ? "Цель · ядро" : "Улей",
-                [new(70, -23)] = "Гнёзда",
-            });
+            _tactical.ChartSector(root, "LV-624", new());
             StartPatrols(root, raid);
             return;
         }

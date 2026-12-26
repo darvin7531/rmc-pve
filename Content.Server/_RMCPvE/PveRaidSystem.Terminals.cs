@@ -229,7 +229,7 @@ public sealed partial class PveRaidSystem
             case PveService.Call:
             case PveService.Return:
                 var call = service == PveService.Call;
-                heading = call ? "Северный ангар" : "Эвакуация отряда";
+                heading = call ? "Маяк эвакуации" : "Эвакуация отряда";
                 brief = call ? "Встаньте между огнями. После вызова дождитесь открытия ворот." :
                     "Отстегнитесь и встаньте в проходе. Груз положите в шкафы или на пол прохода.\nПосле 30 с без связи боец останется на планете.";
                 if (!call && Transform(user).MapUid is { } sector && TryComp(sector, out PveRaidMapComponent? flight) && flight.Alamo is { } ship)
@@ -268,7 +268,7 @@ public sealed partial class PveRaidSystem
                     {
                         if (text != Loc.GetString("cmd-pvestash-empty"))
                             _chat.DispatchServerMessage(actor.PlayerSession, text);
-                    }, (id, proto) => rows.Add([proto?.Name ?? "Предмет", "take", id.ToString("N"), proto?.ID ?? ""])))
+                    }, (id, proto, label) => rows.Add([label, "take", id.ToString("N"), proto?.ID ?? ""])))
                     result = "Хранилище недоступно";
                 heading = rows.Count == 1 ? "Шкаф пуст" : $"На хранении: {rows.Count - 1}";
                 brief = rows.Count == 1 ? "Возьмите в руку вещь, которую хотите оставить на базе." :
@@ -302,9 +302,9 @@ public sealed partial class PveRaidSystem
                 heading = !aboard && squad == null ? "LV-624  /  Южная колония" : ContractName(contract ?? "lv624");
                 brief = (aboard, squad == null) switch
                 {
-                    (true, true) => "Быстрый вылет в архив. Другие задания доступны на тактическом столе в зале брифинга.",
+                    (true, true) => "Быстрый вылет за диском. Сменить задание можно за тактическим столом.",
                     (true, false) => "Встаньте между пультами. Не садитесь в кресла.",
-                    (false, true) => "Нажмите на цель слева и примите задание или вступите в отряд.",
+                    (false, true) => "Выберите задание или вступите в отряд. Выплата ждёт в личном шкафу после эвакуации.",
                     _ => "Подтвердите готовность и идите на север к корме «Аламо».",
                 };
                 if (squad != null)
@@ -344,7 +344,7 @@ public sealed partial class PveRaidSystem
                         Add($"{player.Name}  ·  {ContractName(other.Contract)}", "join", player.Name);
                 }
                 if (aboard && squad == null)
-                    Add("Выбрать архив", "contract", "lv624");
+                    Add("Выбрать вывоз диска", "contract", "lv624");
                 break;
             default:
                 if (service == PveService.Med)
@@ -381,7 +381,7 @@ public sealed partial class PveRaidSystem
 
     private static string ContractName(string contract) => contract switch
     {
-        "lv624" => "LV-624  /  Архив",
+        "lv624" => "LV-624  /  Вывоз диска",
         "hive" => "LV-624  /  Улей",
         "ambush" => "Засада  /  Диск · контакт через 12 секунд",
         "disk" => "Учебная зона  /  Первый вылет · диск без боя",

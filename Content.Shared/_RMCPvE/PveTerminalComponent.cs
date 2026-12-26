@@ -8,6 +8,12 @@ public sealed partial class PveTerminalComponent : Component
     [DataField(required: true)] public PveService Service;
 }
 
+public static class PvePay
+{
+    public const int Archive = 350;
+    public const int Hive = 700;
+}
+
 public enum PveService { Ops, Launch, Locker, Med, Arms, Ammo, Mods, Gear, Food, Call, Return }
 
 [Serializable, NetSerializable]

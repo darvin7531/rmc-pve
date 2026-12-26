@@ -1161,9 +1161,9 @@ public sealed class PveStagingTest
                 if (operations != null)
                 {
                     await server.WaitAssertion(() => Assert.That(raids.SquadOrder(team[1], ["contract", "lv624"]), Is.False));
-                    await pair.Client.WaitAssertion(() => Click("Архив"));
+                    await pair.Client.WaitAssertion(() => Click("Диск"));
                     await pair.RunTicksSync(3);
-                    await pair.Client.WaitAssertion(() => Click("Принять: Архив"));
+                    await pair.Client.WaitAssertion(() => Click("Принять: Диск"));
                     await pair.RunTicksSync(12);
                     await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
                         .Any(l => l.VisibleInTree && l.Text == "Отряд   ·   готовы 0 из 4"), Is.True));
@@ -1819,7 +1819,12 @@ public sealed class PveStagingTest
                         new EntityCoordinates(position.ParentUid, position.LocalPosition.X, position.LocalPosition.Y - 1));
                 });
                 await OpenPanel(locker);
-                await pair.Client.WaitAssertion(() => Click("Забрать"));
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var search = Controls(PanelWindow().Contents).OfType<LineEdit>().Single(c => c.VisibleInTree);
+                    search.SetText($"Наличные · ${expected}", invokeEvent: true);
+                    Click("Забрать");
+                });
                 await pair.RunTicksSync(8);
                 await Reject("pvestash", "cmd-pvestash-failed", "take", key);
                 await server.WaitAssertion(() =>

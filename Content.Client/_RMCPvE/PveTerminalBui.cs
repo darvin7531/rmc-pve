@@ -1,5 +1,7 @@
 using System.Linq;
 using Content.Client.Stylesheets;
+using Content.Client.Resources;
+using Robust.Client.ResourceManagement;
 using Content.Shared._RMCPvE;
 using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
@@ -46,7 +48,8 @@ public sealed class PveTerminalWindow : DefaultWindow
     public bool Loaded => _panel != null;
     private PvePanel? _panel;
     private string? _category;
-    private PveMissionMap? _map;
+    private readonly Button _archive = new() { Text = "Диск", HorizontalExpand = true };
+    private readonly Button _hive = new() { Text = "Улей", HorizontalExpand = true };
     private readonly Button _accept = new() { MinHeight = 32, HorizontalExpand = true };
     private readonly Label _objective = new();
     private readonly RichTextLabel _orders = new();
@@ -97,12 +100,20 @@ public sealed class PveTerminalWindow : DefaultWindow
         var chart = Column();
         chart.HorizontalExpand = false;
         chart.SetWidth = 398;
-        _map = new PveMissionMap { SetHeight = 256, HorizontalExpand = true };
-        _map.Selected += Preview;
+        _archive.Group = _hive.Group = new ButtonGroup();
+        _archive.OnPressed += _ => Preview(false);
+        _hive.OnPressed += _ => Preview(true);
         _objective.FontColorOverride = Color.FromHex("#FFCA68");
         _objective.AddStyleClass(StyleNano.StyleClassLabelKeyText);
         _orders.HorizontalExpand = true;
-        chart.AddChild(_map);
+        chart.AddChild(new TextureRect
+        {
+            Texture = IoCManager.Resolve<IResourceCache>().GetTexture("/Textures/_RMCPvE/lv624-briefing.png"),
+            Stretch = TextureRect.StretchMode.Scale,
+            SetHeight = 212,
+            HorizontalExpand = true,
+        });
+        chart.AddChild(new BoxContainer { SeparationOverride = 6, Children = { _archive, _hive } });
         chart.AddChild(_objective);
         chart.AddChild(_orders);
         _accept.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
@@ -129,15 +140,15 @@ public sealed class PveTerminalWindow : DefaultWindow
     private void Preview(bool assault)
     {
         _assault = assault;
-        _map!.Preview(assault);
+        (assault ? _hive : _archive).Pressed = true;
         _objective.Text = assault ? "Штурм улья   /   Высокий риск" : "Вывоз диска   /   Средний риск";
         _orders.SetMessage(assault
-            ? "Разрушьте ядро в восточном улье и вернитесь к маяку. Награда отряду: 2 аптечки."
-            : "Заберите красный диск в архиве и вывезите его на «Аламо». Награда отряду: 1 аптечка.");
+            ? $"Уничтожьте ядро улья и эвакуируйтесь. Каждому выжившему — ${PvePay.Hive} в личный шкаф."
+            : $"Найдите красный диск и вывезите его на «Аламо». Каждому выжившему — ${PvePay.Archive} в личный шкаф.");
         var active = _panel!.Contract == (assault ? "hive" : "lv624");
         _accept.Disabled = active || !_panel.CanPlan;
         _accept.Text = active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :
-            assault ? "Принять: Улей" : "Принять: Архив";
+            assault ? "Принять: Улей" : "Принять: Диск";
         _accept.ToolTip = !active && _panel.Contract != null && _panel.CanPlan
             ? "Смена задания сбросит готовность всего отряда" : null;
     }
@@ -223,7 +234,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         var unchanged = _panel != null && _panel.Rows.Length == panel.Rows.Length &&
             _panel.Rows.Zip(panel.Rows).All(pair => pair.First.SequenceEqual(pair.Second));
         _panel = panel;
-        if (_map != null && planChanged)
+        if (panel.Service == PveService.Ops && planChanged)
         {
             _result.Visible = false;
             Preview(panel.Contract == "hive");

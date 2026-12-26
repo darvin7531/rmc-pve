@@ -24,6 +24,7 @@ public sealed partial class TacticalMapSystem
         chart.DisplayName = name;
         chart.AreaLabels = landmarks;
         chart.BaseDirty = false;
+        var raid = HasComp<PveRaidMapComponent>(deck);
         foreach (var tile in _map.GetAllTiles(deck, grid))
         {
             if (_turf.IsSpace(tile))
@@ -35,7 +36,7 @@ public sealed partial class TacticalMapSystem
                 chart.Chunks[key] = chunk = new TacticalMapChunk { LastUpdate = _timing.CurTick };
 
             var floor = _turf.GetContentTileDefinition(tile).ID;
-            var color = floor switch
+            var color = raid ? 0xFF435766u : floor switch
             {
                 "CMFloorCargo" or "CMFloorCargoArrowUp" or "CMFloorStriped0" => 0xFFAA8042u,
                 "RMCPlanetHybrisaUndergroundWeedable" => 0xFF744661u,
