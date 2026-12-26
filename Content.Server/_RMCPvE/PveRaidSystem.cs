@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Numerics;
 using Content.Server.GameTicking;
+using Content.Shared.Destructible;
+using Content.Shared.Mobs;
 using Content.Server.Mind;
 using Content.Server.Shuttles.Systems;
 using Content.Shared.Ghost;
@@ -26,19 +28,31 @@ using Robust.Shared.Utility;
 namespace Content.Server._RMCPvE;
 
 [RegisterComponent]
+public sealed partial class PveStrikeTargetComponent : Component;
+
+[RegisterComponent]
 public sealed partial class PveRaidMapComponent : Component
 {
     public readonly Dictionary<EntityUid, EntityCoordinates> Homes = new();
     public readonly Dictionary<EntityUid, NetUserId> Accounts = new();
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
-    public EntityUid? FlightLog;
-    public bool LogDelivered;
+    public int Placement = -1;
+    public PveQuestPrototype Quest = default!;
+    public readonly List<PveObjectiveProgress> Objectives = new();
+    public TimeSpan? AmbushAt;
+    public readonly List<(EntityUid Mob, Vector2 A, Vector2 B)> Patrols = new();
+    public EntityCoordinates? Contact;
+    public TimeSpan ForgetAt;
+    public TimeSpan NextScan;
+    public int Payout;
     public bool Unloading;
     public EntityUid? Alamo;
+    public readonly List<EntityUid> HangarDoors = new();
     public EntityCoordinates Home;
     public EntityUid? Transit;
     public TimeSpan Arrival;
+    public readonly Queue<(EntityUid Item, ResPath Path)> Snapshots = new();
     public readonly List<EntityUid> Cargo = new();
     public readonly List<ResPath> Reserves = new();
     public readonly Guid ReserveId = Guid.NewGuid();
@@ -65,13 +79,10 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Initialize()
     {
         InitializeSquads();
-        SubscribeLocalEvent<ParaDroppableComponent, ParaDropFinishedEvent>(OnLanded);
-    }
-
-    private void OnLanded(Entity<ParaDroppableComponent> ent, ref ParaDropFinishedEvent args)
-    {
-        if (TryComp(Transform(ent).MapUid, out PveRaidMapComponent? raid) && raid.Homes.ContainsKey(ent.Owner))
-            RemCompDeferred<ParaDroppableComponent>(ent.Owner);
+        SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
+        SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
+        SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnTargetDestroyed);
+        SubscribeLocalEvent<PveHunterComponent, MobStateChangedEvent>(OnHunterState);
     }
 
     private bool CanTravel(EntityUid marine) => HasComp<ActorComponent>(marine) &&
@@ -96,11 +107,15 @@ public sealed partial class PveRaidSystem : EntitySystem
         List<EntityUid> members = squad?.Members ?? [marine];
         foreach (var member in members)
         {
-            if (!CanTravel(member) || HasComp<ParaDroppableComponent>(member) || Transform(member).MapUid != hub)
+            if (!InDropship(member, Transform(marine).ParentUid) || Transform(member).MapUid != hub)
                 return false;
         }
 
-        if (!TryStart(hub, out var root))
+        var quest = squad?.Quest ?? QuickQuest;
+        if (!CanAccept(quest, members))
+            return false;
+        var colony = quest.Scenario == PveScenario.Colony;
+        if (!TryStart(hub, out var root, colony, stream: true))
             return false;
 
         var state = Comp<PveRaidMapComponent>(root);
@@ -117,15 +132,10 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.Accounts.Add(members[i], Comp<ActorComponent>(members[i]).PlayerSession.UserId);
         }
 
-        if (squad?.RecoverDisk == true)
+        if (!StartQuest(root, state, quest))
         {
-            var site = new EntityCoordinates(root, 2.5f, 2.5f);
-            if (!ClearTile(site))
-            {
-                TryEnd(root);
-                return false;
-            }
-            state.FlightLog = Spawn("RMCPvEFlightLog", site);
+            TryEnd(root);
+            return false;
         }
 
         if (!_stash.Reserve(state))
@@ -135,14 +145,34 @@ public sealed partial class PveRaidSystem : EntitySystem
             Notify(members, Loc.GetString("cmd-pvestash-blocked"));
             return false;
         }
-        if (state.FlightLog != null)
-            Notify(members, Loc.GetString("cmd-pveraid-disk"));
+        if (colony || quest.Scenario == PveScenario.Ambush)
+        {
+            foreach (var landing in landings)
+                Spawn("RMCWeaponRifleM54CStripped", landing);
+        }
+        if (colony)
+            state.Placement = 0;
+        else if (quest.Scenario == PveScenario.Ambush)
+        {
+            foreach (var x in new[] { 4.5f, 11.5f })
+            {
+                Spawn("RMCCrateAmmo", new EntityCoordinates(root, x, 5.5f));
+                Spawn("RMCCrateGreen", new EntityCoordinates(root, x, 10.5f));
+            }
+            state.AmbushAt = _timing.CurTime + TimeSpan.FromSeconds(12);
+        }
+        Notify(members, Loc.GetString(quest.Briefing));
 
         state.Home = state.Homes[marine];
         foreach (var member in members)
             _squads.Remove(member);
         for (var i = 0; i < members.Count; i++)
-            _drops.StartParaDrop(members[i], landings[i], AddComp<ParaDroppableComponent>(members[i]));
+        {
+            // Clear the parachute wherever the fall ends, or the marine can never deploy again.
+            var chute = AddComp<ParaDroppableComponent>(members[i]);
+            chute.RemoveComponentAfterDrop = true;
+            _drops.StartParaDrop(members[i], landings[i], chute);
+        }
         raid = root;
         return true;
     }
@@ -155,12 +185,9 @@ public sealed partial class PveRaidSystem : EntitySystem
             Vector2.DistanceSquared(xform.LocalPosition, new Vector2(8.5f, 15.5f)) > 4)
             return false;
 
-        // The aft door at (0.5, -4.5) meets the north edge of the staging pad at y=16.
-        if (!_loader.TryLoadGrid(xform.MapID, new ResPath("/Maps/_RMC14/Shuttles/dropship_alamo_pve.yml"),
-                out var grid, offset: new Vector2(8, 21)))
+        // The tail fins sit in the two recesses flanking the centre gate.
+        if (!LoadShip(xform.MapID, out var ship, raid.HangarDoors.Count > 0))
             return false;
-
-        var ship = grid.Value.Owner;
         _shuttles.Disable(ship);
         var children = Transform(ship).ChildEnumerator;
         while (children.MoveNext(out var child))
@@ -168,7 +195,10 @@ public sealed partial class PveRaidSystem : EntitySystem
             if (MetaData(child).EntityPrototype?.ID != "CMAlamoDoorAft" || !_doors.TryOpenAndBolt(child))
                 continue;
 
+            Spawn("PveReturn", new EntityCoordinates(ship, -0.5f, -2.5f));
             raid.Alamo = ship;
+            foreach (var door in raid.HangarDoors)
+                _doors.StartOpening(door);
             Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-board"));
             return true;
         }
@@ -180,30 +210,14 @@ public sealed partial class PveRaidSystem : EntitySystem
     private static bool InCabin(TransformComponent xform) =>
         xform.LocalPosition is { X: >= -1 and < 2, Y: >= -4 and < 4 };
 
-    public bool TryReturn(EntityUid marine)
+    private bool InReturnAisle(EntityUid member, EntityUid ship)
     {
-        if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
-            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
-            raid.Closed || raid.Transit != null || raid.Alamo is not { } ship || Transform(marine).ParentUid != ship ||
-            !InCabin(Transform(marine)) ||
-            !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
-            return false;
+        var passenger = Transform(member);
+        return passenger.ParentUid == ship && InCabin(passenger) && !_buckle.IsBuckled(member);
+    }
 
-        // A session visiting a ghost is not a disconnect. Check the original account.
-        RefreshConnections(raid);
-        foreach (var member in raid.Homes.Keys)
-        {
-            if (!Exists(member))
-                continue;
-            var passenger = Transform(member);
-            if (passenger.ParentUid == ship && InCabin(passenger) && !_buckle.IsBuckled(member))
-                continue;
-            if (MustWait(raid, member))
-                return false;
-        }
-
-        CloseRoster(root, raid, ship);
-
+    private void CollectCargo(EntityUid ship, List<EntityUid> cargo)
+    {
         // Only record cargo roots. Contents of a carried bag travel with their parent.
         var children = Transform(ship).ChildEnumerator;
         while (children.MoveNext(out var child))
@@ -211,10 +225,31 @@ public sealed partial class PveRaidSystem : EntitySystem
             var xform = Transform(child);
             if (MetaData(child).EntityPrototype?.ID == "RMCDropshipStorageCompartment" &&
                 TryComp(child, out StorageComponent? locker))
-                raid.Cargo.AddRange(locker.Container.ContainedEntities);
+                cargo.AddRange(locker.Container.ContainedEntities);
             else if (!xform.Anchored && HasComp<ItemComponent>(child) && InCabin(xform))
-                raid.Cargo.Add(child);
+                cargo.Add(child);
         }
+    }
+
+    public bool TryReturn(EntityUid marine)
+    {
+        if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
+            !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
+            raid.Closed || raid.Transit != null || raid.Alamo is not { } ship || !InReturnAisle(marine, ship) ||
+            !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
+            return false;
+
+        // A session visiting a ghost is not a disconnect. Check the original account.
+        RefreshConnections(raid);
+        foreach (var member in raid.Homes.Keys)
+        {
+            if (MustWait(root, raid, member) && !InReturnAisle(member, ship))
+                return false;
+        }
+
+        CloseRoster(root, raid, ship);
+
+        CollectCargo(ship, raid.Cargo);
 
         // Keep the actual ship and manifest together, isolated from other flights.
         var transit = _maps.CreateMap();
@@ -237,15 +272,40 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
-    private bool MustWait(PveRaidMapComponent raid, EntityUid member) =>
-        Exists(member) && !_mobs.IsDead(member) &&
+    // A disconnected or dead player's body keeps its mind. Ghosting out of a living body does not.
+    private bool Abandoned(EntityUid member) => !TryComp(member, out MindContainerComponent? mind) || !mind.HasMind;
+
+    // Observers and ghosts have no other way back: the respawn command is admin-only.
+    public bool TryLobby(ICommonSession player)
+    {
+        if (_ticker.RunLevel != GameRunLevel.InRound || _ticker.CurrentPreset?.ID != "RMCPvE" ||
+            player.AttachedEntity is not { } ghost || !HasComp<GhostComponent>(ghost))
+            return false;
+
+        if (_minds.TryGetMind(player.UserId, out var id, out var mind) && mind.VisitingEntity != null)
+        {
+            // An admin ghost still owns a living marine.
+            if (mind.OwnedEntity is { } body && !_mobs.IsDead(body))
+                return false;
+            _minds.UnVisit(id.Value);
+        }
+        _ticker.Respawn(player);
+        return true;
+    }
+
+    // The fall starts on the hub, so a marine still heading for the sector counts as present.
+    private bool InSector(EntityUid root, EntityUid member) => Transform(member).MapUid == root ||
+        TryComp(member, out SkyFallingComponent? fall) && fall.TargetCoordinates?.EntityId == root;
+
+    private bool MustWait(EntityUid root, PveRaidMapComponent raid, EntityUid member) =>
+        Exists(member) && InSector(root, member) && !_mobs.IsDead(member) && !Abandoned(member) &&
         (!raid.Disconnected.TryGetValue(member, out var deadline) || _timing.CurTime < deadline);
 
-    private bool HasSurvivors(PveRaidMapComponent raid)
+    private bool HasSurvivors(EntityUid root, PveRaidMapComponent raid)
     {
         foreach (var member in raid.Accounts.Keys)
         {
-            if (MustWait(raid, member))
+            if (MustWait(root, raid, member))
                 return true;
         }
         return false;
@@ -254,6 +314,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     private void CloseRoster(EntityUid root, PveRaidMapComponent raid, EntityUid? ship)
     {
         raid.Closed = true;
+        StopPatrols(raid);
         foreach (var (member, user) in raid.Accounts)
         {
             var present = Exists(member);
@@ -264,7 +325,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _buckle.Unbuckle(member, null);
                 if (!InCabin(Transform(member)))
                     _transform.SetCoordinates(member, new EntityCoordinates(root, 8.5f, 15.5f));
-                else if (!dead)
+                else if (!dead && !Abandoned(member))
                     continue;
             }
 
@@ -284,28 +345,21 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
-    private void PrepareReward(PveRaidMapComponent raid, EntityUid transit)
-    {
-        if (raid.LogDelivered || raid.FlightLog is not { } disk || !Exists(disk) || Transform(disk).MapUid != transit)
-            return;
-
-        var root = disk;
-        while (_containers.TryGetContainingContainer(root, out var container) && !raid.Cargo.Contains(root))
-            root = container.Owner;
-        if (!raid.Cargo.Contains(root) && !raid.Homes.ContainsKey(root))
-            return;
-
-        raid.Cargo.Remove(disk);
-        Del(disk);
-        raid.Cargo.Add(Spawn("CMFirstAidKitFilled", new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f)));
-        raid.LogDelivered = true;
-    }
-
     public override void Update(float frameTime)
     {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var refresh = _timing.CurTime >= _nextBriefing;
+        if (refresh)
+        {
+            _nextBriefing = _timing.CurTime + TimeSpan.FromSeconds(1);
+            RefreshPanels();
+        }
+        List<EntityUid>? finished = null;
         var raids = EntityQueryEnumerator<PveRaidMapComponent>();
         while (raids.MoveNext(out var root, out var raid))
         {
+            if (raid.Closed && Transform(root).ChildCount > CleanupBatch)
+                TrimMap(root, start);
             if (raid.Transit is not { } transit)
             {
                 if (raid.Accounts.Count == 0)
@@ -313,33 +367,62 @@ public sealed partial class PveRaidSystem : EntitySystem
                 if (!raid.Closed)
                 {
                     RefreshConnections(raid);
-                    if (HasSurvivors(raid))
+                    if (HasSurvivors(root, raid))
+                    {
+                        if (refresh)
+                            TrackItems(raid);
+                        if (raid.Placement >= 0)
+                            Populate(root, raid, start, frameTime);
+                        if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
+                            UpdatePatrols(root, raid);
+                        if (raid.AmbushAt is { } time && _timing.CurTime >= time)
+                        {
+                            raid.AmbushAt = null;
+                            StartPatrols(root, raid);
+                            Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-contact"));
+                        }
                         continue;
+                    }
                     _stash.Settle(raid);
                     CloseRoster(root, raid, null);
                 }
-                if (TryEnd(root))
-                    break;
+                if (Transform(root).ChildCount <= CleanupBatch)
+                    (finished ??= new()).Add(root);
                 continue;
             }
 
-            if (_timing.CurTime < raid.Arrival ||
+            if (_timing.CurTime < raid.Arrival || !WithinBudget(start) ||
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;
 
             if (!raid.Unloading)
             {
                 _maps.SetPaused(transit, false);
-                PrepareReward(raid, transit);
-                if (!_stash.BeginDelivery(raid, transit))
+                if (raid.Snapshots.Count == 0)
                 {
-                    _maps.SetPaused(transit, true);
+                    // Cargo lost in flight must not fail every save and strand the crew.
+                    raid.Cargo.RemoveAll(item => !Exists(item) || Transform(item).MapUid != transit);
+                    PrepareReward(raid);
+                }
+                var saved = _stash.SaveDelivery(raid, transit);
+                _maps.SetPaused(transit, true);
+                if (!saved)
+                {
+                    raid.Snapshots.Clear();
                     raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
                     Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-retry"));
                     continue;
                 }
-                raid.Unloading = true;
+                raid.Unloading = raid.Snapshots.Count == 0;
+                continue;
             }
+            if (raid.Payout > 0 && !_stash.DeliverPay(raid.ReserveId))
+            {
+                raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
+                Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-retry"));
+                continue;
+            }
+            _maps.SetPaused(transit, false);
             foreach (var item in raid.Cargo)
             {
                 if (!Exists(item) || Transform(item).MapUid != transit)
@@ -361,30 +444,53 @@ public sealed partial class PveRaidSystem : EntitySystem
                 continue;
 
             _stash.FinishDelivery(raid.ReserveId);
-            if (raid.FlightLog != null)
-                Notify(raid.Homes.Keys, Loc.GetString(raid.LogDelivered ? "cmd-pveraid-delivered" : "cmd-pveraid-lost"));
+            Debrief(raid);
 
             raid.Transit = null;
             Del(transit);
-            TryEnd(root);
-            // Deleting the raid invalidates the component enumerator.
-            break;
+        }
+        // Never skip a later flight's landing guard by deleting a map during enumeration.
+        if (finished == null)
+            return;
+        foreach (var map in finished)
+        {
+            if (!WithinBudget(start) || TryEnd(map))
+                break;
         }
     }
 
     // The map root identifies one live raid. Never persist its EntityUid across restarts.
-    public bool TryStart(EntityUid hub, out EntityUid raid)
+    public bool TryStart(EntityUid hub, out EntityUid raid, bool colony = false) =>
+        TryStart(hub, out raid, colony, stream: false);
+
+    private bool TryStart(EntityUid hub, out EntityUid raid, bool colony, bool stream)
     {
         raid = default;
-        if (!HasComp<PveHubMapComponent>(hub) ||
-            !_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))
+        if (!HasComp<PveHubMapComponent>(hub))
             return false;
 
-        var root = map.Value.Owner;
+        EntityUid root;
+        if (colony && stream)
+        {
+            if (!LoadTerrain(out root))
+                return false;
+        }
+        else if (_loader.TryLoadMap(new ResPath(colony ? ColonyPath : "/Maps/_RMCPvE/raid.yml"), out var map, out _))
+            root = map.Value.Owner;
+        else
+            return false;
+
         try
         {
-            AddComp<PveRaidMapComponent>(root);
-            _maps.InitializeMap((root, map.Value.Comp));
+            var state = AddComp<PveRaidMapComponent>(root);
+            _maps.InitializeMap(root);
+            if (colony)
+            {
+                // Keep marines out of the landing footprint until the ship is in place.
+                for (var x = 7; x <= 9; x++)
+                    state.HangarDoors.Add(Spawn("PveHangarDoor", new EntityCoordinates(root, x + 0.5f, 15.5f)));
+            }
+            Spawn("PveCall", new EntityCoordinates(root, 7.5f, 13.5f));
             raid = root;
             return true;
         }
@@ -417,18 +523,18 @@ public sealed partial class PveRaidSystem : EntitySystem
 
     private bool Occupied(EntityUid raid)
     {
-        // A disconnected player's body still owns a mind.
+        // A disconnected player's body still owns a mind. Spectating ghosts move to the hub when the map is deleted.
         var minds = AllEntityQuery<MindContainerComponent, TransformComponent>();
-        while (minds.MoveNext(out _, out var mind, out var transform))
+        while (minds.MoveNext(out var uid, out var mind, out var transform))
         {
-            if (transform.MapUid == raid && mind.HasMind)
+            if (transform.MapUid == raid && mind.HasMind && !HasComp<GhostComponent>(uid))
                 return true;
         }
 
         var actors = AllEntityQuery<ActorComponent, TransformComponent>();
-        while (actors.MoveNext(out _, out _, out var actorTransform))
+        while (actors.MoveNext(out var uid, out _, out var actorTransform))
         {
-            if (actorTransform.MapUid == raid)
+            if (actorTransform.MapUid == raid && !HasComp<GhostComponent>(uid))
                 return true;
         }
 

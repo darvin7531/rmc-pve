@@ -14,9 +14,12 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly IPlayerManager _players = default!;
     [Dependency] private readonly IChatManager _chat = default!;
 
-    private sealed class Squad(EntityUid leader)
+    // The small test grid remains available to integration fixtures only.
+    internal bool TrainingEnabled;
+
+    private sealed class Squad(EntityUid leader, PveQuestPrototype quest)
     {
-        public bool RecoverDisk;
+        public PveQuestPrototype Quest = quest;
         public readonly List<EntityUid> Members = [leader];
         public readonly HashSet<EntityUid> Invitations = new();
         public readonly HashSet<EntityUid> Ready = new();
@@ -24,8 +27,39 @@ public sealed partial class PveRaidSystem
 
     private readonly Dictionary<EntityUid, Squad> _squads = new();
 
+    private void Debrief(PveRaidMapComponent raid)
+    {
+        Squad? squad = null;
+        foreach (var (member, account) in raid.Accounts)
+        {
+            if (!TryComp(member, out ActorComponent? actor) || actor.PlayerSession.UserId != account ||
+                Transform(member).MapUid != Transform(raid.Home.EntityId).MapUid || _mobs.IsDead(member) ||
+                _squads.ContainsKey(member))
+                continue;
+
+            if (squad == null)
+                squad = new Squad(member, raid.Payout > 0 && !raid.Quest.Repeatable ? QuickQuest : raid.Quest);
+            else
+                squad.Members.Add(member);
+            _squads.Add(member, squad);
+        }
+        if (squad == null)
+            return;
+
+        var outcome = raid.Objectives.Count == 0 ? Loc.GetString("cmd-pveraid-free") :
+            raid.Payout > 0 ? Loc.GetString("pve-quest-paid", ("quest", Loc.GetString(raid.Quest.Name)), ("pay", $"${raid.Payout}")) :
+            Loc.GetString("pve-quest-failed", ("quest", Loc.GetString(raid.Quest.Name)));
+        Notify(squad.Members, Loc.GetString("cmd-pveraid-report", ("count", squad.Members.Count),
+            ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", outcome)));
+    }
+
     private void InitializeSquads()
     {
+        SubscribeLocalEvent<PlayerSpawnCompleteEvent>(ev =>
+        {
+            if (HasComp<PveHubMapComponent>(Transform(ev.Mob).MapUid))
+                _chat.DispatchServerMessage(ev.Player, Loc.GetString("rmc-pve-waypoint"));
+        });
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _squads.Clear());
         SubscribeLocalEvent<PlayerDetachedEvent>(ev => Leave(ev.Entity));
         SubscribeLocalEvent<EntInsertedIntoContainerMessage>(ev => GearChanged(ev.Container.Owner));
@@ -59,7 +93,7 @@ public sealed partial class PveRaidSystem
     private void Status(Squad squad)
     {
         var names = squad.Members.Select(uid => squad.Ready.Contains(uid) ? $"✓ {Username(uid)}" : Username(uid));
-        var plan = Loc.GetString(squad.RecoverDisk ? "cmd-pveraid-disk" : "cmd-pveraid-free");
+        var plan = Loc.GetString(squad.Quest.Title);
         Notify(squad.Members, Loc.GetString("cmd-pveraid-roster", ("members", string.Join(", ", names)), ("plan", plan)));
     }
 
@@ -87,9 +121,11 @@ public sealed partial class PveRaidSystem
         _squads.TryGetValue(uid, out var squad);
         switch (args)
         {
-            case ["contract", "disk" or "free"] when squad == null || squad.Members[0] == uid:
-                squad ??= _squads[uid] = new Squad(uid);
-                squad.RecoverDisk = args[1] == "disk";
+            case ["contract", var id] when squad == null || squad.Members[0] == uid:
+                if (!_catalog.TryIndex<PveQuestPrototype>(id, out var quest) || !CanAccept(quest, squad?.Members ?? [uid]))
+                    return false;
+                squad ??= _squads[uid] = new Squad(uid, quest);
+                squad.Quest = quest;
                 squad.Ready.Clear();
                 break;
             case ["invite", var name]:
@@ -99,14 +135,15 @@ public sealed partial class PveRaidSystem
                     squad != null && (squad.Members[0] != uid || squad.Members.Count >= 4))
                     return false;
 
-                squad ??= _squads[uid] = new Squad(uid);
+                squad ??= _squads[uid] = new Squad(uid, QuickQuest);
                 squad.Invitations.Add(target);
                 _chat.DispatchServerMessage(guest, Loc.GetString("cmd-pveraid-invited", ("leader", Username(uid))));
                 break;
             case ["join", var leader] when squad == null:
                 if (!_players.TryGetSessionByUsername(leader, out var host) || host.AttachedEntity is not { } owner ||
                     !_squads.TryGetValue(owner, out squad) || squad.Members[0] != owner || squad.Members.Count >= 4 ||
-                    Transform(owner).MapUid != Transform(uid).MapUid || !squad.Invitations.Remove(uid))
+                    Transform(owner).MapUid != Transform(uid).MapUid || !CanAccept(squad.Quest, [uid]) ||
+                    !squad.Invitations.Remove(uid))
                     return false;
 
                 _squads.Add(uid, squad);

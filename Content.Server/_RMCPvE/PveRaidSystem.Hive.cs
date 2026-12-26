@@ -1,0 +1,265 @@
+using System.Numerics;
+using Content.Server.Interaction;
+using Content.Server.NPC.Components;
+using Content.Server.NPC.HTN;
+using Content.Server.NPC.Systems;
+using Content.Shared._RMC14.Xenonids.Leap;
+using Content.Shared._RMC14.Xenonids.Projectile.Spit.Standard;
+using Content.Shared.Actions;
+using Content.Shared.Movement.Components;
+using Content.Shared.Physics;
+using Content.Shared.Standing;
+using Robust.Shared.Audio.Components;
+using Robust.Shared.Map;
+using Robust.Shared.Player;
+using Robust.Shared.Prototypes;
+
+namespace Content.Server._RMCPvE;
+
+[RegisterComponent]
+public sealed partial class PveHunterComponent : Component
+{
+    public EntityUid? Ability;
+    public Vector2? Post;
+    public bool Aiming;
+
+    public bool InTerritory(Vector2 point) => Post is not { } home || Vector2.DistanceSquared(home, point) <= 8 * 8;
+    public EntityCoordinates? Ambush;
+    public TimeSpan ListenUntil;
+}
+
+public sealed partial class PveFootstepSystem : EntitySystem
+{
+    [Dependency] private readonly PveRaidSystem _raids = default!;
+
+    public override void Initialize()
+    {
+        SubscribeLocalEvent<AudioComponent, EntParentChangedMessage>(OnSound);
+    }
+
+    private void OnSound(Entity<AudioComponent> sound, ref EntParentChangedMessage args)
+    {
+        // PlayPredicted attaches the resolved step to the walker. Silent boots have zero range.
+        var file = sound.Comp.FileName;
+        if (sound.Comp.Params.MaxDistance <= 0 || !file.StartsWith("/Audio/Effects/Footsteps/", StringComparison.Ordinal))
+            return;
+
+        var marine = Transform(sound).ParentUid;
+        if (!HasComp<ActorComponent>(marine) || !TryComp(marine, out InputMoverComponent? mover) || mover.WishDir == Vector2.Zero)
+            return;
+
+        _raids.HearStep(marine, mover, sound.Comp.Params.MaxDistance);
+    }
+}
+
+public sealed partial class PveRaidSystem
+{
+    [Dependency] private readonly InteractionSystem _interaction = default!;
+    [Dependency] private readonly NPCSteeringSystem _steering = default!;
+    [Dependency] private readonly HTNSystem _htn = default!;
+    [Dependency] private readonly SharedActionsSystem _actions = default!;
+    [Dependency] private readonly StandingStateSystem _standing = default!;
+    private static readonly EntProtoId LeapAction = "ActionXenoLeap";
+    private static readonly EntProtoId SpitAction = "ActionXenoSpit";
+
+    internal void HearStep(EntityUid marine, InputMoverComponent mover, float maxDistance)
+    {
+        var step = Transform(marine).Coordinates;
+        if (!TryComp(step.EntityId, out PveRaidMapComponent? raid) || raid.Closed || raid.Patrols.Count == 0 ||
+            !raid.Accounts.ContainsKey(marine) || !_mobs.IsAlive(marine))
+            return;
+
+        var ambush = step.Offset(Vector2.Normalize(mover.WishDir) * 2);
+        if (!ClearTile(ambush) || !_interaction.InRangeUnobstructed(marine, ambush, 2.1f, CollisionGroup.MobMask))
+            ambush = step;
+
+        var radius = MathF.Min(maxDistance, mover.Sprinting ? 12f : 5f);
+        foreach (var (mob, _, _) in raid.Patrols)
+        {
+            if (!TryComp(mob, out PveHunterComponent? hunter) || Transform(mob).MapUid != step.EntityId ||
+                !hunter.InTerritory(ambush.Position) ||
+                Vector2.DistanceSquared(_transform.GetWorldPosition(mob), step.Position) > radius * radius)
+                continue;
+
+            hunter.Ambush = ambush;
+            hunter.ListenUntil = _timing.CurTime + TimeSpan.FromSeconds(3);
+        }
+    }
+
+    private static IEnumerable<(string Caste, int X, int Y, int EndX, int EndY)> PatrolRoutes(PveScenario scenario, int size)
+    {
+        if (scenario == PveScenario.Training)
+            yield break;
+        var ambush = scenario == PveScenario.Ambush;
+        // Lab, service road, archive, perimeter, infirmary and north road.
+        (int X, int Y, int EndX, int EndY)[] routes = ambush ?
+        [
+            (2, 3, 13, 12), (13, 3, 2, 12), (2, 12, 13, 3), (13, 12, 2, 3),
+        ] :
+        [
+            (22, 3, 22, -9), (22, -26, 22, -16), (45, -29, 30, -29),
+            (45, -17, 45, 3), (5, -15, 5, -5), (41, 3, 25, 3),
+        ];
+        for (var i = 0; i < size + (ambush ? 0 : 2); i++)
+        {
+            var (x, y, endX, endY) = routes[i];
+            yield return ("RMCPvERunner", x, y, endX, endY);
+        }
+        if (ambush)
+            yield break;
+        yield return ("RMCPvEDrone", 54, -6, 54, 3);
+        yield return ("RMCPvESpitter", 66, 3, 72, 3);
+        yield return ("RMCPvEDefender", 68, -7, 68, -4);
+        if (size >= 2)
+            yield return ("RMCPvEDrone", 67, -15, 60, -15);
+        if (size >= 3)
+            yield return ("RMCPvESpitter", 71, -15, 67, -15);
+        if (size >= 4)
+            yield return ("RMCPvEDefender", 73, -7, 73, -5);
+    }
+
+    private void StartPatrols(EntityUid root, PveRaidMapComponent raid)
+    {
+        foreach (var (caste, x, y, endX, endY) in PatrolRoutes(raid.Quest.Scenario, raid.Accounts.Count))
+        {
+            var start = new Vector2(x + 0.5f, y + 0.5f);
+            var mob = Spawn(caste, new EntityCoordinates(root, start));
+            _htn.SetHTNEnabled((mob, Comp<HTNComponent>(mob)), false);
+            var hunter = AddComp<PveHunterComponent>(mob);
+            BindTarget(raid, mob, caste, PveObjectiveKind.Eliminate);
+            if (HasComp<XenoLeapComponent>(mob))
+                hunter.Ability = _actions.AddAction(mob, LeapAction);
+            else if (HasComp<XenoSpitComponent>(mob))
+                hunter.Ability = _actions.AddAction(mob, SpitAction);
+            if (caste != "RMCPvERunner")
+                hunter.Post = start;
+            raid.Patrols.Add((mob, start, new Vector2(endX + 0.5f, endY + 0.5f)));
+        }
+    }
+
+    private void StopPatrols(PveRaidMapComponent raid)
+    {
+        raid.AmbushAt = null;
+        raid.Contact = null;
+        foreach (var (mob, _, _) in raid.Patrols)
+        {
+            if (Exists(mob))
+                Del(mob); // Includes pursuers that boarded the departing ship.
+        }
+        raid.Patrols.Clear();
+    }
+
+    private void UpdatePatrols(EntityUid root, PveRaidMapComponent raid)
+    {
+        var now = _timing.CurTime;
+        raid.NextScan = now + TimeSpan.FromMilliseconds(400);
+        if (now >= raid.ForgetAt)
+            raid.Contact = null;
+
+        // Only the spotter may track a live target. The hive receives a fixed grid position.
+        var closest = float.MaxValue;
+        for (var i = raid.Patrols.Count - 1; i >= 0; i--)
+        {
+            var mob = raid.Patrols[i].Mob;
+            if (!Exists(mob) || Transform(mob).MapUid != root || !_mobs.IsAlive(mob))
+            {
+                if (Exists(mob))
+                {
+                    RemComp<NPCMeleeCombatComponent>(mob);
+                    _steering.Unregister(mob);
+                }
+                raid.Patrols.RemoveAt(i);
+                continue;
+            }
+
+            // Patrol waypoints are map-local, even when a hunter boards the Alamo.
+            var here = _transform.GetWorldPosition(mob);
+            var hunter = Comp<PveHunterComponent>(mob);
+            hunter.Aiming = false;
+            EntityUid? target = null;
+            var distance = 8f * 8f;
+            foreach (var marine in raid.Accounts.Keys)
+            {
+                if (!Exists(marine) || !_mobs.IsAlive(marine) || Transform(marine).ParentUid != root)
+                    continue;
+                var d = Vector2.DistanceSquared(here, Transform(marine).LocalPosition);
+                if (d >= distance || !hunter.InTerritory(Transform(marine).LocalPosition) ||
+                    !_interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque))
+                    continue;
+                distance = d;
+                target = marine;
+            }
+
+            if (TryComp(mob, out NPCSteeringComponent? steering) && steering.Status == SteeringStatus.NoPath)
+                _steering.Unregister(mob, steering);
+            if (target is not { } seen)
+            {
+                RemComp<NPCMeleeCombatComponent>(mob);
+                continue;
+            }
+
+            hunter.Ambush = null;
+            if (hunter.Ability is { } ability && distance >= 2.5f * 2.5f && distance <= 6 * 6 &&
+                _blocker.CanMove(mob) && _interaction.InRangeUnobstructed(mob, seen, 6f, CollisionGroup.MobMask) &&
+                _actions.GetAction(ability) is { } action)
+            {
+                var attack = _actions.GetEvent(action.Owner);
+                if (attack is XenoSpitActionEvent spit)
+                {
+                    hunter.Aiming = true;
+                    RemComp<NPCMeleeCombatComponent>(mob);
+                    _steering.Unregister(mob);
+                    if (_actions.ValidAction(action))
+                    {
+                        spit.Target = Transform(seen).Coordinates;
+                        _actions.PerformAction(mob, action, spit, predicted: false);
+                    }
+                }
+                else if (attack is XenoLeapActionEvent leap && _actions.ValidAction(action) &&
+                         !_standing.IsDown(seen) && !HasComp<LeapIncapacitatedComponent>(seen))
+                {
+                    leap.Target = Transform(seen).Coordinates;
+                    _actions.PerformAction(mob, action, leap, predicted: false);
+                }
+            }
+            if (!hunter.Aiming)
+                EnsureComp<NPCMeleeCombatComponent>(mob).Target = seen;
+
+            if (distance >= closest)
+                continue;
+            closest = distance;
+            if (raid.Contact == null)
+                Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-hive"));
+            raid.Contact = Transform(seen).Coordinates;
+            raid.ForgetAt = now + TimeSpan.FromSeconds(8);
+        }
+
+        for (var i = 0; i < raid.Patrols.Count; i++)
+        {
+            var (mob, start, end) = raid.Patrols[i];
+            var hunter = Comp<PveHunterComponent>(mob);
+            if (hunter.Aiming || HasComp<NPCMeleeCombatComponent>(mob))
+                continue;
+            var here = _transform.GetWorldPosition(mob);
+            if (hunter.Ambush is { } ambush && now < hunter.ListenUntil)
+            {
+                _steering.Register(mob, ambush).Range = 0.6f;
+                continue;
+            }
+            hunter.Ambush = null;
+            // Distant guards stay on their route, so drawing a patrol doesn't empty the archive.
+            if (raid.Contact is { } report && hunter.InTerritory(report.Position) &&
+                Vector2.DistanceSquared(here, report.Position) <= 26 * 26)
+            {
+                _steering.Register(mob, report).Range = 1.2f;
+                continue;
+            }
+            if (Vector2.DistanceSquared(here, end) < 1)
+            {
+                (start, end) = (end, start);
+                raid.Patrols[i] = (mob, start, end);
+            }
+            _steering.Register(mob, new EntityCoordinates(root, end)).Range = 0.6f;
+        }
+    }
+}

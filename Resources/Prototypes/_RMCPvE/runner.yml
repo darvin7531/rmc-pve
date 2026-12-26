@@ -1,0 +1,184 @@
+- type: entity
+  parent: RMCSimpleMob
+  id: RMCPvEXeno
+  abstract: true
+  categories: [HideSpawnMenu]
+  components:
+  - type: NpcFactionMember
+    factions: [RMCXeno]
+  - type: HTN
+    rootTask:
+      task: XenoCompound
+  - type: CombatMode
+  - type: MeleeWeapon
+    damage:
+      types:
+        Slash: 5
+  - type: MobState
+    allowedStates: [Alive, Dead]
+  - type: Physics
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape: !type:PhysShapeCircle
+          radius: 0.35
+        density: 150
+        mask: [MobMask]
+        layer: [MobLayer]
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - map: ["enum.DamageStateVisualLayers.Base"]
+      state: alive
+  - type: DamageStateVisuals
+    states:
+      Alive:
+        Base: alive
+      Dead:
+        Base: dead
+
+- type: entity
+  parent: RMCPvEXeno
+  id: RMCPvERunner
+  name: feral runner
+  description: A fast, lightly armoured predator. Keep your distance.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Mobs/Xenonids/Runner/runner.rsi
+  - type: MobThresholds
+    thresholds:
+      0: Alive
+      45: Dead
+  - type: XenoLeap
+    delay: 0
+    knockdownTime: 1
+    lastHitRange: 1.5
+    ignoredCollisionGroupSmall: None
+    leapSound: /Audio/_RMC14/Xeno/alien_pounce.ogg
+
+- type: entity
+  parent: RMCPvEXeno
+  id: RMCPvEDrone
+  name: feral drone
+  description: A worker guarding the outer tunnels.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Mobs/Xenonids/Drone/drone.rsi
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 2.4
+    baseSprintSpeed: 4.2
+  - type: MobThresholds
+    thresholds:
+      0: Alive
+      65: Dead
+  - type: MeleeWeapon
+    damage:
+      types:
+        Slash: 7
+
+- type: entity
+  parent: RMCPvEXeno
+  id: RMCPvEDefender
+  name: feral defender
+  description: A heavy guard that stays close to the brood chamber.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Mobs/Xenonids/Defender/defender.rsi
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 1.8
+    baseSprintSpeed: 3.2
+  - type: MobThresholds
+    thresholds:
+      0: Alive
+      120: Dead
+  - type: MeleeWeapon
+    attackRate: 0.8
+    damage:
+      types:
+        Slash: 12
+
+- type: entity
+  parent: RMCPvEXeno
+  id: RMCPvESpitter
+  name: feral spitter
+  description: A ranged hunter. Break its line of sight to avoid acid.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Mobs/Xenonids/Spitter/spitter.rsi
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 2
+    baseSprintSpeed: 3.5
+  - type: MobThresholds
+    thresholds:
+      0: Alive
+      55: Dead
+  - type: XenoPlasma
+    plasma: 200
+    maxPlasma: 200
+    plasmaRegenOnWeeds: 4
+    plasmaRegenOffWeeds: 1
+  - type: XenoSpit
+    plasmaCost: 10
+    speed: 15
+    projectileId: RMCPvEAcid
+
+- type: entity
+  parent: XenoSpitProjectile
+  id: RMCPvEAcid
+  name: acid spit
+  components:
+  - type: Projectile
+    damage:
+      types:
+        Heat: 10
+
+- type: entity
+  id: RMCPvEBroodMat
+  name: hardened resin
+  categories: [HideSpawnMenu]
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: FloorTiles
+    sprite: _RMC14/Structures/Xenos/xeno_weeds.rsi
+    layers:
+    - state: hive_weed0
+  - type: IconSmooth
+    key: cm_xeno_weeds
+    base: hive_weed
+    mode: CardinalFlags
+
+# No ghost roles, hive-wide weed spread or player hive registration in an instanced raid.
+- type: entity
+  parent: BaseHiveStructure
+  id: RMCPvEBroodCore
+  name: feral brood core
+  description: Marine supplies are trapped in the resin.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Structures/Xenos/hive_structures.rsi
+    layers:
+    - sprite: _RMC14/Structures/Xenos/xeno_weeds.rsi
+      state: hive_weed0
+    - state: core
+  - type: MeleeReceivedMultiplier
+    xenoDamage:
+      types:
+        Slash: 0
+    otherMultiplier: 1
+  - type: Destructible
+    thresholds:
+    - trigger: !type:DamageTrigger
+        damage: 240
+      behaviors:
+      - !type:SpawnEntitiesBehavior
+        spawn:
+          CMMagazineRifleM54CExt:
+            min: 2
+            max: 2
+          CMMagazineRifleM54CAP:
+            min: 1
+            max: 1
+      - !type:DoActsBehavior
+        acts: [Destruction]

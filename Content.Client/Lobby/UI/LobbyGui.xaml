@@ -23,8 +23,10 @@
                         <PanelContainer StyleClasses="AngleRect" HorizontalAlignment="Left" Name="LeftSideTop"
                                         VerticalAlignment="Top">
                             <BoxContainer Orientation="Vertical" HorizontalAlignment="Center" MaxWidth="800">
-                                <info:LinkBanner Name="LinkBanner" VerticalExpand="false" HorizontalAlignment="Center"
+                                <info:LinkBanner Name="LinkBanner" Access="Public" VerticalExpand="false" HorizontalAlignment="Center"
                                                  Margin="3 3 3 3" />
+                                <Label Name="Waypoint" Access="Public" Visible="False" Margin="8 5"
+                                       FontColorOverride="#93DBCC" Text="{Loc 'rmc-pve-briefing'}" />
                                 <controls:StripeBack>
                                     <BoxContainer Orientation="Horizontal" SeparationOverride="6" Margin="3 3 3 3">
                                         <cc:UICommandButton Command="observe" Name="ObserveButton" Access="Public"

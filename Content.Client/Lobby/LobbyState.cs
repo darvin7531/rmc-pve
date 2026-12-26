@@ -69,6 +69,8 @@ namespace Content.Client.Lobby
                 ? Loc.GetString("ui-lobby-title", ("serverName", serverName))
                 : lobbyNameCvar;
 
+            Lobby.Waypoint.Visible = lobbyNameCvar == "RMC PvE  /  WAYPOINT";
+            Lobby.LinkBanner.Visible = !Lobby.Waypoint.Visible;
             var width = _cfg.GetCVar(CCVars.ServerLobbyRightPanelWidth);
             Lobby.RightSide.SetWidth = width;
 
@@ -209,11 +211,11 @@ namespace Content.Client.Lobby
 
         private void UpdateLobbyUi()
         {
-            Lobby!.CharacterPreview.PatronPerks.Visible = _linkAccount.CanViewPatronPerks();
+            Lobby!.CharacterPreview.PatronPerks.Visible = !Lobby.Waypoint.Visible && _linkAccount.CanViewPatronPerks();
 
             if (_gameTicker.IsGameStarted)
             {
-                Lobby!.ReadyButton.Text = Loc.GetString("lobby-state-ready-button-join-state");
+                Lobby!.ReadyButton.Text = Loc.GetString(Lobby.Waypoint.Visible ? "rmc-pve-join" : "lobby-state-ready-button-join-state");
                 Lobby!.ReadyButton.ToggleMode = false;
                 Lobby!.ReadyButton.Pressed = false;
                 Lobby!.ObserveButton.Disabled = false;

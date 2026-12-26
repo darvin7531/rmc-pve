@@ -1,0 +1,537 @@
+using System.Linq;
+using Content.Client.Stylesheets;
+using Content.Client.Resources;
+using Robust.Client.ResourceManagement;
+using Content.Shared._RMCPvE;
+using Robust.Client.Graphics;
+using Robust.Client.UserInterface;
+using Robust.Client.UserInterface.Controls;
+using Robust.Client.UserInterface.CustomControls;
+using Robust.Shared.Maths;
+using Robust.Shared.Timing;
+
+namespace Content.Client._RMCPvE;
+
+public sealed class PveTerminalBui(EntityUid owner, Enum uiKey) : BoundUserInterface(owner, uiKey)
+{
+    private PveTerminalWindow? _window;
+
+    protected override void Open()
+    {
+        if (IsOpened)
+            return;
+        base.Open();
+        _window = this.CreateWindow<PveTerminalWindow>();
+        _window.OnOrder += (action, value) => SendMessage(new PveSelect(action, value));
+        RequestPanel();
+    }
+
+    // A predicted open can precede server admission. Retry only the initial read.
+    private void RequestPanel()
+    {
+        if (!IsOpened || _window?.Loaded == true)
+            return;
+        SendMessage(new PveSelect());
+        Timer.Spawn(500, RequestPanel);
+    }
+
+    protected override void ReceiveMessage(BoundUserInterfaceMessage message)
+    {
+        if (message is PvePanel panel)
+            _window?.Display(panel);
+    }
+}
+
+public sealed class PveTerminalWindow : DefaultWindow
+{
+    public event Action<string, string>? OnOrder;
+    public bool Loaded => _panel != null;
+    private PvePanel? _panel;
+    private string? _category;
+    private readonly BoxContainer _quests = new() { SeparationOverride = 4 };
+    private readonly BoxContainer _equipment = new() { SeparationOverride = 10 };
+    private readonly BoxContainer _manifest = Column();
+    private readonly Label _hands = new() { Visible = false, VerticalAlignment = VAlignment.Center };
+    private readonly Button _accept = new() { MinHeight = 32, HorizontalExpand = true };
+    private readonly Label _objective = new();
+    private readonly RichTextLabel _orders = new();
+    private string? _preview;
+    private readonly BoxContainer _body = Column();
+    private readonly Label _heading = new();
+    private readonly RichTextLabel _briefing = new();
+    private readonly RichTextLabel _result = new() { Visible = false };
+    private readonly BoxContainer _filters = new() { SeparationOverride = 6, Visible = false };
+    private readonly LineEdit _search = new() { HorizontalExpand = true };
+    private readonly Button _clear = new() { Text = "Сбросить", Visible = false };
+    private readonly Button _available = new() { Text = "По бюджету", ToggleMode = true, Visible = false };
+    private readonly WrapContainer _tabs = new() { SeparationOverride = 4, CrossSeparationOverride = 4, Visible = false };
+    private readonly Label _matches = new() { Visible = false, StyleClasses = { StyleNano.StyleClassLabelKeyText } };
+    private readonly ScrollContainer _scroll = new()
+    {
+        VerticalExpand = true,
+        HScrollEnabled = false,
+        ReserveScrollbarSpace = true,
+    };
+    private readonly BoxContainer _choices = Column();
+    private readonly BoxContainer _actions = Column();
+    private readonly List<(string[] Row, string Name, Control Line)> _items = [];
+
+    private static BoxContainer Column() => new()
+    {
+        Orientation = BoxContainer.LayoutOrientation.Vertical,
+        SeparationOverride = 5,
+        HorizontalExpand = true,
+    };
+
+    public PveTerminalWindow()
+    {
+        MinSize = new(450, 160);
+        SetWidth = 570;
+        MaxHeight = 440;
+        AllowOffScreen = DirectionFlag.None;
+        _heading.Text = "Получаем данные…";
+        _body.AddChild(_heading);
+        Contents.AddChild(_body);
+    }
+
+    private void BuildBriefing()
+    {
+        MinSize = new(746, 412);
+        SetSize = new(800, 438);
+        var chart = Column();
+        chart.HorizontalExpand = false;
+        chart.SetWidth = 398;
+        _objective.FontColorOverride = Color.FromHex("#FFCA68");
+        _objective.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        _orders.HorizontalExpand = true;
+        chart.AddChild(new TextureRect
+        {
+            Texture = IoCManager.Resolve<IResourceCache>().GetTexture("/Textures/_RMCPvE/lv624-briefing.png"),
+            Stretch = TextureRect.StretchMode.Scale,
+            SetHeight = 212,
+            HorizontalExpand = true,
+        });
+        chart.AddChild(new ScrollContainer
+        {
+            VScrollEnabled = false,
+            SetHeight = 48,
+            Children = { _quests },
+        });
+        chart.AddChild(_objective);
+        chart.AddChild(_orders);
+        _accept.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+        _accept.OnPressed += _ =>
+        {
+            if (_preview != null)
+                OnOrder?.Invoke("contract", _preview);
+        };
+        chart.AddChild(_accept);
+
+        var roster = Column();
+        _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        _heading.FontColorOverride = Color.FromHex("#8ADDEB");
+        roster.AddChild(_heading);
+        roster.AddChild(_briefing);
+        roster.AddChild(_equipment);
+        _scroll.AddChild(_choices);
+        roster.AddChild(_scroll);
+        roster.AddChild(_result);
+        roster.AddChild(_actions);
+        _body.AddChild(new BoxContainer
+        {
+            VerticalExpand = true,
+            SeparationOverride = 14,
+            Children = { chart, roster },
+        });
+    }
+
+    private void ShowOffers(PvePanel panel)
+    {
+        _quests.RemoveAllChildren();
+        var group = new ButtonGroup();
+        var selected = panel.Offers.FirstOrDefault(q => q.Id == panel.Contract) ?? panel.Offers.FirstOrDefault();
+        foreach (var offer in panel.Offers)
+        {
+            var button = new Button
+            {
+                Text = $"{offer.Name}   ·   ${offer.Reward}",
+                Group = group,
+                Pressed = offer == selected,
+                ToolTip = offer.Locked ?? offer.Title,
+            };
+            button.OnPressed += _ => Preview(offer);
+            _quests.AddChild(button);
+        }
+        if (selected != null)
+            Preview(selected);
+    }
+
+    private void Preview(PveQuestOffer offer)
+    {
+        _preview = offer.Id;
+        _objective.Text = offer.Title;
+        _orders.SetMessage(offer.Briefing);
+        var active = _panel!.Contract == offer.Id;
+        _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
+        _accept.Text = offer.Locked ?? (active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :
+            $"Принять: {offer.Name}");
+        _accept.ToolTip = offer.Locked ?? (!active && _panel.Contract != null && _panel.CanPlan
+            ? "Смена задания сбросит готовность всего отряда" : null);
+    }
+
+    private void BuildLayout(PvePanel panel)
+    {
+        _heading.Orphan();
+        if (panel.Service == PveService.Ops)
+        {
+            BuildBriefing();
+            return;
+        }
+        var locker = panel.Service == PveService.Locker;
+        var shop = panel.Rows.Any(r => r.Length == 6);
+        var accent = panel.Service switch
+        {
+            PveService.Med => "#85E7BE",
+            PveService.Arms or PveService.Ammo or PveService.Mods or PveService.Gear => "#FFCD83",
+            PveService.Food => "#F1B493",
+            _ => "#8ADDEB",
+        };
+        _heading.FontColorOverride = Color.FromHex(accent);
+        _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        BoxContainer summary = shop ? new BoxContainer { SeparationOverride = 14 } : Column();
+        summary.Margin = new Thickness(10, 6);
+        summary.AddChild(_heading);
+        _briefing.HorizontalExpand = true;
+        if (shop)
+            summary.AddChild(_hands);
+        else
+            summary.AddChild(_briefing);
+        _body.AddChild(new PanelContainer
+        {
+            PanelOverride = new StyleBoxFlat
+            {
+                BackgroundColor = Color.FromHex("#182631"),
+                BorderColor = Color.FromHex(accent),
+                BorderThickness = new Thickness(3, 0, 0, 0),
+            },
+            Children = { summary },
+        });
+        if (panel.Service is PveService.Launch or PveService.Return)
+            _body.AddChild(_manifest);
+        if (shop || locker)
+        {
+            _search.PlaceHolder = shop ? "Поиск по всем категориям" : "Найти в шкафу";
+            _search.OnTextChanged += _ => FilterItems();
+            _available.ToolTip = "Скрыть товары, на которые не хватает наличных";
+            _available.OnToggled += _ => FilterItems();
+            _clear.OnPressed += _ =>
+            {
+                _available.Pressed = false;
+                _search.SetText("", invokeEvent: false);
+                FilterItems();
+                _search.GrabKeyboardFocus();
+            };
+            _filters.AddChild(_search);
+            _filters.AddChild(_clear);
+            _filters.AddChild(_available);
+            _body.AddChild(_filters);
+            _body.AddChild(_tabs);
+            _body.AddChild(_matches);
+        }
+        _scroll.AddChild(_choices);
+        _body.AddChild(_scroll);
+        _body.AddChild(_result);
+        _body.AddChild(_actions);
+    }
+
+    public void Display(PvePanel panel)
+    {
+        var first = !Loaded;
+        if (first)
+        {
+            BuildLayout(panel);
+            Title = $"WAYPOINT   /   {panel.Title}";
+        }
+        if (_panel?.Heading != panel.Heading)
+            _heading.Text = panel.Heading;
+        if (_panel?.Briefing != panel.Briefing)
+        {
+            _briefing.SetMessage(panel.Briefing, Color.FromHex("#D4E1EA"));
+            _hands.Text = panel.Briefing;
+            _hands.Visible = true;
+            _hands.FontColorOverride = Color.FromHex(panel.Rows.Any(r => r[1] == "full") ? "#FFD18D" : "#A4DEC9");
+        }
+        if (panel.Result.Length > 0)
+        {
+            _result.SetMessage(panel.Result, Color.FromHex("#FFD18D"));
+            _result.Visible = true;
+        }
+        var planChanged = _panel == null || _panel.Contract != panel.Contract || _panel.CanPlan != panel.CanPlan ||
+            !_panel.Offers.SequenceEqual(panel.Offers);
+        var unchanged = _panel != null && _panel.Balance == panel.Balance && _panel.Rows.Length == panel.Rows.Length &&
+            _panel.Rows.Zip(panel.Rows).All(pair => pair.First.SequenceEqual(pair.Second));
+        _panel = panel;
+        if (panel.Service == PveService.Ops && planChanged)
+        {
+            _result.Visible = false;
+            ShowOffers(panel);
+        }
+        if (unchanged)
+            return;
+
+        if (panel.Service == PveService.Locker)
+            SetHeight = panel.Rows.Length == 1 ? 190 : Math.Min(420, 228 + 55 * (panel.Rows.Length - 1));
+        else if (first && panel.Rows.Any(r => r.Length == 6))
+        {
+            MinHeight = 320;
+            SetHeight = panel.Rows.Length <= 2 ? 320 : 432;
+        }
+        else if (panel.Service is PveService.Launch or PveService.Return)
+            SetHeight = Math.Min(438, 215 + 40 * panel.Rows.Length);
+
+        Populate(panel.Rows);
+        if (first || Parent != null && Position.Y + SetSize.Y > Parent.Height)
+        {
+            Measure(new System.Numerics.Vector2(float.PositiveInfinity));
+            RecenterWindow(new(0.5f, 0.5f));
+        }
+    }
+
+    private Button Order(string[] row, string text)
+    {
+        var button = new Button { Text = text, Disabled = row[1] is "" or "invited" or "full", MinHeight = 32 };
+        button.OnPressed += _ =>
+        {
+            _result.Visible = false;
+            OnOrder?.Invoke(row[1], row[2]);
+        };
+        return button;
+    }
+
+    private void Populate(string[][] rows)
+    {
+        _choices.RemoveAllChildren();
+        _actions.RemoveAllChildren();
+        _items.Clear();
+        _equipment.RemoveAllChildren();
+        foreach (var row in rows.Where(r => r[1] == "gear"))
+        {
+            var item = Column();
+            item.SeparationOverride = 0;
+            item.AddChild(new Label { Text = row[0], FontColorOverride = Color.FromHex("#AEC4D4") });
+            item.AddChild(Status(row[2].Length == 0 ? "Нет" : row[2], row[2].Length != 0));
+            _equipment.AddChild(item);
+        }
+        _manifest.RemoveAllChildren();
+        if (rows.FirstOrDefault(r => r[1] == "objective") is { } goal)
+        {
+            var paid = goal[2].Length != 0;
+            var goals = rows.Where(r => r[1] == "goal").ToArray();
+            var state = Status(goals.Length == 1 ? goals[0][0] : goal[0], paid);
+            state.HorizontalExpand = true;
+            _manifest.AddChild(new PanelContainer
+            {
+                StyleClasses = { StyleNano.StyleClassBackgroundBaseDark },
+                Children =
+                {
+                    new BoxContainer
+                    {
+                        Margin = new Thickness(8, 6),
+                        Children = { state, Status(paid ? $"${goal[2]} каждому" : "Без выплаты", paid) },
+                    },
+                },
+            });
+        }
+        var objectives = rows.Where(r => r[1] == "goal").ToArray();
+        if (objectives.Length > 1)
+        {
+            foreach (var objective in objectives)
+                _choices.AddChild(Status(objective[0], objective[2] == "done"));
+        }
+        var members = rows.Where(r => r[1] is "member" or "passenger").ToArray();
+        var launch = _panel!.Service == PveService.Launch;
+        var returning = _panel.Service == PveService.Return;
+        if (members.Length > 0)
+        {
+            var ready = members.Count(r => r[2] is "ready" or "ready-away");
+            if (launch || returning)
+            {
+                var aboard = members.Count(r => r[2] is "ready" or "waiting" or "aboard");
+                var counts = new BoxContainer { Margin = new Thickness(8, 2), SeparationOverride = 30 };
+                if (launch)
+                    counts.AddChild(Status($"Готовы {ready} из {members.Length}", ready == members.Length));
+                counts.AddChild(Status($"В проходе {aboard} из {members.Length}", aboard == members.Length));
+                _manifest.AddChild(counts);
+            }
+            else
+                Section($"Отряд   ·   готовы {ready} из {members.Length}");
+        }
+        foreach (var row in members)
+        {
+            var status = new BoxContainer { SeparationOverride = 8 };
+            if (!returning)
+            {
+                var ready = row[2] is "ready" or "ready-away";
+                status.AddChild(Status(ready ? "Готов" : "Не готов", ready, 88));
+            }
+            if (launch || returning)
+            {
+                var aboard = row[2] is "ready" or "waiting" or "aboard";
+                status.AddChild(Status(aboard ? "В проходе" : row[2] == "buckled" ? "Пристёгнут" : "Вне прохода", aboard, 118));
+            }
+            _choices.AddChild(Line(row[0], status, actionWidth: launch ? 214 : returning ? 118 : 88));
+        }
+        foreach (var kind in new[] { "join", "invite" })
+        {
+            var people = rows.Where(r => r[1] == kind || kind == "invite" && r[1] == "invited").ToArray();
+            if (people.Length == 0)
+                continue;
+            Section(kind == "join" ? "Приглашения в отряд" : "Бойцы на базе");
+            foreach (var row in people)
+            {
+                var caption = row[1] switch { "join" => "Вступить", "invite" => "Пригласить", _ => "Отправлено" };
+                _choices.AddChild(Line(row[0], Order(row, caption)));
+            }
+        }
+
+        var main = new BoxContainer { SeparationOverride = 6 };
+        foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "goal" or "gear" or "invite" or "join" or "invited")))
+        {
+            var button = Order(row, row[0]);
+            button.HorizontalExpand = true;
+            if (row[1] is "contract" or "launch" or "flight" or "ready" or "put" or "heal")
+                button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+            if (row[1] == "sell")
+            {
+                button.Label.Visible = false;
+                var caption = new RichTextLabel { HorizontalExpand = true };
+                caption.SetMessage(row[0]);
+                button.AddChild(caption);
+            }
+            if (row[1] is "ready" or "unready" or "leave")
+                main.AddChild(button);
+            else
+                _actions.AddChild(button);
+        }
+        if (main.ChildCount > 0)
+            _actions.AddChild(main);
+
+        var categories = rows.Where(r => r.Length == 6).Select(r => r[5]).Distinct().ToArray();
+        if (_tabs.ChildCount == 0)
+        {
+            _category = categories.FirstOrDefault();
+            var group = new ButtonGroup();
+            foreach (var category in categories)
+            {
+                var tab = new Button { Text = category, Group = group, Pressed = category == _category, HorizontalExpand = true };
+                tab.OnPressed += _ =>
+                {
+                    _category = category;
+                    FilterItems();
+                };
+                _tabs.AddChild(tab);
+            }
+        }
+        var entries = rows.Where(r => r.Length >= 4);
+        if (_panel.Service == PveService.Locker)
+            entries = entries.OrderBy(r => r[0]);
+        foreach (var row in entries)
+        {
+            var caption = row.Length == 4 ? "Забрать" : row[4] == "0" ? "Взять" : $"Купить  ${row[4]}";
+            var button = Order(row, caption);
+            button.ToolTip = row.Length == 4 ? "Освободите активную руку" :
+                row[1] == "full" ? "Освободите руку" : button.Disabled ? "Недостаточно наличных" : "Нужна свободная рука";
+            var name = row.Length == 6 ? Loc.GetString($"pve-stock-{row[3]}") :
+                Loc.TryGetString($"pve-stock-{row[3]}", out var translated) ? translated : row[0];
+            Control offer = button;
+            if (row.Length == 6 && row[1] == "")
+            {
+                var price = int.Parse(row[4]);
+                var stack = Column();
+                stack.SeparationOverride = 0;
+                stack.AddChild(button);
+                stack.AddChild(Status($"Не хватает ${price - _panel.Balance}", false));
+                offer = stack;
+            }
+            var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134);
+            _items.Add((row, name, line));
+            _choices.AddChild(line);
+        }
+        _available.Visible = rows.Any(r => r.Length == 6 && r[4] != "0");
+        _scroll.Visible = _choices.ChildCount > 0;
+        _actions.Visible = _actions.ChildCount > 0;
+        FilterItems(resetScroll: false);
+    }
+
+    private void Section(string title) => _choices.AddChild(new Label
+    {
+        Text = title,
+        StyleClasses = { StyleNano.StyleClassLabelKeyText },
+    });
+
+    private void FilterItems(bool resetScroll = true)
+    {
+        if (resetScroll)
+            _scroll.SetScrollValue(default);
+        var query = _search.Text.Trim();
+        _filters.Visible = _items.Count > 0;
+        _clear.Visible = _search.Text.Length > 0 || _available.Pressed;
+        _tabs.Visible = _tabs.ChildCount > 1 && query.Length == 0;
+        var count = 0;
+        foreach (var (row, name, line) in _items)
+        {
+            line.Visible = (!_available.Pressed || row[1].Length > 0) && (query.Length == 0
+                ? row.Length == 4 || row[5] == _category
+                : name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                  row[0].Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                  row.Length == 6 && row[5].Contains(query, StringComparison.OrdinalIgnoreCase));
+            if (line.Visible)
+                count++;
+        }
+        _matches.Visible = (_available.Pressed || query.Length > 0) && _items.Count > 0;
+        _matches.Text = count > 0 ? $"Найдено: {count}" : _available.Pressed ? "Нет товаров по бюджету" : "Ничего не найдено";
+    }
+
+    private static Label Status(string text, bool ok, int? width = null)
+    {
+        var label = new Label
+        {
+            Text = text,
+            FontColorOverride = Color.FromHex(ok ? "#92E0AB" : "#FFD18D"),
+            VerticalAlignment = VAlignment.Center,
+        };
+        if (width is { } size)
+            label.SetWidth = size;
+        return label;
+    }
+
+    private static PanelContainer Line(string text, Control action, string? prototype = null, int actionWidth = 134)
+    {
+        action.SetWidth = actionWidth;
+        action.HorizontalAlignment = Control.HAlignment.Right;
+        action.VerticalAlignment = Control.VAlignment.Center;
+        action.Margin = new Thickness(0, 3, 5, 3);
+        var item = new BoxContainer { Margin = new Thickness(8, 3, actionWidth + 14, 3), SeparationOverride = 8 };
+        if (!string.IsNullOrEmpty(prototype))
+        {
+            var size = prototype.StartsWith("RMCAttachment", StringComparison.Ordinal) ? 2f : 1.35f;
+            var icon = new EntityPrototypeView { SetSize = new(54, 44), Scale = new(size, size) };
+            icon.SetPrototype(prototype);
+            item.AddChild(new PanelContainer
+            {
+                PanelOverride = new StyleBoxFlat { BackgroundColor = Color.FromHex("#354553") },
+                RectClipContent = true,
+                Children = { icon },
+            });
+        }
+        var name = new RichTextLabel { HorizontalExpand = true, VerticalAlignment = Control.VAlignment.Center };
+        name.SetMessage(text);
+        item.AddChild(name);
+        return new PanelContainer
+        {
+            StyleClasses = { StyleNano.StyleClassBackgroundBaseDark },
+            MinHeight = 34,
+            Children = { item, action },
+        };
+    }
+}

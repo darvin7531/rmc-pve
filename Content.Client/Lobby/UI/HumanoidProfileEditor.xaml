@@ -93,7 +93,7 @@
                                 </BoxContainer>
                                 <userInterface:BlueHorizontalSeparator Margin="0 5" />
                                 <!-- Species -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="SpeciesRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-species-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <TextureButton Name="SpeciesInfoButton" Scale="0.3 0.3"

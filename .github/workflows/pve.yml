@@ -1,7 +1,7 @@
 name: PvE staging
 on:
   push:
-    branches: [feat/rmc-pve-core]
+    branches: [feat/rmc-pve-core, feat/pve-group-beta, master]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,11 +22,26 @@ jobs:
           git -C RobustToolbox rev-parse HEAD
           test "$(git -C RobustToolbox rev-parse HEAD)" = "$(git rev-parse HEAD:RobustToolbox)"
           /usr/bin/python3 Tools/test_pve_core.py
+          python3 Tools/pve_beta.py --check
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
+      - name: Render LV-624 from the deployed map
+        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LV-624
+          path: ${{ runner.temp }}/sector/lv624/*.png
+          if-no-files-found: error
+      - name: Render Waypoint
+        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/waypoint.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Waypoint
+          path: ${{ runner.temp }}/sector/waypoint/*.png
+          if-no-files-found: error
       - name: Kill the raid host and recover on disk
         run: |
           export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
@@ -42,10 +57,37 @@ jobs:
           probe unloaded
           grep -q 'passed="1"' results/unloaded.trx
       - name: Start round, join and restart
+        env:
+          DOTNET_gcServer: 1
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
+          grep -E 'PvE ticks |PvE parallel deployment:' results/pve.trx
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) >= 3 and counts['passed'] == counts['total'], counts
+          assert int(counts['total']) >= 5 and counts['passed'] == counts['total'], counts
           PY
+  beta:
+    needs: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Package server with the matching client
+        run: |
+          python3 Tools/pve_beta.py --check
+          dotnet run --project Content.Packaging -c Release -- server --platform linux-x64 --hybrid-acz
+      - name: Boot the private server and check launcher metadata
+        run: python3 Tools/pve_beta.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RMC-PvE-beta-linux-x64
+          path: release/RMC-PvE-beta-linux-x64.zip
+          if-no-files-found: error
+          compression-level: 0

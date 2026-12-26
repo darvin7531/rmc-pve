@@ -24,6 +24,7 @@ public sealed class PveRaidCommand : IConsoleCommand
             ["drop"] => raids.TryDeploy(marine, out _),
             ["call"] => raids.TryCall(marine),
             ["return"] => raids.TryReturn(marine),
+            ["lobby"] => raids.TryLobby(shell.Player),
             _ => raids.SquadOrder(marine, args),
         };
         if (!success)

@@ -764,7 +764,10 @@ namespace Content.Client.Lobby.UI
             SpeciesButton.Clear();
             _species.Clear();
 
-            _species.AddRange(_prototypeManager.EnumeratePrototypes<SpeciesPrototype>().Where(o => o.RoundStart));
+            var humansOnly = _cfgManager.GetCVar(CCVars.ICHumansOnly);
+            SpeciesRow.Visible = !humansOnly;
+            _species.AddRange(_prototypeManager.EnumeratePrototypes<SpeciesPrototype>()
+                .Where(o => o.RoundStart && (!humansOnly || o.ID == SharedHumanoidAppearanceSystem.DefaultSpecies)));
             var speciesIds = _species.Select(o => o.ID).ToList();
 
             for (var i = 0; i < _species.Count; i++)

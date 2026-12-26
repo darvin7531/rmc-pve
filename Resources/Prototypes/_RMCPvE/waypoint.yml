@@ -1,0 +1,481 @@
+- type: entity
+  parent: RMCTargetXeno
+  id: PveRangeTarget
+  name: мишень тира
+  components:
+  - type: Transform
+    anchored: true
+  - type: Physics
+    bodyType: Static
+
+- type: entity
+  abstract: true
+  parent: BaseStructure
+  id: PveTerminal
+  description: Откройте свободной рукой или через меню взаимодействий.
+  components:
+  - type: InteractionOutline
+  - type: UserInterface
+    interfaces:
+      enum.PveTerminalKey.Main:
+        type: PveTerminalBui
+  - type: ActivatableUI
+    key: enum.PveTerminalKey.Main
+    blockSpectators: true
+  - type: PointLight
+    color: "#68dff4"
+    radius: 2.5
+    energy: 0.7
+
+- type: entity
+  parent: PveTerminal
+  id: PveOps
+  name: Пульт операций
+  components:
+  - type: PveTerminal
+    service: Ops
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: map
+
+# Center the 3x2 footprint on the operator so either side is within reach.
+- type: entity
+  parent: PveTerminal
+  id: PveBriefingTable
+  name: Тактический стол
+  description: Откройте карту LV-624, выберите цель и соберите отряд. На борт «Аламо» ведёт проход на север.
+  components:
+  - type: PveTerminal
+    service: Ops
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/large_map_table.rsi
+    offset: 0, 0.5
+    drawdepth: Objects
+    layers:
+    - state: maptable
+    - state: maptable-on
+      shader: unshaded
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape:
+          !type:PhysShapeAabb
+          bounds: "-1.4,-0.4,1.4,1.4"
+        density: 60
+        mask: [MachineMask]
+        layer: [MidImpassable, LowImpassable]
+  - type: PointLight
+    color: "#60DBDE"
+    radius: 3.5
+    energy: 1.3
+
+- type: entity
+  parent: PveTerminal
+  id: PveLaunch
+  name: Аламо · высадка
+  components:
+  - type: PveTerminal
+    service: Launch
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    layers:
+    - sprite: _RMC14/Structures/Furniture/Tables/black.rsi
+      state: full
+    - state: shuttle
+
+- type: entity
+  parent: PveTerminal
+  id: PveLocker
+  name: Личный шкаф
+  components:
+  - type: PveTerminal
+    service: Locker
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/gear.rsi
+    state: base
+
+- type: entity
+  parent: RMCShutterBaseIndestructible
+  id: PveHangarDoor
+  name: ворота посадочной полосы
+  description: Откроются после посадки «Аламо». Для вызова используйте маяк.
+  components:
+  - type: ApcPowerReceiver
+    needsPower: false
+    powerLoad: 0
+  - type: RMCPowerReceiver
+    idleLoad: 0
+    activeLoad: 0
+
+- type: entity
+  parent: PveTerminal
+  id: PveCall
+  name: Маяк эвакуации
+  components:
+  - type: PveTerminal
+    service: Call
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: terminal
+
+- type: entity
+  parent: PveTerminal
+  id: PveReturn
+  name: Аламо · возвращение
+  components:
+  - type: PveTerminal
+    service: Return
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: shuttle
+
+- type: entity
+  id: PveDeckLight
+  name: палубный светильник
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: _RMC14/Structures/Wallmounts/Lighting/light_tube.rsi
+    state: bslight1
+  - type: PointLight
+    color: "#E2F2FF"
+    radius: 8
+    energy: 1.15
+    softness: 1
+
+- type: entity
+  parent: PveDeckLight
+  id: PveWaypointWallLight
+  name: настенный светильник
+  components:
+  - type: Sprite
+    drawdepth: WallMountedItems
+    layers:
+    - state: bslight1
+      shader: unshaded
+  - type: PointLight
+    # Rotate the emitter with the tube, just beyond the wall occluder.
+    offset: 0, -0.56
+    energy: 0.85
+
+- type: entity
+  abstract: true
+  parent: BaseStructure
+  id: PveTrader
+  components:
+  - type: InteractionOutline
+  - type: UserInterface
+    interfaces:
+      enum.PveTerminalKey.Main:
+        type: PveTerminalBui
+  - type: ActivatableUI
+    key: enum.PveTerminalKey.Main
+    blockSpectators: true
+
+- type: entity
+  parent: PveTrader
+  id: PveArms
+  name: Торговец оружием
+  description: Продаёт и скупает оружие.
+  components:
+  - type: PveTerminal
+    service: Arms
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#E0AC8A"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_utility.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/Hands/Gloves/black.rsi
+      state: equipped-HAND
+    - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/aviators.rsi
+      state: equipped-EYES
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: buzzcut
+      color: "#3C2D23"
+
+- type: entity
+  parent: PveTrader
+  id: PveAmmo
+  name: Торговец боеприпасами
+  description: Продаёт и скупает магазины и патроны.
+  components:
+  - type: PveTerminal
+    service: Ammo
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#EBBEA0"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/cargo_shorts.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/Hands/Gloves/brown.rsi
+      state: equipped-HAND
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: ponytail
+      color: "#783C1E"
+
+- type: entity
+  parent: PveTrader
+  id: PveMods
+  name: Оружейный мастер
+  description: Продаёт и скупает обвесы.
+  components:
+  - type: PveTerminal
+    service: Mods
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#966446"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_workwear.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/welding_goggles.rsi
+      state: equipped-EYES
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: crewcut
+      color: "#191414"
+
+- type: entity
+  parent: PveTrader
+  id: PveGear
+  name: Интендант
+  description: Выдаёт снаряжение.
+  components:
+  - type: PveTerminal
+    service: Gear
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#C89673"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#C89673"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_jumpsuit.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: shorthair2
+      color: "#5A5046"
+
+- type: entity
+  parent: PveTrader
+  id: PveMed
+  name: Медик
+  description: Лечит, выдаёт медикаменты и скупает аптечки.
+  components:
+  - type: PveTerminal
+    service: Med
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#E6B99B"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/black_pants_uniform.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/OuterClothing/Labcoats/labcoat.rsi
+      state: equipped-OUTERCLOTHING
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: bun
+      color: "#462819"
+
+- type: entity
+  parent: PveTrader
+  id: PveFood
+  name: Повар
+  description: Выдаёт еду и воду.
+  components:
+  - type: PveTerminal
+    service: Food
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#D7A582"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/black_pants_uniform.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/OuterClothing/Coats/chef.rsi
+      state: equipped-OUTERCLOTHING
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: bald
+      color: "#FFFFFF"
