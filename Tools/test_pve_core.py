@@ -51,6 +51,13 @@ faces = {'0': (0, -1), '3.141592653589793 rad': (0, 1),
 assert any('PveWaypointWallLight' in cell for cell in cells.values())
 for (x, y), cell in cells.items():
     assert 'PveDeckLight' not in cell, (x, y)
+    if 'PveGarland' in cell:
+        assert len(cell) == 2 and any(n.startswith('CMWall') for n in cell), (x, y, cell)
+    if 'PveTableTree' in cell:
+        assert set(cell) == {'CMTableWooden', 'PveTableTree'}, (x, y, cell)
+    if 'PveWinterTree' in cell:
+        assert all((u, v) not in cells for u in range(x - 1, x + 2) for v in range(y, y + 3)
+                   if (u, v) != (x, y)), (x, y, cell)
     if 'PveWaypointWallLight' in cell:
         assert len(cell) == 2 and any(n.startswith(('CMWall', 'CMAlamoWall')) for n in cell), (x, y, cell)
         dx, dy = faces[cell['PveWaypointWallLight']]

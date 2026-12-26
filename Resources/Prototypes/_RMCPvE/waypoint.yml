@@ -479,3 +479,52 @@
     - sprite: Mobs/Customization/human_hair.rsi
       state: bald
       color: "#FFFFFF"
+
+# Decorations never dispense items into the raid economy.
+- type: entity
+  parent: RMCBaseTreeConifer
+  id: PveWinterTree
+  name: Waypoint New Year tree
+  components:
+  - type: Sprite
+    state: treechristmas02
+    offset: 0,1
+  - type: PointLight
+    color: "#FFCA78"
+    radius: 5
+    energy: 1.4
+
+- type: entity
+  id: PveGarland
+  name: festive lights
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: WallMountedItems
+    sprite: _RMCPvE/winter.rsi
+    layers:
+    - state: garland
+      shader: unshaded
+
+- type: entity
+  id: PveTableTree
+  name: miniature fir
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: Items
+    sprite: _RMCPvE/winter.rsi
+    state: fir
+
+- type: entity
+  id: PveParcel
+  name: wrapped decoration
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: Objects/Decoration/present.rsi
+    state: present

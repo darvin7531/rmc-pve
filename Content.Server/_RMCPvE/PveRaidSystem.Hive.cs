@@ -116,6 +116,37 @@ public sealed partial class PveRaidSystem
             yield return ("RMCPvESpitter", 71, -15, 67, -15);
         if (size >= 4)
             yield return ("RMCPvEDefender", 73, -7, 73, -5);
+
+        // Outer routes cover the new districts even for a solo sortie.
+        yield return ("RMCPvERunner", -56, 3, -23, 3);
+        yield return ("RMCPvERunner", -40, 21, -40, -18);
+        yield return ("RMCPvERunner", -38, -40, -12, -40);
+        yield return ("RMCPvERunner", 6, -40, 32, -40);
+        yield return ("RMCPvERunner", 60, -40, 85, -40);
+        yield return ("RMCPvERunner", 82, -29, 82, -4);
+        yield return ("RMCPvERunner", 82, 16, 82, 2);
+        yield return ("RMCPvERunner", 66, 17, 28, 17);
+        yield return ("RMCPvEDrone", -57, -22, -46, -22);
+        yield return ("RMCPvEDefender", 96, 12, 96, 19);
+        yield return ("RMCPvESpitter", 96, -33, 96, -24);
+        yield return ("RMCPvEDrone", 46, -46, 46, -55);
+        if (size >= 2)
+        {
+            yield return ("RMCPvERunner", -22, -10, -22, -35);
+            yield return ("RMCPvERunner", -58, -41, -43, -41);
+            yield return ("RMCPvERunner", -14, 25, -36, 25);
+        }
+        if (size >= 3)
+        {
+            yield return ("RMCPvERunner", -7, -48, -7, -58);
+            yield return ("RMCPvEDrone", 98, 3, 106, 3);
+            yield return ("RMCPvESpitter", -45, -48, -45, -56);
+        }
+        if (size >= 4)
+        {
+            yield return ("RMCPvEDefender", -51, -10, -51, -3);
+            yield return ("RMCPvEDefender", 66, -50, 66, -55);
+        }
     }
 
     private void StartPatrols(EntityUid root, PveRaidMapComponent raid)

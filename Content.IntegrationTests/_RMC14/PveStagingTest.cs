@@ -921,9 +921,12 @@ public sealed class PveStagingTest
                 Assert.That(control.MapEntity, Is.EqualTo(grid));
                 Assert.That(control.SelfIndices, Is.EqualTo(pos.LocalPosition.Floored()));
                 Assert.That(control.TryGetTileFlags(pos.LocalPosition.Floored(), out _), Is.True);
+                if (expected == "Waypoint")
+                    Assert.That(control.TryGetTileFlags(new Vector2i(63, 23), out _), Is.True);
                 if (expected == "LV-624")
                 {
-                    foreach (var tile in new Vector2i[] { new(42, -29), new(7, 13), new(70, -7), new(22, -7), new(54, -24) })
+                    foreach (var tile in new Vector2i[] { new(42, -29), new(7, 13), new(70, -7), new(22, -7), new(54, -24),
+                                 new(-60, 25), new(107, 27), new(-60, -60), new(107, -60) })
                     {
                         Assert.That(control.TryGetTileFlags(tile, out _), Is.True);
                         Assert.That(control.GetAreaInfo(tile).AreaLabel, Is.Null, $"Don't reveal {tile}");
@@ -1320,6 +1323,15 @@ public sealed class PveStagingTest
                         CheckAisle(x, 13);
                         CheckAisle(x, 15);
                     }
+                    for (var x = 47; x <= 78; x++)
+                    {
+                        CheckAisle(x, 13);
+                        CheckAisle(x, 15);
+                    }
+                    for (var y = 15; y <= 21; y++) CheckAisle(63, y);
+                    for (var x = 46; x <= 77; x++) CheckAisle(x, 7);
+                    for (var x = 46; x <= 69; x++) CheckAisle(x, 21);
+                    for (var x = 69; x <= 77; x++) CheckAisle(x, 22);
                     for (var y = 7; y <= 29; y++) CheckAisle(40, y);
                     for (var y = 7; y <= 20; y++) CheckAisle(7, y);
                     for (var x = 8; x <= 13; x++) CheckAisle(x, 4);
@@ -1450,10 +1462,20 @@ public sealed class PveStagingTest
                         if (x is 0 or 15 || y == 31)
                             Assert.That(turf.IsTileBlocked(root, new Vector2i(x, y), CollisionGroup.MobMask), Is.True);
                     }
-                    for (var x = 8; x <= 67; x++) Walkable(x, 3);
+                    for (var x = -58; x <= 106; x++) Walkable(x, 3);
+                    for (var x = -55; x <= -13; x++) Walkable(x, -22);
+                    for (var x = -60; x <= 105; x++) Walkable(x, -40);
+                    for (var x = 17; x <= 82; x++) Walkable(x, 17);
+                    for (var y = -40; y <= 17; y++) Walkable(82, y);
+                    for (var y = 13; y <= 22; y++)
+                    {
+                        Walkable(-11, y);
+                        Walkable(36, y);
+                    }
+                    for (var x = 68; x <= 82; x++) Walkable(x, -15);
                     for (var x = 45; x <= 67; x++) Walkable(x, -15);
                     for (var y = -15; y <= 3; y++) Walkable(66, y);
-                    for (var y = -29; y <= 3; y++)
+                    for (var y = -40; y <= 3; y++)
                     {
                         Walkable(22, y);
                         Walkable(45, y);
@@ -1465,25 +1487,36 @@ public sealed class PveStagingTest
                     if (!assault)
                         Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
-                    Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(248));
-                    Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(248));
-                    Assert.That(hive.Patrols.Count, Is.EqualTo(12));
-                    Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(6));
-                    foreach (var caste in new[] { "RMCPvEDrone", "RMCPvESpitter", "RMCPvEDefender" })
+                    Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(450));
+                    Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(450));
+                    Assert.That(hive.Patrols.Count, Is.EqualTo(32));
+                    Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(18));
+                    foreach (var (caste, squadCount, soloCount) in new[]
+                             {
+                                 ("RMCPvEDrone", 5, 3), ("RMCPvESpitter", 4, 2), ("RMCPvEDefender", 5, 2),
+                             })
                     {
                         var guards = FindItems(caste, root);
-                        Assert.That(guards, Has.Length.EqualTo(2), caste);
-                        Assert.That(guards.All(uid => Pos(uid).LocalPosition.X >= 48), Is.True, caste);
-                        Assert.That(FindItems(caste, parallel), Has.Length.EqualTo(1), caste);
+                        Assert.That(guards, Has.Length.EqualTo(squadCount), caste);
+                        Assert.That(guards.Count(uid => Pos(uid).LocalPosition.X is >= 48 and < 79 && Pos(uid).LocalPosition.Y >= -32), Is.EqualTo(2), caste);
+                        Assert.That(FindItems(caste, parallel), Has.Length.EqualTo(soloCount), caste);
                         Assert.That(FindItems(caste, hubMap), Is.Empty, caste);
                     }
                     Assert.That(Pos(FindItems("RMCPvEBroodCore", root).Single()).Coordinates, Is.EqualTo(Site(70, -7)));
-                    Assert.That(FindItems("XenoNest", root), Has.Length.EqualTo(10));
-                    for (var y = -32; y <= 15; y++)
-                        Assert.That(turf.IsTileBlocked(root, new Vector2i(79, y), CollisionGroup.MobMask), Is.True);
+                    Assert.That(FindItems("XenoNest", root), Has.Length.EqualTo(14));
+                    for (var y = -64; y <= 31; y++)
+                    {
+                        Assert.That(turf.IsTileBlocked(root, new Vector2i(-64, y), CollisionGroup.MobMask), Is.True);
+                        Assert.That(turf.IsTileBlocked(root, new Vector2i(111, y), CollisionGroup.MobMask), Is.True);
+                    }
+                    for (var x = -64; x <= 111; x++)
+                    {
+                        Assert.That(turf.IsTileBlocked(root, new Vector2i(x, -64), CollisionGroup.MobMask), Is.True);
+                        Assert.That(turf.IsTileBlocked(root, new Vector2i(x, 31), CollisionGroup.MobMask), Is.True);
+                    }
                     Assert.That(Pos(solo).MapUid, Is.EqualTo(parallel));
                     Assert.That(parallel, Is.Not.EqualTo(root));
-                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(6));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(18));
                     Assert.That(hive.Contact, Is.Null);
                     scout = hive.Patrols[0].Mob;
                     wing = hive.Patrols[1].Mob;
@@ -2079,7 +2112,7 @@ public sealed class PveStagingTest
                     await server.WaitPost(() =>
                     {
                         var runners = FindItems("RMCPvERunner", sector);
-                        Assert.That(runners, Has.Length.EqualTo(3));
+                        Assert.That(runners, Has.Length.EqualTo(11));
                         var mobs = server.System<MobStateSystem>();
                         foreach (var runner in runners.Take(finish ? 3 : 2))
                             mobs.ChangeMobState(runner, MobState.Dead);
