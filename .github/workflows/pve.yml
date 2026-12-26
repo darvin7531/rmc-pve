@@ -61,7 +61,7 @@ jobs:
           DOTNET_gcServer: 1
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
-          grep -E 'PvE ticks |PvE parallel deployment:' results/pve.trx
+          grep -E 'PvE ticks |PvE parallel deployment:|PvE claws:' results/pve.trx
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib

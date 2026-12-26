@@ -1467,7 +1467,8 @@ public sealed class PveStagingTest
                     Assert.That(Pos(scout).Coordinates, Is.Not.EqualTo(Site(22, 3)));
                     Assert.That(FindItems("RMCPvERunner", hubMap), Is.Empty);
                 });
-                var before = manager.GetComponent<DamageableComponent>(team[0]).TotalDamage;
+                FixedPoint2 ClawDamage(EntityUid uid) => manager.GetComponent<DamageableComponent>(uid).Damage.DamageDict.GetValueOrDefault("Slash");
+                var before = ClawDamage(team[0]);
                 await server.WaitPost(() =>
                 {
                     transform.SetCoordinates(scout, Site(22, -5));
@@ -1496,7 +1497,9 @@ public sealed class PveStagingTest
                 await pair.RunSeconds(2);
                 await server.WaitPost(() =>
                 {
-                    Assert.That(manager.GetComponent<DamageableComponent>(team[0]).TotalDamage, Is.GreaterThan(before));
+                    var received = ClawDamage(team[0]) - before;
+                    TestContext.Out.WriteLine($"PvE claws: patrol after pounce in 3s: {received}");
+                    Assert.That(received >= 20, Is.True, $"Runner barely scratched a marine after pouncing: {received}");
                     Assert.That(Pos(wing).LocalPosition.Y, Is.GreaterThan(-18), "A second patrol must actually approach the report");
                     transform.SetCoordinates(team[0], targets[0]);
                 });
@@ -1580,8 +1583,9 @@ public sealed class PveStagingTest
                     var hunter = manager.GetComponent<PveHunterComponent>(spitter);
                     Assert.That(hunter.Aiming, Is.True);
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(spitter), Is.False);
-                    Assert.That(manager.GetComponent<DamageableComponent>(victim).Damage.DamageDict.GetValueOrDefault("Heat"), Is.GreaterThan(acidBefore),
-                        "A clear four-tile spit must hit without a melee rush");
+                    var burn = manager.GetComponent<DamageableComponent>(victim).Damage.DamageDict.GetValueOrDefault("Heat") - acidBefore;
+                    TestContext.Out.WriteLine($"PvE claws: spitter acid vs heavy: {burn}");
+                    Assert.That(burn >= 5, Is.True, $"Spit at four tiles vs heavy M3: {burn} heat");
                     Assert.That(manager.EntityExists(core), Is.False);
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Objectives.Single().Count, Is.EqualTo(assault ? 1 : 0));
                     Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
@@ -1603,8 +1607,8 @@ public sealed class PveStagingTest
                             var xeno = manager.SpawnEntity(caste, Site(8, 9));
                             server.System<SharedCombatModeSystem>().SetInCombatMode(xeno, true);
                             Assert.That(melee.AttemptLightAttack(xeno, xeno, manager.GetComponent<MeleeWeaponComponent>(xeno), marine), Is.True, caste);
-                            var slash = manager.GetComponent<DamageableComponent>(marine).Damage.DamageDict.GetValueOrDefault("Slash");
-                            TestContext.Out.WriteLine($"PvE claws: {caste} vs {suit}: {slash}");
+                            var slash = ClawDamage(marine);
+                            TestContext.Out.WriteLine($"PvE claws: {caste} vs {suit ?? "uniform"}: {slash}");
                             Assert.That(slash >= (suit == null ? 15 : 4) && slash < previous, Is.True, $"{caste} vs {suit ?? "uniform"}: {slash} slash");
                             previous = slash;
                             manager.DeleteEntity(xeno);

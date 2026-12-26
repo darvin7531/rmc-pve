@@ -13,7 +13,7 @@
   - type: MeleeWeapon
     damage:
       types:
-        Slash: 5
+        Slash: 22.5
   - type: MobState
     allowedStates: [Alive, Dead]
   - type: Physics
@@ -74,7 +74,7 @@
   - type: MeleeWeapon
     damage:
       types:
-        Slash: 7
+        Slash: 25
 
 - type: entity
   parent: RMCPvEXeno
@@ -95,7 +95,7 @@
     attackRate: 0.8
     damage:
       types:
-        Slash: 12
+        Slash: 27.5
 
 - type: entity
   parent: RMCPvEXeno
@@ -126,11 +126,6 @@
   parent: XenoSpitProjectile
   id: RMCPvEAcid
   name: acid spit
-  components:
-  - type: Projectile
-    damage:
-      types:
-        Heat: 10
 
 - type: entity
   id: RMCPvEBroodMat
