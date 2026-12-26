@@ -1967,6 +1967,65 @@ public sealed class PveStagingTest
                     });
                 }
             }
+            if (contract == "lv624")
+            {
+                var user = pair.Player!.AttachedEntity!.Value;
+                var raids = server.System<PveRaidSystem>();
+                var transform = server.System<SharedTransformSystem>();
+                await server.WaitPost(() =>
+                {
+                    Assert.That(raids.SquadOrder(user, ["leave"]), Is.True);
+                    foreach (var held in hands.EnumerateHeld(user).ToArray())
+                        Assert.That(hands.TryDrop(user, held), Is.True);
+                    BoardAtHub(user);
+                });
+                foreach (var finish in new[] { false, true })
+                {
+                    EntityUid sector = default;
+                    await server.WaitPost(() =>
+                    {
+                        Assert.That(raids.SquadOrder(user, ["contract", "sweep"]), Is.True);
+                        Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
+                        Assert.That(raids.TryDeploy(user, out sector), Is.True);
+                    });
+                    await pair.RunSeconds(7);
+                    var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
+                    await server.WaitPost(() =>
+                    {
+                        var runners = FindItems("RMCPvERunner", sector);
+                        Assert.That(runners, Has.Length.EqualTo(3));
+                        var mobs = server.System<MobStateSystem>();
+                        foreach (var runner in runners.Take(finish ? 3 : 2))
+                            mobs.ChangeMobState(runner, MobState.Dead);
+                        var core = FindItems("RMCPvEBroodCore", sector).Single();
+                        server.System<DamageableSystem>().TryChangeDamage(core,
+                            new DamageSpecifier { DamageDict = { ["Blunt"] = 250 } }, ignoreResistances: true);
+                        transform.SetCoordinates(user, new EntityCoordinates(sector, 8.5f, 14.5f));
+                        Assert.That(raids.TryCall(user), Is.True);
+                    });
+                    await pair.RunSeconds(3);
+                    await server.WaitPost(() =>
+                    {
+                        Assert.That(mission.Objectives.Select(g => g.Count), Is.EqualTo(new[] { finish ? 3 : 2, 1 }));
+                        transform.SetCoordinates(user, new EntityCoordinates(mission.Alamo!.Value, 0.5f, -2.5f));
+                    });
+                    await OpenPanel(FindItems("PveReturn", sector).Single());
+                    await pair.Client.WaitAssertion(() =>
+                    {
+                        Assert.That(PanelLabels(), Does.Contain(finish ? "Патруль уничтожен · 3/3" : "Убито бегунов · 2/3"));
+                        Assert.That(PanelLabels(), Does.Contain("Ядро уничтожено"));
+                        Assert.That(PanelLabels(), Does.Contain(finish ? "$950 каждому" : "Без выплаты"));
+                        Click("Вернуться на Waypoint");
+                    });
+                    await pair.RunSeconds(7);
+                    await server.WaitAssertion(() =>
+                    {
+                        Assert.That(mission.Payout, Is.EqualTo(finish ? 950 : 0));
+                        Assert.That(files.DirectoryEntries(directory).Count(), Is.EqualTo(finish ? 1 : 0));
+                        Assert.That(raids.SquadOrder(user, ["contract", "sweep"]), Is.EqualTo(!finish));
+                    });
+                }
+            }
             if (late)
             {
                 await server.WaitPost(() =>

@@ -4,6 +4,7 @@ using Content.Shared._RMCPvE;
 using Content.Shared.Destructible;
 using Content.Shared.Item;
 using Content.Shared.Mobs;
+using Content.Shared.Prototypes;
 using Robust.Shared.Map;
 using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
@@ -159,7 +160,7 @@ public sealed partial class PveRaidSystem
         }
     }
 
-    private static string ProgressText(PveObjectiveProgress goal, bool complete)
+    private string ProgressText(PveObjectiveProgress goal, bool complete)
     {
         var label = Loc.GetString(complete ? goal.Definition.Done : goal.Definition.Pending);
         return goal.Definition.Count > 1 ? $"{label} · {goal.Count}/{goal.Definition.Count}" : label;
