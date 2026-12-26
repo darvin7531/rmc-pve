@@ -162,6 +162,11 @@
     - sprite: _RMC14/Structures/Xenos/xeno_weeds.rsi
       state: hive_weed0
     - state: core
+  - type: MeleeReceivedMultiplier
+    xenoDamage:
+      types:
+        Slash: 0
+    otherMultiplier: 1
   - type: Destructible
     thresholds:
     - trigger: !type:DamageTrigger
