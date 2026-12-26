@@ -6,7 +6,7 @@ meta:
   forkId: ""
   forkVersion: ""
   time: 10/20/2025 01:56:08
-  entityCount: 1179
+  entityCount: 1242
 maps:
 - 1
 grids:
@@ -245,6 +245,16 @@ entities:
     - type: Transform
       parent: 1
       pos: 41.5,-11.5
+  - uid: 1180
+    components:
+    - type: Transform
+      parent: 1
+      pos: -9.5,-2.5
+  - uid: 1181
+    components:
+    - type: Transform
+      parent: 1
+      pos: -9.5,-3.5
 - proto: CMChairOfficeDark
   entities:
   - uid: 12
@@ -591,6 +601,26 @@ entities:
     - type: Transform
       parent: 1
       pos: 11.5,7.5
+  - uid: 1182
+    components:
+    - type: Transform
+      parent: 1
+      pos: 30.5,-21.5
+  - uid: 1183
+    components:
+    - type: Transform
+      parent: 1
+      pos: 31.5,-21.5
+  - uid: 1184
+    components:
+    - type: Transform
+      parent: 1
+      pos: 30.5,-23.5
+  - uid: 1185
+    components:
+    - type: Transform
+      parent: 1
+      pos: 31.5,-23.5
 - proto: CMFirstAidKitFilled
   entities:
   - uid: 1107
@@ -739,6 +769,11 @@ entities:
     - type: Transform
       parent: 1
       pos: 39.5,-25.5
+  - uid: 1186
+    components:
+    - type: Transform
+      parent: 1
+      pos: 46.5,-22.5
 - proto: CMPottedPlant1
   entities:
   - uid: 102
@@ -778,6 +813,16 @@ entities:
     - type: Transform
       parent: 1
       pos: 14.5,13.5
+  - uid: 1187
+    components:
+    - type: Transform
+      parent: 1
+      pos: 31.5,10.5
+  - uid: 1188
+    components:
+    - type: Transform
+      parent: 1
+      pos: 29.5,14.5
 - proto: CMRack
   entities:
   - uid: 109
@@ -4828,6 +4873,26 @@ entities:
     - type: Transform
       parent: 1
       pos: 41.5,-6.5
+  - uid: 1189
+    components:
+    - type: Transform
+      parent: 1
+      pos: 38.5,7.5
+  - uid: 1190
+    components:
+    - type: Transform
+      parent: 1
+      pos: -3.5,8.5
+  - uid: 1191
+    components:
+    - type: Transform
+      parent: 1
+      pos: -6.5,-4.5
+  - uid: 1192
+    components:
+    - type: Transform
+      parent: 1
+      pos: 30.5,-8.5
 - proto: RMCBushj1
   entities:
   - uid: 911
@@ -4906,6 +4971,36 @@ entities:
     - type: Transform
       parent: 1
       pos: 10.5,10.5
+  - uid: 1193
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,-16.5
+  - uid: 1194
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,-16.5
+  - uid: 1195
+    components:
+    - type: Transform
+      parent: 1
+      pos: 15.5,-24.5
+  - uid: 1196
+    components:
+    - type: Transform
+      parent: 1
+      pos: 12.5,5.5
+  - uid: 1197
+    components:
+    - type: Transform
+      parent: 1
+      pos: 46.5,-20.5
+  - uid: 1198
+    components:
+    - type: Transform
+      parent: 1
+      pos: 46.5,-21.5
 - proto: RMCCrateGreen
   entities:
   - uid: 1110
@@ -5581,6 +5676,41 @@ entities:
     - type: Transform
       parent: 1
       pos: 43.5,-2.5
+  - uid: 1199
+    components:
+    - type: Transform
+      parent: 1
+      pos: 37.5,7.5
+  - uid: 1200
+    components:
+    - type: Transform
+      parent: 1
+      pos: 38.5,8.5
+  - uid: 1201
+    components:
+    - type: Transform
+      parent: 1
+      pos: -3.5,7.5
+  - uid: 1202
+    components:
+    - type: Transform
+      parent: 1
+      pos: -2.5,7.5
+  - uid: 1203
+    components:
+    - type: Transform
+      parent: 1
+      pos: -7.5,-4.5
+  - uid: 1204
+    components:
+    - type: Transform
+      parent: 1
+      pos: 29.5,-8.5
+  - uid: 1205
+    components:
+    - type: Transform
+      parent: 1
+      pos: 30.5,-9.5
 - proto: RMCLightStickBlueSmall
   entities:
   - uid: 1170
@@ -5839,6 +5969,26 @@ entities:
     - type: Transform
       parent: 1
       pos: 4.5,-1.5
+  - uid: 1206
+    components:
+    - type: Transform
+      parent: 1
+      pos: 16.5,-24.5
+  - uid: 1207
+    components:
+    - type: Transform
+      parent: 1
+      pos: 43.5,-0.5
+  - uid: 1208
+    components:
+    - type: Transform
+      parent: 1
+      pos: 37.5,-8.5
+  - uid: 1209
+    components:
+    - type: Transform
+      parent: 1
+      pos: 12.5,4.5
 - proto: RMCRemainsXeno
   entities:
   - uid: 1104
@@ -5861,6 +6011,16 @@ entities:
     - type: Transform
       parent: 1
       pos: 33.5,-26.5
+  - uid: 1210
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,-15.5
+  - uid: 1211
+    components:
+    - type: Transform
+      parent: 1
+      pos: 42.5,-5.5
 - proto: RMCWindowFrameColony
   entities:
   - uid: 1088
@@ -6157,4 +6317,197 @@ entities:
     - type: Transform
       parent: 1
       pos: 14.5,29.5
+- proto: CMDrinkWEYAWaterBottle30
+  entities:
+  - uid: 1212
+    components:
+    - type: Transform
+      parent: 1
+      pos: 23.5,14.5
+- proto: CMMagazinePistolM1984
+  entities:
+  - uid: 1213
+    components:
+    - type: Transform
+      parent: 1
+      pos: 27.5,1.5
+- proto: CMMagazineRifleM54CExt
+  entities:
+  - uid: 1214
+    components:
+    - type: Transform
+      parent: 1
+      pos: 15.5,-25.5
+- proto: CMTricordrazineAutoInjectorNoSkill
+  entities:
+  - uid: 1215
+    components:
+    - type: Transform
+      parent: 1
+      pos: 19.5,-8.5
+  - uid: 1216
+    components:
+    - type: Transform
+      parent: 1
+      pos: 42.5,-11.5
+  - uid: 1217
+    components:
+    - type: Transform
+      parent: 1
+      pos: -12.5,-3.5
+- proto: RMCAlienTankBroken
+  entities:
+  - uid: 1218
+    components:
+    - type: Transform
+      parent: 1
+      pos: 25.5,-9.5
+  - uid: 1219
+    components:
+    - type: Transform
+      parent: 1
+      pos: 27.5,-1.5
+- proto: RMCAlienTankEmpty
+  entities:
+  - uid: 1220
+    components:
+    - type: Transform
+      parent: 1
+      pos: 24.5,-9.5
+  - uid: 1221
+    components:
+    - type: Transform
+      parent: 1
+      pos: 27.5,-0.5
+- proto: RMCAttachmentRailFlashlight
+  entities:
+  - uid: 1222
+    components:
+    - type: Transform
+      parent: 1
+      pos: -5.5,-21.5
+- proto: RMCBarrelPileYard
+  entities:
+  - uid: 1223
+    components:
+    - type: Transform
+      parent: 1
+      pos: -2.5,-21.5
+- proto: RMCCrateConstruction
+  entities:
+  - uid: 1224
+    components:
+    - type: Transform
+      parent: 1
+      pos: -4.5,-20.5
+  - uid: 1225
+    components:
+    - type: Transform
+      parent: 1
+      pos: -4.5,-21.5
+  - uid: 1226
+    components:
+    - type: Transform
+      parent: 1
+      pos: -6.5,-11.5
+- proto: RMCCrateHydro
+  entities:
+  - uid: 1227
+    components:
+    - type: Transform
+      parent: 1
+      pos: 22.5,14.5
+  - uid: 1228
+    components:
+    - type: Transform
+      parent: 1
+      pos: 24.5,14.5
+  - uid: 1229
+    components:
+    - type: Transform
+      parent: 1
+      pos: 30.5,10.5
+- proto: RMCCrateMedical
+  entities:
+  - uid: 1230
+    components:
+    - type: Transform
+      parent: 1
+      pos: 37.5,-9.5
+  - uid: 1231
+    components:
+    - type: Transform
+      parent: 1
+      pos: -13.5,-3.5
+  - uid: 1232
+    components:
+    - type: Transform
+      parent: 1
+      pos: 44.5,-10.5
+  - uid: 1233
+    components:
+    - type: Transform
+      parent: 1
+      pos: 44.5,-11.5
+- proto: RMCPropBodybagPile
+  entities:
+  - uid: 1234
+    components:
+    - type: Transform
+      parent: 1
+      pos: 39.5,-4.5
+- proto: RMCPropTentMedical
+  entities:
+  - uid: 1235
+    components:
+    - type: Transform
+      parent: 1
+      pos: -12.5,-2.5
+- proto: RMCPropVehicleAmbulance
+  entities:
+  - uid: 1236
+    components:
+    - type: Transform
+      parent: 1
+      pos: 38.5,-9.5
+- proto: RMCPropVehicleLoaderTruckBlueFilled
+  entities:
+  - uid: 1237
+    components:
+    - type: Transform
+      parent: 1
+      pos: -8.5,-20.5
+- proto: RMCPropVehicleMonoSupronCopDamaged1
+  entities:
+  - uid: 1238
+    components:
+    - type: Transform
+      parent: 1
+      pos: 25.5,1.5
+- proto: RMCPropVehicleMonoSupronOrangeDamaged1
+  entities:
+  - uid: 1239
+    components:
+    - type: Transform
+      parent: 1
+      pos: 18.5,-27.5
+- proto: RMCPropVehicleMonoSupronOrangeDamaged1Flipped
+  entities:
+  - uid: 1240
+    components:
+    - type: Transform
+      parent: 1
+      pos: 42.5,0.5
+- proto: RMCResearchThingies
+  entities:
+  - uid: 1241
+    components:
+    - type: Transform
+      parent: 1
+      pos: 19.5,-9.5
+  - uid: 1242
+    components:
+    - type: Transform
+      parent: 1
+      pos: 20.5,-9.5
 ...

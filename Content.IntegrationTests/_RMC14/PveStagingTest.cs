@@ -888,6 +888,12 @@ public sealed class PveStagingTest
                     .OfType<Content.Client._RMC14.TacticalMap.Controls.TacticalMapControl>().Single(c => c.VisibleInTree);
                 Assert.That(control.MapEntity, Is.EqualTo(grid));
                 Assert.That(control.SelfIndices, Is.EqualTo(pos.LocalPosition.Floored()));
+                Assert.That(control.TryGetTileFlags(pos.LocalPosition.Floored(), out _), Is.True);
+                if (expected == "LV-624")
+                {
+                    Assert.That(control.TryGetTileFlags(new Vector2i(42, -29), out _), Is.True, "Archive");
+                    Assert.That(control.TryGetTileFlags(new Vector2i(7, 13), out _), Is.True, "Extraction");
+                }
             });
             await server.WaitPost(Toggle);
             await pair.RunTicksSync(5);
@@ -921,6 +927,24 @@ public sealed class PveStagingTest
                          })
                 {
                     var panel = await Visit(terminal, dy);
+                    if (terminal == "PveGear")
+                    {
+                        await pair.Client.WaitAssertion(() =>
+                        {
+                            var controls = Controls(PanelWindow().Contents).ToArray();
+                            var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
+                            int Offers() => controls.OfType<Button>().Count(b => b.VisibleInTree && b.Text == "Взять");
+                            var initial = Offers();
+                            Assert.That(initial, Is.Positive);
+                            search.SetText("Связь и карта", invokeEvent: true);
+                            Assert.That(Offers(), Is.EqualTo(1));
+                            search.SetText("неизвестный предмет", invokeEvent: true);
+                            Assert.That(Offers(), Is.Zero);
+                            Assert.That(controls.OfType<Label>().Any(l => l.VisibleInTree && l.Text == "Ничего не найдено"), Is.True);
+                            search.SetText("", invokeEvent: true);
+                            Assert.That(Offers(), Is.EqualTo(initial));
+                        });
+                    }
                     await Select(panel, "issue", "RMCSpaceCash1000");
                     Assert.That(deckHands.GetActiveItem(user), Is.Null, "Do not accept arbitrary prototypes");
                     if (terminal == "PveMed")

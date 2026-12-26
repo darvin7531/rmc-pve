@@ -124,7 +124,10 @@ public sealed partial class PveRaidSystem
                 [new(8, 20)] = "Аламо",
                 [new(7, 13)] = "Вызов",
                 [new(8, 5)] = "Высадка",
-                [new(42, -29)] = "Архив",
+                [new(22, -7)] = "Лаборатория",
+                [new(-6, -20)] = "Погрузка",
+                [new(39, -10)] = "Медпункт",
+                [new(42, -29)] = "Архив · диск",
             });
             StartPatrols(root, raid);
             return;
