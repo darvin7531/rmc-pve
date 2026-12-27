@@ -81,7 +81,7 @@ using Robust.UnitTesting;
 namespace Content.IntegrationTests._RMC14;
 
 [TestFixture]
-public sealed class PveStagingTest
+public sealed partial class PveStagingTest
 {
     private static readonly ProtoId<JobPrototype> Rifleman = "CMRifleman";
 
@@ -798,6 +798,7 @@ public sealed class PveStagingTest
             Assert.That(server.System<MindSystem>().TryGetMind(player.UserId, out var mind, out _), Is.True);
             Assert.That(server.System<JobSystem>().MindTryGetJobId(mind, out var job), Is.True);
             Assert.That(job, Is.EqualTo(Rifleman));
+            Assert.That(server.EntMan.HasComponent<PveClassComponent>(body), Is.True, "Waypoint must assign a class at spawn");
 
             var damage = server.System<DamageableSystem>();
             var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } };
