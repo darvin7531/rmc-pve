@@ -121,6 +121,7 @@ public sealed partial class PveRaidSystem
         {
             var (id, pos) = _placements[raid.Placement];
             var placed = Spawn(id, new EntityCoordinates(root, pos));
+            BindFieldTarget(raid, placed, id, pos);
             if (BindTarget(raid, placed, id, PveObjectiveKind.Destroy))
                 AddComp<PveStrikeTargetComponent>(placed);
             raid.Placement++;

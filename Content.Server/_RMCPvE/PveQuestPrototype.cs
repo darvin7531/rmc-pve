@@ -3,7 +3,7 @@ using Robust.Shared.Prototypes;
 
 namespace Content.Server._RMCPvE;
 
-public enum PveObjectiveKind { Extract, Destroy, Eliminate }
+public enum PveObjectiveKind { Extract, Destroy, Eliminate, Recover, Sample, Power, Relay, Defend, Deliver }
 public enum PveScenario { Colony, Training, Ambush }
 
 [Prototype("pveObjective")]
@@ -14,6 +14,12 @@ public sealed partial class PveObjectivePrototype : IPrototype
     [DataField(required: true)] public EntProtoId Target;
     [DataField] public int Count = 1;
     [DataField] public Vector2? Position;
+    [DataField] public List<Vector2> Sites = new();
+    [DataField] public EntProtoId? Product;
+    [DataField] public LocId? Action;
+    [DataField] public LocId? Task;
+    [DataField] public int Seconds;
+    [DataField] public EntProtoId? Tool;
     [DataField(required: true)] public LocId Pending;
     [DataField(required: true)] public LocId Done;
 }
@@ -27,6 +33,9 @@ public sealed partial class PveQuestPrototype : IPrototype
     [DataField(required: true)] public LocId Briefing;
     [DataField] public PveScenario Scenario = PveScenario.Colony;
     [DataField] public int Order;
+    [DataField] public LocId Category = "pve-category-scout";
+    [DataField] public LocId Risk = "pve-risk-low";
+    [DataField] public Dictionary<ProtoId<PveObjectivePrototype>, int> Bonuses = new();
     [DataField] public bool QuickStart;
     [DataField] public bool Repeatable = true;
     [DataField] public List<ProtoId<PveQuestPrototype>> Requires = new();

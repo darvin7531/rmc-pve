@@ -9,7 +9,8 @@ public sealed partial class PveTerminalComponent : Component
 }
 
 [Serializable, NetSerializable]
-public sealed record PveQuestOffer(string Id, string Name, string Title, string Briefing, int Reward, string? Locked);
+public sealed record PveQuestOffer(string Id, string Name, string Title, string Briefing, int Reward, string? Locked,
+    string Category, string Risk, string Bonuses);
 
 public enum PveService { Ops, Launch, Locker, Med, Arms, Ammo, Mods, Gear, Food, Call, Return }
 

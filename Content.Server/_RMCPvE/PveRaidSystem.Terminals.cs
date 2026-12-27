@@ -259,14 +259,8 @@ public sealed partial class PveRaidSystem
                     {
                         var cargo = new List<EntityUid>();
                         CollectCargo(ship, cargo);
-                        var readyToPay = true;
-                        foreach (var goal in flight.Objectives)
-                        {
-                            var complete = Complete(goal, flight, cargo, ship);
-                            readyToPay &= complete;
-                            Add(ProgressText(goal, complete), "goal", complete ? "done" : "");
-                        }
-                        Add("Выплата", "objective", readyToPay ? flight.Quest.Reward.ToString() : "");
+                        var reward = Reward(flight, cargo, ship, Add);
+                        Add("Выплата", "objective", reward > 0 ? reward.ToString() : "");
                     }
                     var waiting = false;
                     foreach (var passenger in flight.Accounts.Keys)

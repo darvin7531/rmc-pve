@@ -79,6 +79,8 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Initialize()
     {
         InitializeSquads();
+        SubscribeLocalEvent<PveFieldTargetComponent, Content.Shared.Interaction.InteractHandEvent>(OnFieldHand);
+        SubscribeLocalEvent<PveFieldTargetComponent, Content.Shared.Interaction.InteractUsingEvent>(OnFieldTool);
         SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
         SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
         SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnTargetDestroyed);
@@ -162,6 +164,8 @@ public sealed partial class PveRaidSystem : EntitySystem
             state.AmbushAt = _timing.CurTime + TimeSpan.FromSeconds(12);
         }
         Notify(members, Loc.GetString(quest.Briefing));
+        if (quest.Bonuses.Count > 0)
+            Notify(members, Loc.GetString("pve-field-orders", ("orders", BonusText(quest))));
 
         state.Home = state.Homes[marine];
         foreach (var member in members)
@@ -370,7 +374,10 @@ public sealed partial class PveRaidSystem : EntitySystem
                     if (HasSurvivors(root, raid))
                     {
                         if (refresh)
+                        {
                             TrackItems(raid);
+                            UpdateTransmission(root, raid);
+                        }
                         if (raid.Placement >= 0)
                             Populate(root, raid, start, frameTime);
                         if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)

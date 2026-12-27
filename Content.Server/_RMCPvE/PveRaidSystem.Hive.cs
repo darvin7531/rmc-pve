@@ -154,18 +154,26 @@ public sealed partial class PveRaidSystem
         foreach (var (caste, x, y, endX, endY) in PatrolRoutes(raid.Quest.Scenario, raid.Accounts.Count))
         {
             var start = new Vector2(x + 0.5f, y + 0.5f);
-            var mob = Spawn(caste, new EntityCoordinates(root, start));
-            _htn.SetHTNEnabled((mob, Comp<HTNComponent>(mob)), false);
-            var hunter = AddComp<PveHunterComponent>(mob);
+            var mob = SpawnHunter(root, raid, caste, start, new Vector2(endX + 0.5f, endY + 0.5f));
             BindTarget(raid, mob, caste, PveObjectiveKind.Eliminate);
-            if (HasComp<XenoLeapComponent>(mob))
-                hunter.Ability = _actions.AddAction(mob, LeapAction);
-            else if (HasComp<XenoSpitComponent>(mob))
-                hunter.Ability = _actions.AddAction(mob, SpitAction);
-            if (caste != "RMCPvERunner")
-                hunter.Post = start;
-            raid.Patrols.Add((mob, start, new Vector2(endX + 0.5f, endY + 0.5f)));
+            if (BindTarget(raid, mob, caste, PveObjectiveKind.Sample))
+                AddComp<PveFieldTargetComponent>(mob);
         }
+    }
+
+    private EntityUid SpawnHunter(EntityUid root, PveRaidMapComponent raid, string caste, Vector2 start, Vector2 end)
+    {
+        var mob = Spawn(caste, new EntityCoordinates(root, start));
+        _htn.SetHTNEnabled((mob, Comp<HTNComponent>(mob)), false);
+        var hunter = AddComp<PveHunterComponent>(mob);
+        if (HasComp<XenoLeapComponent>(mob))
+            hunter.Ability = _actions.AddAction(mob, LeapAction);
+        else if (HasComp<XenoSpitComponent>(mob))
+            hunter.Ability = _actions.AddAction(mob, SpitAction);
+        if (caste != "RMCPvERunner")
+            hunter.Post = start;
+        raid.Patrols.Add((mob, start, end));
+        return mob;
     }
 
     private void StopPatrols(PveRaidMapComponent raid)

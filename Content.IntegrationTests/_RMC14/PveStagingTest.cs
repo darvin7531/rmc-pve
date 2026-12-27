@@ -563,7 +563,7 @@ public sealed class PveStagingTest
             {
                 var bay = new EntityCoordinates(raid.Alamo!.Value, 0.5f, -3.5f);
                 transform.SetCoordinates(user, bay);
-                transform.SetCoordinates(raid.Objectives.Single().Item!.Value, bay);
+                transform.SetCoordinates(raid.Objectives.Single().Items.Single(), bay);
                 var pack = server.EntMan.SpawnEntity("CMBackpackMarine", bay);
                 var gauze = server.EntMan.SpawnEntity("CMGauze10", bay);
                 stacks.SetCount(gauze, 6);
@@ -1220,6 +1220,16 @@ public sealed class PveStagingTest
                     Assert.That(controls.OfType<Label>().Any(l => l.Text is "Эвакуация" or "Высадка"), Is.False);
                     Assert.That(PanelLabels(), Does.Contain("Диск   ·   $350"));
                     Assert.That(PanelLabels(), Does.Contain("Карта доступна"));
+                    foreach (var (category, caption) in new[]
+                             {
+                                 ("Инженерия", "Потеря связи   ·   $650"), ("Наука", "Чужая биология   ·   $650"),
+                                 ("Снабжение", "Тайник снабжения   ·   $400"), ("Штурм", "Бронебойщики   ·   $750"),
+                             })
+                    {
+                        Click(category);
+                        Click(caption);
+                        Assert.That(PanelLabels(), Does.Not.Contain("Диск   ·   $350"));
+                    }
                     Assert.That(PanelLabels(), Does.Contain("Зачистка   ·   $950"));
                     Click("Зачистка   ·   $950");
                     Assert.That(PanelLabels(), Does.Contain("Сначала: Диск"));
@@ -1242,10 +1252,16 @@ public sealed class PveStagingTest
                         table.Measure(new System.Numerics.Vector2(1280, 720) / factor);
                         table.Arrange(UIBox2.FromDimensions(table.Position, table.DesiredSize));
                         var controls = Controls(table.Contents).Where(c => c.VisibleInTree).ToArray();
-                        var offers = controls.OfType<ScrollContainer>().Single(c => c.HScrollEnabled);
-                        var last = Controls(offers).OfType<Button>().Single(b => b.Text == "Зачистка   ·   $950");
-                        Assert.That(last.GlobalPosition.X + last.Width, Is.LessThanOrEqualTo(offers.GlobalPosition.X + offers.Width + 1));
-                        var roster = controls.OfType<ScrollContainer>().Single(c => !c.HScrollEnabled);
+                        var offers = controls.OfType<WrapContainer>().Single();
+                        var buttons = Controls(offers).OfType<Button>().ToArray();
+                        Assert.That(buttons.Length, Is.EqualTo(4));
+                        foreach (var button in buttons)
+                        {
+                            Assert.That(button.GlobalPosition.X + button.Width, Is.LessThanOrEqualTo(offers.GlobalPosition.X + offers.Width + 1));
+                            Assert.That(button.GlobalPosition.Y + button.Height, Is.LessThanOrEqualTo(offers.GlobalPosition.Y + offers.Height + 1));
+                        }
+                        var roster = controls.OfType<ScrollContainer>().Single(c => Controls(c).OfType<Label>()
+                            .Any(l => l.Text?.StartsWith("Отряд   ·   готовы", StringComparison.Ordinal) == true));
                         Assert.That(roster.Height, Is.GreaterThanOrEqualTo(38));
                         foreach (var caption in new[] { "Готов к высадке", "Покинуть отряд" })
                         {
@@ -1317,6 +1333,8 @@ public sealed class PveStagingTest
                 if (operations != null)
                 {
                     await server.WaitAssertion(() => Assert.That(raids.SquadOrder(team[1], ["contract", "lv624"]), Is.False));
+                    await pair.Client.WaitAssertion(() => Click("Разведка"));
+                    await pair.RunTicksSync(3);
                     await pair.Client.WaitAssertion(() => Click("Диск   ·   $350"));
                     await pair.RunTicksSync(3);
                     await pair.Client.WaitAssertion(() => Click("Принять: Диск"));
@@ -1510,6 +1528,7 @@ public sealed class PveStagingTest
             {
                 await CheckMap(team[0], "LV-624");
                 var manager = server.EntMan;
+                var catalog = server.ResolveDependency<IPrototypeManager>();
                 var turf = server.System<TurfSystem>();
                 EntityCoordinates Site(int x, int y) => new(root, x + 0.5f, y + 0.5f);
                 TransformComponent Pos(EntityUid id) => manager.GetComponent<TransformComponent>(id);
@@ -1601,8 +1620,24 @@ public sealed class PveStagingTest
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Quest.ID, Is.EqualTo(contract));
                     Assert.That(FindItems("RMCPvEFlightLog", parallel), Has.Length.EqualTo(assault ? 1 : 0));
+                    foreach (var def in catalog.EnumeratePrototypes<PveObjectivePrototype>())
+                    foreach (var spot in def.Sites)
+                    {
+                        var cell = spot.Floored();
+                        if (def.Kind == PveObjectiveKind.Extract)
+                            Assert.That(reachable.Contains(cell), Is.True, $"No path to {def.ID} at {cell}");
+                        else
+                            Assert.That(steps.Any(step => reachable.Contains(cell + step)), Is.True, $"No approach to {def.ID} at {cell}");
+                        if (def.Kind == PveObjectiveKind.Defend)
+                            for (var x = 2; x <= 6; x++)
+                                Assert.That(reachable.Contains(cell + new Vector2i(x, -4)), Is.True, $"Blocked wave at {cell}");
+                    }
                     if (!assault)
-                        Assert.That(Pos(FindItems("RMCPvEFlightLog", root).Single()).Coordinates, Is.EqualTo(Site(42, -29)));
+                    {
+                        var diskSites = catalog.EnumeratePrototypes<PveObjectivePrototype>().Single(p => p.ID == "ArchiveLog").Sites;
+                        Assert.That(diskSites.Count, Is.GreaterThan(1));
+                        Assert.That(diskSites, Does.Contain(Pos(FindItems("RMCPvEFlightLog", root).Single()).LocalPosition));
+                    }
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
                     Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(450));
                     Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(450));
@@ -1758,7 +1793,7 @@ public sealed class PveStagingTest
                     TestContext.Out.WriteLine($"PvE claws: spitter acid vs heavy: {burn}");
                     Assert.That(burn >= 5, Is.True, $"Spit at four tiles vs heavy M3: {burn} heat");
                     Assert.That(manager.EntityExists(core), Is.False);
-                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Objectives.Single().Count, Is.EqualTo(assault ? 1 : 0));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Objectives.Single(g => g.Bonus == 0).Count, Is.EqualTo(assault ? 1 : 0));
                     Assert.That(FindItems("CMMagazineRifleM54CExt", root), Has.Length.EqualTo(magazines + 2));
                     Assert.That(FindItems("CMMagazineRifleM54CAP", root), Has.Length.EqualTo(apMags + 1));
                     transform.SetCoordinates(victim, targets[1]);
@@ -1875,7 +1910,7 @@ public sealed class PveStagingTest
                     transform.SetCoordinates(team[3], targets[3]);
                     if (!assault)
                     {
-                        var disk = operation.Objectives.Single().Item!.Value;
+                        var disk = operation.Objectives.Single(g => g.Bonus == 0).Items.Single();
                         Assert.That(server.System<SharedHandsSystem>().TryDrop(team[0], disk), Is.True);
                         transform.SetCoordinates(disk, targets[0]);
                         server.EntMan.SpawnEntity("RMCPvEFlightLog", bay);
@@ -1893,7 +1928,7 @@ public sealed class PveStagingTest
                 {
                     transform.SetCoordinates(team[3], bay);
                     if (!assault)
-                        transform.SetCoordinates(operation.Objectives.Single().Item!.Value, bay);
+                        transform.SetCoordinates(operation.Objectives.Single(g => g.Bonus == 0).Items.Single(), bay);
                 });
                 await pair.RunTicksSync(38);
                 await pair.Client.WaitAssertion(() =>
@@ -2229,6 +2264,7 @@ public sealed class PveStagingTest
                     await server.WaitPost(() =>
                     {
                         var runners = FindItems("RMCPvERunner", sector);
+                        Assert.That(mission.Objectives.Count(g => g.Bonus > 0), Is.EqualTo(2));
                         Assert.That(runners, Has.Length.EqualTo(11));
                         var mobs = server.System<MobStateSystem>();
                         foreach (var runner in runners.Take(finish ? 3 : 2))
@@ -2242,23 +2278,177 @@ public sealed class PveStagingTest
                     await pair.RunSeconds(3);
                     await server.WaitPost(() =>
                     {
-                        Assert.That(mission.Objectives.Select(g => g.Count), Is.EqualTo(new[] { finish ? 3 : 2, 1 }));
-                        transform.SetCoordinates(user, new EntityCoordinates(mission.Alamo!.Value, 0.5f, -2.5f));
+                        Assert.That(mission.Objectives.Where(g => g.Bonus == 0).Select(g => g.Count), Is.EqualTo(new[] { finish ? 3 : 2, 1 }));
+                        var cabin = new EntityCoordinates(mission.Alamo!.Value, 0.5f, -2.5f);
+                        transform.SetCoordinates(user, cabin);
+                        transform.SetCoordinates(FindItems("PveFieldJournal", sector).Single(), cabin);
                     });
                     await OpenPanel(FindItems("PveReturn", sector).Single());
                     await pair.Client.WaitAssertion(() =>
                     {
                         Assert.That(PanelLabels(), Does.Contain(finish ? "Патруль уничтожен · 3/3" : "Убито бегунов · 2/3"));
                         Assert.That(PanelLabels(), Does.Contain("Ядро уничтожено"));
-                        Assert.That(PanelLabels(), Does.Contain(finish ? "$950 каждому" : "Без выплаты"));
+                        Assert.That(PanelLabels(), Does.Contain(finish ? "$1150 каждому" : "Без выплаты"));
                         Click("Вернуться на Waypoint");
                     });
                     await pair.RunSeconds(7);
                     await server.WaitAssertion(() =>
                     {
-                        Assert.That(mission.Payout, Is.EqualTo(finish ? 950 : 0));
+                        Assert.That(mission.Payout, Is.EqualTo(finish ? 1150 : 0));
                         Assert.That(files.DirectoryEntries(directory).Count(), Is.EqualTo(finish ? 1 : 0));
                         Assert.That(raids.SquadOrder(user, ["contract", "sweep"]), Is.EqualTo(!finish));
+                    });
+                }
+
+                var interact = server.System<Content.Server.Interaction.InteractionSystem>();
+                var deaths = server.System<MobStateSystem>();
+                EntityCoordinates At(EntityUid uid) => server.EntMan.GetComponent<TransformComponent>(uid).Coordinates;
+                foreach (var (order, amount) in new (string, int)[]
+                         {
+                             ("tags", 500), ("recorder", 550), ("hunt", 450), ("armor", 750), ("power", 500),
+                             ("relay", 1100), ("broadcast", 1000), ("flora", 450), ("tissue", 650), ("supply", 400),
+                         })
+                {
+                    EntityUid sector = default;
+                    await server.WaitAssertion(() =>
+                    {
+                        BoardAtHub(user);
+                        Assert.That(raids.SquadOrder(user, ["contract", order]), Is.True, order);
+                        Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
+                        Assert.That(raids.TryDeploy(user, out sector), Is.True, order);
+                    });
+                    await pair.RunSeconds(7);
+                    var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
+                    var goals = mission.Objectives.Where(g => g.Bonus == 0).ToArray();
+                    var issued = goals.First().Tool;
+                    await server.WaitAssertion(() =>
+                    {
+                        Assert.That(mission.Placement, Is.EqualTo(-1), order);
+                        if (issued is { } tool)
+                        {
+                            transform.SetCoordinates(user, At(tool));
+                            Assert.That(hands.TryPickup(user, tool), Is.True, order);
+                        }
+                        foreach (var goal in goals)
+                        {
+                            var def = goal.Definition;
+                            if (def.Kind == PveObjectiveKind.Extract)
+                            {
+                                Assert.That(goal.Items.Select(At).Distinct().Count(), Is.EqualTo(3));
+                                continue;
+                            }
+                            Assert.That(goal.Targets.Count, Is.GreaterThanOrEqualTo(def.Count), order);
+                            foreach (var target in goal.Targets.Take(def.Count).ToArray())
+                            {
+                                if (def.Kind == PveObjectiveKind.Eliminate)
+                                {
+                                    deaths.ChangeMobState(target, MobState.Dead);
+                                    continue;
+                                }
+                                var spot = At(target);
+                                if (def.Kind == PveObjectiveKind.Sample)
+                                {
+                                    transform.SetCoordinates(target, new EntityCoordinates(sector, 7.5f, 6.5f));
+                                    spot = At(target);
+                                    interact.InteractUsing(user, issued!.Value, target, spot);
+                                    Assert.That(goal.Items, Is.Empty, "Live animals are not specimens");
+                                    deaths.ChangeMobState(target, MobState.Dead);
+                                    Assert.That(goal.Items, Is.Empty, "A kill is not a collected sample");
+                                }
+                                else if (issued is { } remote)
+                                {
+                                    interact.InteractUsing(user, remote, target, spot);
+                                    Assert.That(goal.Count == 0 && goal.Items.Count == 0 && goal.Started == null, Is.True, order);
+                                }
+                                var side = def.Kind is PveObjectiveKind.Relay or PveObjectiveKind.Defend ? 1 : -1;
+                                transform.SetCoordinates(user, spot.Offset(new System.Numerics.Vector2(0, side)));
+                                if (order == "supply")
+                                {
+                                    Assert.That(hands.TryDrop(user, issued!.Value), Is.True);
+                                    var copy = server.EntMan.SpawnEntity("PveFieldPack", At(user));
+                                    Assert.That(hands.TryPickup(user, copy), Is.True);
+                                    interact.InteractUsing(user, copy, target, spot);
+                                    Assert.That(goal.Count, Is.Zero, "A lookalike is not the sealed shipment");
+                                    server.EntMan.DeleteEntity(copy);
+                                    Assert.That(hands.TryPickup(user, issued.Value), Is.True);
+                                }
+                                if (issued is { } used)
+                                    interact.InteractUsing(user, used, target, spot);
+                                else
+                                    interact.InteractHand(user, target);
+                                if (order == "relay")
+                                {
+                                    Assert.That(goal.Started, Is.Not.Null);
+                                    Assert.That(goal.Count, Is.Zero);
+                                    Assert.That(hands.TryDrop(user, issued!.Value), Is.True);
+                                    interact.InteractHand(user, target);
+                                    foreach (var drone in FindItems("RMCPvEDrone", sector).Take(2))
+                                        deaths.ChangeMobState(drone, MobState.Dead);
+                                }
+                                if (order == "power")
+                                    Assert.That(FindItems("PveDeckLight", sector), Has.Length.EqualTo(9));
+                                if (order == "broadcast")
+                                {
+                                    Assert.That(goal.Started, Is.Not.Null);
+                                    transform.SetCoordinates(user, new EntityCoordinates(sector, 7.5f, 7.5f));
+                                }
+                            }
+                            if (def.Product != null)
+                                Assert.That(goal.Items.Count, Is.EqualTo(def.Count), order);
+                            else if (order != "broadcast")
+                                Assert.That(goal.Count, Is.EqualTo(def.Count), order);
+                        }
+                        foreach (var held in hands.EnumerateHeld(user).ToArray())
+                        {
+                            if (order != "supply")
+                                Assert.That(hands.TryDrop(user, held), Is.True);
+                        }
+                    });
+                    if (order == "broadcast")
+                    {
+                        await pair.RunSeconds(2);
+                        var air = goals.Single();
+                        await server.WaitAssertion(() =>
+                        {
+                            Assert.That(air.Started, Is.Null, "Walking away must break transmission");
+                            var radio = air.Targets.Single();
+                            transform.SetCoordinates(user, At(radio).Offset(System.Numerics.Vector2.UnitY));
+                            interact.InteractHand(user, radio);
+                            Assert.That(air.Started, Is.Not.Null);
+                            Assert.That(air.Definition.Seconds, Is.EqualTo(120));
+                        });
+                        var clock = server.ResolveDependency<Robust.Shared.Timing.IGameTiming>();
+                        foreach (var elapsed in new[] { 10, 50, 90, 117, 120 })
+                        {
+                            await server.WaitPost(() => air.Started = clock.CurTime - TimeSpan.FromSeconds(elapsed));
+                            await pair.RunSeconds(2);
+                            Assert.That(air.Count, Is.EqualTo(elapsed == 120 ? 1 : 0));
+                        }
+                        Assert.That(air.Waves, Is.EqualTo(3));
+                        Assert.That(air.Count, Is.EqualTo(1));
+                    }
+                    await pair.RunTicksSync(2);
+                    await server.WaitAssertion(() =>
+                    {
+                        if (order == "supply")
+                            Assert.That(!server.EntMan.EntityExists(issued!.Value), Is.True);
+                        transform.SetCoordinates(user, new EntityCoordinates(sector, 8.5f, 14.5f));
+                        Assert.That(raids.TryCall(user), Is.True);
+                        var cabin = new EntityCoordinates(mission.Alamo!.Value, 0.5f, -2.5f);
+                        transform.SetCoordinates(user, cabin);
+                        foreach (var item in goals.SelectMany(g => g.Items))
+                            transform.SetCoordinates(item, cabin);
+                        if (order == "relay")
+                            transform.SetCoordinates(FindItems("PveFieldJournal", sector).Single(), cabin);
+                        Assert.That(raids.TryReturn(user), Is.True, order);
+                    });
+                    await pair.RunSeconds(7);
+                    await server.WaitAssertion(() =>
+                    {
+                        Assert.That(mission.Payout, Is.EqualTo(amount), order);
+                        Assert.That(server.EntMan.EntityExists(sector), Is.False, order);
+                        Assert.That(files.Exists(new ResPath($"/pve-quests/{pair.Player!.UserId.UserId:N}/{order}.dat")), Is.True, order);
+                        TestContext.Out.WriteLine($"PvE contract: {order} paid {mission.Payout}");
                     });
                 }
             }

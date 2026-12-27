@@ -48,12 +48,16 @@ public sealed class PveTerminalWindow : DefaultWindow
     public bool Loaded => _panel != null;
     private PvePanel? _panel;
     private string? _category;
-    private readonly BoxContainer _quests = new() { SeparationOverride = 4 };
+    private readonly BoxContainer _questCategories = new() { SeparationOverride = 4 };
+    private readonly WrapContainer _quests = new() { SeparationOverride = 4, CrossSeparationOverride = 4 };
+    private readonly ScrollContainer _details = new() { VerticalExpand = true, HScrollEnabled = false, ReserveScrollbarSpace = true };
+    private readonly Label _risk = new();
+    private readonly RichTextLabel _bonuses = new();
     private readonly BoxContainer _equipment = new() { SeparationOverride = 10 };
     private readonly BoxContainer _manifest = Column();
     private readonly Label _hands = new() { Visible = false, VerticalAlignment = VAlignment.Center };
     private readonly Button _accept = new() { MinHeight = 32, HorizontalExpand = true };
-    private readonly Label _objective = new();
+    private readonly RichTextLabel _objective = new();
     private readonly RichTextLabel _orders = new();
     private string? _preview;
     private readonly BoxContainer _body = Column();
@@ -96,30 +100,29 @@ public sealed class PveTerminalWindow : DefaultWindow
 
     private void BuildBriefing()
     {
-        MinSize = new(746, 412);
-        SetSize = new(800, 438);
+        MinSize = new(800, 438);
+        MaxHeight = 462;
+        SetSize = new(820, 462);
+        _body.AddChild(_questCategories);
+        _body.AddChild(_quests);
         var chart = Column();
         chart.HorizontalExpand = false;
         chart.SetWidth = 398;
-        _objective.FontColorOverride = Color.FromHex("#FFCA68");
-        _objective.AddStyleClass(StyleNano.StyleClassLabelKeyText);
-        _orders.HorizontalExpand = true;
         chart.AddChild(new TextureRect
         {
             Texture = IoCManager.Resolve<IResourceCache>().GetTexture("/Textures/_RMCPvE/lv624-briefing.png"),
-            Stretch = TextureRect.StretchMode.Scale,
-            SetHeight = 200,
+            Stretch = TextureRect.StretchMode.KeepAspectCentered,
+            SetHeight = 140,
             HorizontalExpand = true,
         });
-        _body.AddChild(new ScrollContainer
-        {
-            HorizontalExpand = true,
-            VScrollEnabled = false,
-            SetHeight = 48,
-            Children = { _quests },
-        });
-        chart.AddChild(_objective);
-        chart.AddChild(_orders);
+        var details = Column();
+        details.SeparationOverride = 2;
+        details.AddChild(_objective);
+        details.AddChild(_risk);
+        details.AddChild(_orders);
+        details.AddChild(_bonuses);
+        _details.AddChild(details);
+        chart.AddChild(_details);
         _accept.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
         _accept.OnPressed += _ =>
         {
@@ -134,6 +137,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         roster.AddChild(_heading);
         roster.AddChild(_briefing);
         roster.AddChild(_equipment);
+        _scroll.MinHeight = 38;
         _scroll.AddChild(_choices);
         roster.AddChild(_scroll);
         roster.AddChild(_result);
@@ -148,31 +152,67 @@ public sealed class PveTerminalWindow : DefaultWindow
 
     private void ShowOffers(PvePanel panel)
     {
+        _questCategories.RemoveAllChildren();
+        if (panel.Offers.Length == 0)
+        {
+            _quests.RemoveAllChildren();
+            _preview = null;
+            _details.Visible = _accept.Visible = false;
+            return;
+        }
+
+        _details.Visible = _accept.Visible = true;
+        PveQuestOffer Initial(IEnumerable<PveQuestOffer> offers) =>
+            offers.FirstOrDefault(q => q.Id == panel.Contract) ??
+            offers.FirstOrDefault(q => q.Locked == null) ?? offers.First();
+
+        var group = new ButtonGroup();
+        var selected = panel.Offers.FirstOrDefault(q => q.Id == _preview) ?? Initial(panel.Offers);
+        foreach (var category in panel.Offers.GroupBy(q => q.Category))
+        {
+            var tab = new Button
+            {
+                Text = category.Key,
+                Group = group,
+                Pressed = category.Key == selected.Category,
+                HorizontalExpand = true,
+            };
+            tab.OnPressed += _ => ShowCategory(category, Initial(category));
+            _questCategories.AddChild(tab);
+            if (selected.Category == category.Key)
+                ShowCategory(category, selected);
+        }
+    }
+
+    private void ShowCategory(IEnumerable<PveQuestOffer> offers, PveQuestOffer selected)
+    {
         _quests.RemoveAllChildren();
         var group = new ButtonGroup();
-        var selected = panel.Offers.FirstOrDefault(q => q.Id == panel.Contract) ??
-            panel.Offers.FirstOrDefault(q => q.Locked == null) ?? panel.Offers.FirstOrDefault();
-        foreach (var offer in panel.Offers)
+        foreach (var offer in offers)
         {
             var button = new Button
             {
                 Text = $"{offer.Name}   ·   ${offer.Reward}",
                 Group = group,
                 Pressed = offer == selected,
+                HorizontalExpand = true,
                 ToolTip = offer.Locked ?? offer.Title,
             };
             button.OnPressed += _ => Preview(offer);
             _quests.AddChild(button);
         }
-        if (selected != null)
-            Preview(selected);
+        Preview(selected);
     }
 
     private void Preview(PveQuestOffer offer)
     {
+        if (_preview != offer.Id)
+            _details.SetScrollValue(default);
         _preview = offer.Id;
-        _objective.Text = offer.Title;
+        _objective.SetMessage(offer.Title, Color.FromHex("#FFCA68"));
+        _risk.Text = $"Риск: {offer.Risk}   ·   ${offer.Reward} каждому";
         _orders.SetMessage(offer.Briefing);
+        _bonuses.SetMessage($"Дополнительные цели\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
         var active = _panel!.Contract == offer.Id;
         _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
         _accept.Text = offer.Locked ?? (active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :
@@ -273,13 +313,16 @@ public sealed class PveTerminalWindow : DefaultWindow
             _result.SetMessage(panel.Result, Color.FromHex("#FFD18D"));
             _result.Visible = true;
         }
-        var planChanged = _panel == null || _panel.Contract != panel.Contract || _panel.CanPlan != panel.CanPlan ||
+        var contractChanged = _panel?.Contract != panel.Contract;
+        var planChanged = _panel == null || contractChanged || _panel.CanPlan != panel.CanPlan ||
             !_panel.Offers.SequenceEqual(panel.Offers);
         var unchanged = _panel != null && _panel.Balance == panel.Balance && _panel.Rows.Length == panel.Rows.Length &&
             _panel.Rows.Zip(panel.Rows).All(pair => pair.First.SequenceEqual(pair.Second));
         _panel = panel;
         if (panel.Service == PveService.Ops && planChanged)
         {
+            if (contractChanged)
+                _preview = null;
             _result.Visible = false;
             ShowOffers(panel);
         }
