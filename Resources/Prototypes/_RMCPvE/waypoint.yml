@@ -177,8 +177,8 @@
 - type: entity
   parent: PveTrader
   id: PveArms
-  name: Торговец оружием
-  description: Продаёт и скупает оружие.
+  name: Марк «Седой» Рудин, торговец
+  description: Седой снаряжает наёмников, откликнувшихся на сигнал бедствия Waypoint. Продаёт и скупает оружие, патроны, обвесы и экипировку.
   components:
   - type: PveTerminal
     service: Arms
@@ -217,32 +217,54 @@
       color: "#E0AC8A"
     - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_utility.rsi
       state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/OuterClothing/Coats/brown_vest.rsi
+      state: equipped-OUTERCLOTHING
     - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
       state: equipped-FEET
     - sprite: _RMC14/Objects/Clothing/Hands/Gloves/black.rsi
       state: equipped-HAND
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: swept
+      color: "#D6D4CA"
+    - sprite: Mobs/Customization/human_facial_hair.rsi
+      state: croppedfullbeard
+      color: "#B2B1AA"
     - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/aviators.rsi
       state: equipped-EYES
-    - sprite: Mobs/Customization/human_hair.rsi
-      state: buzzcut
-      color: "#3C2D23"
+
+# Display the stock without spawning free rifles in the hub.
+- type: entity
+  parent: BaseStructure
+  id: PveArmsDisplay
+  name: витрина с винтовками M54C
+  description: За оружием обратитесь к Седому.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/GunRacks/m54c_rack.rsi
+    layers:
+    - state: empty
+    - state: fill_1
+    - state: fill_2
+    - state: fill_3
+    - state: fill_4
+    - state: fill_5
 
 - type: entity
   parent: PveTrader
-  id: PveAmmo
-  name: Торговец боеприпасами
-  description: Продаёт и скупает магазины и патроны.
+  id: PveLiaison
+  name: Ирина Вейл, корпоративный связной Ве-Я
+  description: Ве-Я покупает данные с колонии. Чтобы посмотреть контракты, нажмите на Ирину свободной рукой.
   components:
   - type: PveTerminal
-    service: Ammo
+    service: Liaison
   - type: Sprite
     drawdepth: Mobs
     layers:
     - sprite: Mobs/Species/Human/parts.rsi
-      state: torso_m
+      state: torso_f
       color: "#EBBEA0"
     - sprite: Mobs/Species/Human/parts.rsi
-      state: head_m
+      state: head_f
       color: "#EBBEA0"
     - sprite: Mobs/Species/Human/parts.rsi
       state: l_arm
@@ -268,115 +290,74 @@
     - sprite: Mobs/Species/Human/parts.rsi
       state: r_foot
       color: "#EBBEA0"
-    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/cargo_shorts.rsi
+    - sprite: Mobs/Customization/eyes.rsi
+      state: eyes
+      color: "#466C69"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/liaison_outing_red.rsi
       state: equipped-INNERCLOTHING
     - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
       state: equipped-FEET
-    - sprite: _RMC14/Objects/Clothing/Hands/Gloves/brown.rsi
-      state: equipped-HAND
     - sprite: Mobs/Customization/human_hair.rsi
-      state: ponytail
-      color: "#783C1E"
-
-- type: entity
-  parent: PveTrader
-  id: PveMods
-  name: Оружейный мастер
-  description: Продаёт и скупает обвесы.
-  components:
-  - type: PveTerminal
-    service: Mods
-  - type: Sprite
-    drawdepth: Mobs
-    layers:
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: torso_m
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: head_m
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_arm
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_arm
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_hand
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_hand
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_leg
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_leg
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_foot
-      color: "#966446"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_foot
-      color: "#966446"
-    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_workwear.rsi
-      state: equipped-INNERCLOTHING
-    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
-      state: equipped-FEET
-    - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/welding_goggles.rsi
+      state: bobcut
+      color: "#44222A"
+    - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/hipster.rsi
       state: equipped-EYES
+
+- type: entity
+  parent: PveTrader
+  id: PveDispatcher
+  name: Лев Орлов, диспетчер Waypoint
+  description: Лев ищет запчасти для ремонта Waypoint. Чтобы посмотреть контракты на доставку, нажмите на него свободной рукой.
+  components:
+  - type: PveTerminal
+    service: Dispatcher
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#966446"
+    - sprite: Mobs/Customization/eyes.rsi
+      state: eyes
+      color: "#382419"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/dispatcher_uniform.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
     - sprite: Mobs/Customization/human_hair.rsi
       state: crewcut
       color: "#191414"
-
-- type: entity
-  parent: PveTrader
-  id: PveGear
-  name: Интендант
-  description: Выдаёт снаряжение.
-  components:
-  - type: PveTerminal
-    service: Gear
-  - type: Sprite
-    drawdepth: Mobs
-    layers:
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: torso_m
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: head_m
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_arm
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_arm
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_hand
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_hand
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_leg
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_leg
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: l_foot
-      color: "#C89673"
-    - sprite: Mobs/Species/Human/parts.rsi
-      state: r_foot
-      color: "#C89673"
-    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_jumpsuit.rsi
-      state: equipped-INNERCLOTHING
-    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
-      state: equipped-FEET
-    - sprite: Mobs/Customization/human_hair.rsi
-      state: shorthair2
-      color: "#5A5046"
+    - sprite: _RMC14/Objects/Clothing/Head/Hats/cargo_cap.rsi
+      state: equipped-HELMET
+    - sprite: _RMC14/Objects/Clothing/Ears/headset_onmob.rsi
+      state: equipped-EARS
 
 - type: entity
   parent: PveTrader

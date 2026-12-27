@@ -26,15 +26,66 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Record actual connected panels for visual review
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Content.IntegrationTests/_RMC14/PveStagingTest.cs')
+          text = p.read_text().replace('var window = PanelWindow();', '''var window = PanelWindow();
+                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
+                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+                      if (sample.Service is PveService.Arms or PveService.Liaison or PveService.Dispatcher)
+                          File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service + ".panel"),
+                              string.Join(((char)30).ToString(), new[] { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Balance.ToString() }.Concat(sample.Rows.Select(row => string.Join(((char)31).ToString(), row)))));''', 1)
+          p.write_text(text)
+          PY
+      - name: Prepare Clyde screenshots
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Content.Client/Entry/EntryPoint.cs')
+          text = 'using Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
+          text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
+          text = text.replace('public override void Update(', '''private int _frame;
+                  private PveTerminalWindow? _sample;
+                  private void CapturePanel()
+                  {
+                      if (!_resourceManager.ContentFileExists(new ResPath("/Arms.panel"))) return;
+                      string[] names = ["Arms", "Liaison", "Dispatcher"];
+                      var frame = _frame++;
+                      if (frame == 10) _baseClient.StartSinglePlayer();
+                      if (frame < 30) return;
+                      var index = (frame - 30) / 18;
+                      if (index >= names.Length) { _gameController.Shutdown("Screens saved"); return; }
+                      var name = names[index];
+                      var path = new ResPath("/" + name + ".panel");
+                      if (!_resourceManager.ContentFileExists(path)) { _frame = 30 + (index + 1) * 18; return; }
+                      if ((frame - 30) % 18 == 0)
+                      {
+                          _sample?.Close();
+                          var data = _resourceManager.ContentFileReadAllText(path).Split((char)30);
+                          _sample = new PveTerminalWindow();
+                          _sample.OpenCentered();
+                          var service = System.Enum.Parse<PveService>(name);
+                          var trader = Robust.Shared.IoC.IoCManager.Resolve<Robust.Shared.GameObjects.IEntityManager>().Spawn("Pve" + name, Robust.Shared.Map.MapCoordinates.Nullspace);
+                          _sample.Display(new PvePanel(service, data[0], data[1], data[2], data[3],
+                              data.Skip(5).Select(row => row.Split((char)31)).ToArray(), balance: long.Parse(data[4])), trader);
+                      }
+                      if ((frame - 30) % 18 == 11)
+                          _logManager.GetSawmill("panel").Info("CAPTURE_" + name);
+                  }
+                  public override void Update(''')
+          p.write_text(text)
+          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Check character profiles, class purchases and locker contents
+      - name: Check character profiles, class purchases, refueling and locker contents
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClass' --logger 'trx;LogFileName=classes.trx' --results-directory results -- NUnit.ConsoleOut=0
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClass|FullyQualifiedName~PveFuelTest' --logger 'trx;LogFileName=classes.trx' --results-directory results -- NUnit.ConsoleOut=0
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/classes.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) >= 3 and counts['passed'] == counts['total'], counts
+          assert int(counts['total']) >= 5 and counts['passed'] == counts['total'], counts
           PY
       - name: Render LV-624 from the deployed map
         run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
@@ -75,13 +126,38 @@ jobs:
           staging pve 'Name!~lv624&Name!~hive'
           staging lv624 'Name~lv624'
           staging hive 'Name~hive'
-          grep -E 'PvE ticks |PvE parallel deployment:|PvE claws:|PvE contract:' results/{pve,lv624,hive}.trx
+          grep -E 'PvE salvage:|PvE ticks |PvE parallel deployment:|PvE claws:|PvE contract:' results/{pve,lv624,hive}.trx
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           for group, minimum in [('pve', 5), ('lv624', 1), ('hive', 1)]:
               counts = ET.parse(f'results/{group}.trx').find('.//{*}Counters').attrib
               assert int(counts['total']) >= minimum and counts['passed'] == counts['total'], counts
           PY
+      - name: Render connected menu snapshots in Clyde
+        if: always() && hashFiles('results/lv624.trx') != ''
+        run: |
+          cp "$RUNNER_TEMP"/*.panel Resources/
+          mkdir -p "$RUNNER_TEMP/screens"
+          export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
+          cat > "$RUNNER_TEMP/record.sh" <<'SH'
+          set -eo pipefail
+          dotnet RobustToolbox/bin/Client/Robust.Client.dll --cvar display.uiScale=$1 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
+              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}-$1.png"
+            fi
+          done
+          SH
+          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
+          for scale in 1 1.5; do
+            timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
+            test -f "$RUNNER_TEMP/screens/Arms-$scale.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TerminalScreens
+          path: ${{ runner.temp }}/screens/*.png
   beta:
     needs: staging
     runs-on: ubuntu-24.04

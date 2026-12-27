@@ -23,7 +23,7 @@ hub = index['gameMap', game['map']]
 world = (resources / hub['mapPath'].lstrip('/')).read_text()
 assert '- proto: SpawnPointLatejoin\n' in world
 assert hub['mapPath'] == '/Maps/_RMCPvE/waypoint.yml'
-for service in ('Arms', 'Ammo', 'Mods', 'Gear', 'Med', 'Food', 'Ops', 'BriefingTable', 'Locker', 'RangeTarget', 'Launch'):
+for service in ('Arms', 'Liaison', 'Dispatcher', 'Med', 'Food', 'Ops', 'BriefingTable', 'Locker', 'RangeTarget', 'Launch'):
     assert f'- proto: Pve{service}\n' in world, service
 # Check fixtures on the actual Waypoint grid, including objects sharing a tile.
 waypoint = yaml.load(world, Loader=yaml.BaseLoader)

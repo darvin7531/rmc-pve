@@ -1,0 +1,89 @@
+- type: entity
+  abstract: true
+  parent: BaseItem
+  id: PveSalvageBase
+  categories: [HideSpawnMenu]
+  components:
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageTape
+  name: кассета диспетчерской
+  description: На наклейке «Учения». Под ней проступает старая надпись «Эвакуация LV-624». Язычки защиты от записи выломаны.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Devices/cassette_player.rsi
+    state: cassette_weya
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageChip
+  name: чип навигации
+  description: В памяти остались маршруты челноков Ве-Я. Последний рейс с LV-624 в расписании не значится.
+  components:
+  - type: Sprite
+    sprite: Objects/Devices/cartridge.rsi
+    state: cart-nav
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageSample
+  name: герметичная проба
+  description: Ампула с водой из колониальной сети. Под пломбой Ве-Я видна тонкая нить синего осадка.
+  components:
+  - type: Sprite
+    sprite: Objects/Misc/sample_tubes.rsi
+    state: stabilizer
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageLedger
+  name: журнал смены
+  description: У фамилий ночной смены карандашом проставлены номера мест в челноке. Лист с подписью начальника вырван.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/Books/Other/WEYA.rsi
+    state: icon
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageRelay
+  name: реле радиомаяка
+  description: На корпусе выбита частота аварийного сигнала с LV-624. Диспетчер на Waypoint искал реле именно этой серии.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/stock_parts.rsi
+    state: subspace_transmitter
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageFilter
+  name: фильтр воздухоочистителя
+  description: Запасной картридж с угольной сеткой. Заводская лента на воздухозаборнике ещё цела.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/shuttle_console.rsi
+    state: air_filter
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageCell
+  name: силовая ячейка
+  description: Резервный источник питания радиомаяка. На контактах свежие царапины, словно ячейку выдрали отвёрткой.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Power/cells.rsi
+    state: hcell
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageValve
+  name: пневматический клапан
+  description: Клапан аварийного сброса давления. На клейме ремонтной бригады ещё не высохла краска.
+  components:
+  - type: Sprite
+    sprite: Structures/Piping/Atmospherics/pneumaticvalve.rsi
+    state: "on"
+    scale: 0.65, 0.65

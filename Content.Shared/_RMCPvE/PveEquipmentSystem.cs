@@ -1,3 +1,4 @@
+using Content.Shared._RMC14.Weapons.Ranged.Flamer;
 using Content.Shared.Interaction.Events;
 using Content.Shared.Inventory;
 using Content.Shared.Inventory.Events;
@@ -18,6 +19,7 @@ public sealed partial class PveEquipmentSystem : EntitySystem
         SubscribeLocalEvent<PveClassComponent, UseAttemptEvent>(OnUse);
         SubscribeLocalEvent<PveClassComponent, WieldAttemptEvent>(OnWield);
         SubscribeLocalEvent<PveClassComponent, ShotAttemptedEvent>(OnShoot);
+        SubscribeLocalEvent<Content.Shared.Weapons.Ranged.Components.GunComponent, ShotAttemptedEvent>(OnGunShoot);
         SubscribeLocalEvent<PveClassComponent, IsEquippingTargetAttemptEvent>(OnEquip);
         SubscribeLocalEvent<ItemToggleComponent, ItemToggleActivateAttemptEvent>(OnActivate);
         SubscribeLocalEvent<ToolComponent, ToolUseAttemptEvent>(OnTool);
@@ -56,6 +58,18 @@ public sealed partial class PveEquipmentSystem : EntitySystem
     {
         if (Denied(user, args.Wielded))
             args.Cancelled = true;
+    }
+
+    // The gun receives this event before the shooter, including for a selected underbarrel weapon.
+    private void OnGunShoot(Entity<Content.Shared.Weapons.Ranged.Components.GunComponent> gun, ref ShotAttemptedEvent args)
+    {
+        if ((!HasComp<RMCFlamerAmmoProviderComponent>(gun) && !HasComp<RMCFlamerNozzleComponent>(gun) &&
+             MetaData(gun).EntityPrototype?.ID != "RMCAttachmentU1GrenadeLauncher") ||
+            !HasComp<PveHubMapComponent>(Transform(args.User).MapUid))
+            return;
+
+        args.Cancel();
+        _popup.PopupClient(Loc.GetString("rmc-pve-field-only"), args.User, args.User);
     }
 
     private void OnShoot(Entity<PveClassComponent> user, ref ShotAttemptedEvent args)

@@ -38,7 +38,7 @@ public sealed class PveTerminalBui(EntityUid owner, Enum uiKey) : BoundUserInter
     protected override void ReceiveMessage(BoundUserInterfaceMessage message)
     {
         if (message is PvePanel panel)
-            _window?.Display(panel);
+            _window?.Display(panel, Owner);
     }
 }
 
@@ -47,6 +47,7 @@ public sealed class PveTerminalWindow : DefaultWindow
     public event Action<string, string>? OnOrder;
     public bool Loaded => _panel != null;
     private PvePanel? _panel;
+    private string _department = "Оружие";
     private string? _category;
     private readonly BoxContainer _questCategories = new() { SeparationOverride = 4 };
     private readonly WrapContainer _quests = new() { SeparationOverride = 4, CrossSeparationOverride = 4 };
@@ -68,6 +69,7 @@ public sealed class PveTerminalWindow : DefaultWindow
     private readonly LineEdit _search = new() { HorizontalExpand = true };
     private readonly Button _clear = new() { Text = "Сбросить", Visible = false };
     private readonly Button _available = new() { Text = "По бюджету", ToggleMode = true, Visible = false };
+    private readonly BoxContainer _departments = new() { SeparationOverride = 4 };
     private readonly WrapContainer _tabs = new() { SeparationOverride = 4, CrossSeparationOverride = 4, Visible = false };
     private readonly Label _matches = new() { Visible = false, StyleClasses = { StyleNano.StyleClassLabelKeyText } };
     private readonly ScrollContainer _scroll = new()
@@ -221,7 +223,79 @@ public sealed class PveTerminalWindow : DefaultWindow
             ? "Смена задания сбросит готовность всего отряда" : null);
     }
 
-    private void BuildLayout(PvePanel panel)
+    private void BuildArmory(PvePanel panel, EntityUid? trader)
+    {
+        MinSize = new(760, 440);
+        MaxHeight = 460;
+        SetSize = new(800, 460);
+
+        var counter = new BoxContainer { Margin = new Thickness(10, 4), SeparationOverride = 12 };
+        if (trader is { } uid)
+        {
+            var portrait = new SpriteView
+            {
+                OverrideDirection = Direction.South,
+                SetSize = new(60, 60),
+                Scale = new(2, 2),
+                Stretch = SpriteView.StretchMode.Fill,
+            };
+            portrait.SetEntity(uid);
+            counter.AddChild(portrait);
+        }
+        var vendor = Column();
+        vendor.VerticalAlignment = VAlignment.Center;
+        vendor.SeparationOverride = 1;
+        vendor.AddChild(new Label
+        {
+            Text = panel.Title,
+            StyleClasses = { StyleBase.StyleClassLabelHeading },
+            FontColorOverride = Color.FromHex("#FFCD83"),
+        });
+        vendor.AddChild(new Label { Text = Loc.GetString("rmc-pve-armory-sell-hint") });
+        counter.AddChild(vendor);
+        var wallet = Column();
+        wallet.HorizontalExpand = false;
+        wallet.VerticalAlignment = VAlignment.Center;
+        wallet.SeparationOverride = 1;
+        _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        _heading.FontColorOverride = Color.FromHex("#FFCD83");
+        wallet.AddChild(_heading);
+        wallet.AddChild(_hands);
+        counter.AddChild(wallet);
+        _body.AddChild(new PanelContainer
+        {
+            PanelOverride = new StyleBoxFlat
+            {
+                BackgroundColor = Color.FromHex("#292B25"),
+                BorderColor = Color.FromHex("#D29D57"),
+                BorderThickness = new Thickness(4, 0, 0, 0),
+            },
+            Children = { counter },
+        });
+
+        var group = new ButtonGroup();
+        foreach (var department in new[] { "Оружие", "Боеприпасы", "Обвесы", "Снаряжение" })
+        {
+            var tab = new Button
+            {
+                Text = department,
+                Group = group,
+                Pressed = department == _department,
+                HorizontalExpand = true,
+                MinHeight = 34,
+            };
+            tab.Label.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+            tab.OnPressed += _ =>
+            {
+                _department = department;
+                ShowCategories();
+                FilterItems();
+            };
+            _departments.AddChild(tab);
+        }
+    }
+
+    private void BuildLayout(PvePanel panel, EntityUid? trader)
     {
         _heading.Orphan();
         if (panel.Service == PveService.Ops)
@@ -229,45 +303,36 @@ public sealed class PveTerminalWindow : DefaultWindow
             BuildBriefing();
             return;
         }
-        if (panel.Service is PveService.Gear or PveService.Arms or PveService.Ammo or PveService.Med)
+        if (panel.Service == PveService.Med)
         {
             SetWidth = Math.Clamp((Parent?.Width ?? 710f) - 20, 450, 690);
             MaxHeight = Math.Clamp((Parent?.Height ?? 460f) - 20, 320, 540);
         }
         var locker = panel.Service == PveService.Locker;
-        var shop = panel.Rows.Any(r => r.Length == 6);
-        var accent = panel.Service switch
-        {
-            PveService.Med => "#85E7BE",
-            PveService.Arms or PveService.Ammo or PveService.Mods or PveService.Gear => "#FFCD83",
-            PveService.Food => "#F1B493",
-            _ => "#8ADDEB",
-        };
-        _heading.FontColorOverride = Color.FromHex(accent);
-        _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
-        BoxContainer summary = shop ? new BoxContainer { SeparationOverride = 14 } : Column();
-        summary.Margin = new Thickness(10, 6);
-        summary.AddChild(_heading);
+        var shop = panel.Service is PveService.Arms or PveService.Food or PveService.Med;
         _briefing.HorizontalExpand = true;
-        if (shop)
-            summary.AddChild(_hands);
-        else
-            summary.AddChild(_briefing);
-        _body.AddChild(new PanelContainer
+        if (panel.Service is PveService.Liaison or PveService.Dispatcher)
         {
-            PanelOverride = new StyleBoxFlat
-            {
-                BackgroundColor = Color.FromHex("#182631"),
-                BorderColor = Color.FromHex(accent),
-                BorderThickness = new Thickness(3, 0, 0, 0),
-            },
-            Children = { summary },
-        });
+            SetWidth = 640;
+            var dialogue = Column();
+            dialogue.AddChild(_result);
+            dialogue.AddChild(Summary(panel.Service, false));
+            dialogue.AddChild(_actions);
+            _scroll.ReturnMeasure = true;
+            _scroll.AddChild(dialogue);
+            _body.AddChild(_scroll);
+            return;
+        }
+        if (panel.Service == PveService.Arms)
+            BuildArmory(panel, trader);
+        else
+            _body.AddChild(Summary(panel.Service, shop));
         if (panel.Service is PveService.Launch or PveService.Return)
             _body.AddChild(_manifest);
         if (shop || locker)
         {
-            _search.PlaceHolder = shop ? "Поиск по всем категориям" : "Найти в шкафу";
+            _search.PlaceHolder = shop ? Loc.GetString("rmc-pve-armory-search") : "Найти в шкафу";
+            _search.ToolTip = Loc.GetString("rmc-pve-armory-search-hint");
             _search.OnTextChanged += _ => FilterItems();
             _available.ToolTip = "Скрыть товары, на которые не хватает наличных";
             _available.OnToggled += _ => FilterItems();
@@ -279,11 +344,16 @@ public sealed class PveTerminalWindow : DefaultWindow
                 _search.GrabKeyboardFocus();
             };
             _filters.AddChild(_search);
+            if (panel.Service == PveService.Arms)
+                _filters.AddChild(_matches);
             _filters.AddChild(_clear);
             _filters.AddChild(_available);
             _body.AddChild(_filters);
+            if (panel.Service == PveService.Arms)
+                _body.AddChild(_departments);
             _body.AddChild(_tabs);
-            _body.AddChild(_matches);
+            if (panel.Service != PveService.Arms)
+                _body.AddChild(_matches);
         }
         _scroll.AddChild(_choices);
         _body.AddChild(_scroll);
@@ -291,13 +361,42 @@ public sealed class PveTerminalWindow : DefaultWindow
         _body.AddChild(_actions);
     }
 
-    public void Display(PvePanel panel)
+    private PanelContainer Summary(PveService service, bool shop)
+    {
+        var accent = service switch
+        {
+            PveService.Med => "#85E7BE",
+            PveService.Food => "#F1B493",
+            _ => "#8ADDEB",
+        };
+        _heading.FontColorOverride = Color.FromHex(accent);
+        _heading.AddStyleClass(StyleNano.StyleClassLabelKeyText);
+        BoxContainer summary = shop ? new BoxContainer { SeparationOverride = 14 } : Column();
+        summary.Margin = new Thickness(10, 6);
+        summary.AddChild(_heading);
+        if (shop)
+            summary.AddChild(_hands);
+        else
+            summary.AddChild(_briefing);
+        return new PanelContainer
+        {
+            PanelOverride = new StyleBoxFlat
+            {
+                BackgroundColor = Color.FromHex("#182631"),
+                BorderColor = Color.FromHex(accent),
+                BorderThickness = new Thickness(3, 0, 0, 0),
+            },
+            Children = { summary },
+        };
+    }
+
+    public void Display(PvePanel panel, EntityUid? trader = null)
     {
         var first = !Loaded;
         if (first)
         {
-            BuildLayout(panel);
-            Title = $"WAYPOINT   /   {panel.Title}";
+            BuildLayout(panel, trader);
+            Title = panel.Service == PveService.Arms ? Loc.GetString("rmc-pve-armory-title") : $"WAYPOINT   /   {panel.Title}";
         }
         if (_panel?.Heading != panel.Heading)
             _heading.Text = panel.Heading;
@@ -331,10 +430,10 @@ public sealed class PveTerminalWindow : DefaultWindow
 
         if (panel.Service == PveService.Locker)
             SetHeight = panel.Rows.Length == 1 ? 190 : Math.Min(420, 228 + 55 * (panel.Rows.Length - 1));
-        else if (first && panel.Rows.Any(r => r.Length == 6))
+        else if (first && panel.Service is PveService.Food or PveService.Med)
         {
             MinHeight = 320;
-            SetHeight = panel.Service == PveService.Mods ? 432 : panel.Rows.Length <= 2 ? 320 : MaxHeight;
+            SetHeight = panel.Rows.Length <= 2 ? 320 : MaxHeight;
         }
         else if (panel.Service is PveService.Launch or PveService.Return)
             SetHeight = Math.Min(438, 215 + 40 * panel.Rows.Length);
@@ -454,14 +553,15 @@ public sealed class PveTerminalWindow : DefaultWindow
         {
             var button = Order(row, row[0]);
             button.HorizontalExpand = true;
-            if (row[1] is "contract" or "launch" or "flight" or "ready" or "put" or "heal")
+            if (row[1] is "contract" or "launch" or "flight" or "ready" or "put" or "heal" or "submit")
                 button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
             if (row[1] == "sell")
             {
                 button.Label.Visible = false;
-                var caption = new RichTextLabel { HorizontalExpand = true };
-                caption.SetMessage(row[0]);
+                var caption = new RichTextLabel { HorizontalExpand = true, MouseFilter = MouseFilterMode.Ignore };
+                caption.SetMessage(row[0], Color.FromHex("#FFCD83"));
                 button.AddChild(caption);
+                button.ToolTip = Loc.GetString("rmc-pve-armory-sell");
             }
             if (row[1] is "ready" or "unready" or "leave")
                 main.AddChild(button);
@@ -471,24 +571,13 @@ public sealed class PveTerminalWindow : DefaultWindow
         if (main.ChildCount > 0)
             _actions.AddChild(main);
 
-        var categories = rows.Where(r => r.Length == 6).Select(r => r[5]).Distinct().ToArray();
-        if (!categories.SequenceEqual(_tabs.Children.OfType<Button>().Select(tab => tab.Text)))
+        if (_panel.Service is PveService.Liaison or PveService.Dispatcher)
         {
-            _tabs.RemoveAllChildren();
-            if (_category == null || !categories.Contains(_category))
-                _category = categories.FirstOrDefault();
-            var group = new ButtonGroup();
-            foreach (var category in categories)
-            {
-                var tab = new Button { Text = category, Group = group, Pressed = category == _category, HorizontalExpand = true };
-                tab.OnPressed += _ =>
-                {
-                    _category = category;
-                    FilterItems();
-                };
-                _tabs.AddChild(tab);
-            }
+            _scroll.SetScrollValue(default);
+            return;
         }
+        if (rows.Any(r => r.Length == 6))
+            ShowCategories();
         var entries = rows.Where(r => r.Length >= 4);
         if (_panel.Service == PveService.Locker)
             entries = entries.OrderBy(r => r[0]);
@@ -496,8 +585,11 @@ public sealed class PveTerminalWindow : DefaultWindow
         {
             var caption = row.Length == 4 ? "Забрать" : row[4] == "0" ? "Взять" : $"Купить  ${row[4]}";
             var button = Order(row, caption);
+            if (_panel.Service == PveService.Arms && !button.Disabled && row[4] != "0")
+                button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
             button.ToolTip = row.Length == 4 ? "Освободите активную руку" :
-                row[1] == "full" ? "Освободите руку" : button.Disabled ? "Недостаточно наличных" : "Нужна свободная рука";
+                row[1] == "full" ? "Освободите руку" : button.Disabled ? "Недостаточно наличных" :
+                row[4] == "0" ? Loc.GetString("rmc-pve-armory-free") : "Нужна свободная рука";
             var name = row.Length == 6 ? Loc.GetString($"pve-stock-{row[3]}") :
                 Loc.TryGetString($"pve-stock-{row[3]}", out var translated) ? translated : row[0];
             Control offer = button;
@@ -510,8 +602,7 @@ public sealed class PveTerminalWindow : DefaultWindow
                 stack.AddChild(Status($"Не хватает ${price - _panel.Balance}", false));
                 offer = stack;
             }
-            var details = row.Length == 6 && Loc.TryGetString($"pve-stock-{row[3]}.details", out var description)
-                ? description : null;
+            var details = row.Length == 6 ? Loc.GetString($"pve-stock-{row[3]}.details") : null;
             var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134, details);
             _items.Add((row, details == null ? name : $"{name} {details}", line));
             _choices.AddChild(line);
@@ -520,6 +611,37 @@ public sealed class PveTerminalWindow : DefaultWindow
         _scroll.Visible = _choices.ChildCount > 0;
         _actions.Visible = _actions.ChildCount > 0;
         FilterItems(resetScroll: false);
+    }
+
+    private void ShowCategories()
+    {
+        var prefix = _panel!.Service == PveService.Arms ? $"{_department}/" : "";
+        var categories = _panel.Rows.Where(r => r.Length == 6 && r[5].StartsWith(prefix, StringComparison.Ordinal))
+            .Select(r => r[5]).Distinct().ToArray();
+        var selected = _category != null && categories.Contains(_category);
+        if (selected && categories.SequenceEqual(_tabs.Children.OfType<Button>().Select(tab => prefix + tab.Text)))
+            return;
+
+        _tabs.RemoveAllChildren();
+        if (!selected)
+            _category = categories.FirstOrDefault(c => c == "Оружие/Винтовки") ?? categories.FirstOrDefault();
+        var group = new ButtonGroup();
+        foreach (var category in categories)
+        {
+            var tab = new Button
+            {
+                Text = category[prefix.Length..],
+                Group = group,
+                Pressed = category == _category,
+                HorizontalExpand = true,
+            };
+            tab.OnPressed += _ =>
+            {
+                _category = category;
+                FilterItems();
+            };
+            _tabs.AddChild(tab);
+        }
     }
 
     private void Section(string title) => _choices.AddChild(new Label
@@ -535,7 +657,8 @@ public sealed class PveTerminalWindow : DefaultWindow
         var query = _search.Text.Trim();
         _filters.Visible = _items.Count > 0;
         _clear.Visible = _search.Text.Length > 0 || _available.Pressed;
-        _tabs.Visible = _tabs.ChildCount > 1 && query.Length == 0;
+        _departments.Visible = query.Length == 0;
+        _tabs.Visible = (_tabs.ChildCount > 1 || _departments.ChildCount > 0) && query.Length == 0;
         var count = 0;
         foreach (var (row, searchText, line) in _items)
         {
@@ -543,6 +666,7 @@ public sealed class PveTerminalWindow : DefaultWindow
                 ? row.Length == 4 || row[5] == _category
                 : searchText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row[0].Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                  row[3].Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row.Length == 6 && row[5].Contains(query, StringComparison.OrdinalIgnoreCase));
             if (line.Visible)
                 count++;
@@ -591,6 +715,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         }
         else
         {
+            name.AddStyleClass(StyleNano.StyleClassLabelKeyText);
             name.SetMessage(text, Color.FromHex("#F4F7FA"));
             var description = new RichTextLabel { HorizontalExpand = true };
             description.SetMessage(details, Color.FromHex("#AEC4D4"));

@@ -535,7 +535,7 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    private enum Weapon { M1984, M54C, M63, M42, M54CE2, M96S, M4SPR, M83, M5ATL, M34T }
+    private enum Weapon { M1984, M54C, M63, M42, M54CE2, M96S, M4SPR, M83, M5ATL, M34, M34T }
 
     private static readonly (string Magazine, string Cartridge, int Capacity, Weapon Model)[] Loads =
     [
@@ -698,6 +698,9 @@ public sealed partial class PveStashSystem : EntitySystem
         fuel.MaxVolume == capacity && fuel.Volume >= 0 && fuel.Volume <= capacity &&
         fuel.GetTotalPrototypeQuantity(reagent) == fuel.Volume;
 
+    private bool ValidBattery(EntityUid item) =>
+        TryComp(item, out BatteryComponent? cell) && cell.MaxCharge == 1000 && cell.CurrentCharge is >= 0 and <= 1000;
+
     private bool Firearm(EntityUid gun, Weapon model)
     {
         var children = 0;
@@ -740,17 +743,19 @@ public sealed partial class PveStashSystem : EntitySystem
             var proto = MetaData(item).EntityPrototype?.ID;
             var valid = slot.ID switch
             {
-                "gun_magazine" when model == Weapon.M34T => proto == "RMCTankFlamerLarge" && LooseItem(item),
+                "gun_magazine" when model is Weapon.M34 or Weapon.M34T =>
+                    (proto == "RMCTankFlamer" || model == Weapon.M34T && proto == "RMCTankFlamerLarge") && LooseItem(item),
                 "gun_magazine" => Magazine(item, proto, model),
                 // A reload can leave a different round in the chamber.
                 "rmc_gun_chamber" => SafeRound(item) && Loads.Any(load => load.Model == model && load.Cartridge == proto),
                 "rmc-aslot-rail" when model == Weapon.M96S => proto == "RMCM96SIntegratedScope",
                 "rmc-aslot-rail" when model == Weapon.M83 => proto == "RMCAttachmentMagneticHarness",
-                "rmc-aslot-rail" when model == Weapon.M34T => proto is "RMCAttachmentMagneticHarness" or "RMCAttachmentRailFlashlight",
+                "rmc-aslot-rail" when model is Weapon.M34 or Weapon.M34T => proto is "RMCAttachmentMagneticHarness" or "RMCAttachmentRailFlashlight",
                 _ when model is Weapon.M5ATL or Weapon.M83 => false,
+                "rmc-aslot-underbarrel" when model == Weapon.M34 => proto == "RMCAttachmentUnderbarrelExtinguisher",
                 "rmc-aslot-underbarrel" when model == Weapon.M34T => proto == "RMCAttachmentUnderbarrelExtinguisherSpec",
                 "rmc-aslot-underbarrel" when model == Weapon.M96S => proto == "RMCAttachmentBipod",
-                _ when model is Weapon.M34T or Weapon.M96S => false,
+                _ when model is Weapon.M34 or Weapon.M34T or Weapon.M96S => false,
                 "rmc-aslot-rail" => proto switch
                 {
                     "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight" or "RMCAttachmentRailFlashlight" => true,
@@ -813,6 +818,8 @@ public sealed partial class PveStashSystem : EntitySystem
     private bool LooseItem(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
+        if (proto != null && PveRaidSystem.SalvagePrices.ContainsKey(proto))
+            return ItemChildren(item) == 0 && !EntityManager.IsQueuedForDeletion(item);
         switch (proto)
         {
             case "CMWeaponPistolM1984" or "CMWeaponPistolM1984Empty":
@@ -833,11 +840,17 @@ public sealed partial class PveStashSystem : EntitySystem
                 return Firearm(item, Weapon.M83);
             case "RMCWeaponLauncherM5ATL":
                 return Firearm(item, Weapon.M5ATL);
+            case "RMCWeaponFlamer":
+                return Firearm(item, Weapon.M34);
+            case "RMCTankFlamer":
+                return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmUT", 100);
+            case "PveWeldingFuel":
+                return ValidFuel(item, "Welder", "WeldingFuel", 80);
             case "RMCWeaponFlamerSpec":
                 return Firearm(item, Weapon.M34T);
             case "RMCTankFlamerLarge":
                 return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmUT", 250);
-            case "CMGrenadeHighExplosive":
+            case "CMGrenadeHighExplosive" or "CMGrenadeFrag":
                 return SafeRound(item);
             case "CMFoldingBarricade":
                 return ItemChildren(item) == 0 && TryComp(item, out StackComponent? walls) &&
@@ -850,10 +863,12 @@ public sealed partial class PveStashSystem : EntitySystem
                 return ItemChildren(item) == 1 && _containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) &&
                     actions.ContainedEntities is [var toggle] && MetaData(toggle).EntityPrototype?.ID == "RMCActionToggleWeldingGoggles" &&
                     HasComp<ActionComponent>(toggle) && ItemChildren(toggle) == 0;
+            case "PveDefibPack":
+                return ItemChildren(item) == 0 && ValidBattery(item);
             case "CMDefibrillator":
                 return ItemChildren(item) == 1 && _containers.TryGetContainer(item, "cell_slot", out var slot) &&
                     slot.ContainedEntities is [var cell] && MetaData(cell).EntityPrototype?.ID == "RMCPowerCell" &&
-                    ItemChildren(cell) == 0 && TryComp(cell, out RiggableComponent? rig) && !rig.IsRigged;
+                    ItemChildren(cell) == 0 && ValidBattery(cell) && TryComp(cell, out RiggableComponent? rig) && !rig.IsRigged;
             case "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft" or "CMHealthAnalyzer":
                 return ItemChildren(item) == 0;
         }

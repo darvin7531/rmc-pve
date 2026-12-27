@@ -231,6 +231,7 @@ public sealed partial class PveStagingTest
                     ("RMCPouchGeneralLarge", "CMGauze10"),
                     ("CMBeltMedical", "CMTraumaKit10"),
                     ("CMSatchelMarineIntel", "CMGauze10"),
+                    ("CMBackpackMarine", "PveSalvageLedger"),
                     ("CMBeltMarine", "CMMagazineRifleM54C"),
                     ("RMCPouchMagazine", "CMMagazinePistolM1984"),
                     ("RMCM276ShotgunShellLoadingRig", "CMShellShotgunSlugs"),
@@ -705,6 +706,7 @@ public sealed partial class PveStagingTest
             Assert.That(Controls(tabs).OfType<TabContainer>().First().GetTabVisible(1), Is.False);
             var save = Controls(tabs).OfType<Button>().Single(b => b.VisibleInTree && b.Text == "Сохранить");
             Assert.That(save.Disabled, Is.True, "Opening the editor must not change the character");
+            Assert.That(Controls(tabs).OfType<Button>().Any(b => b.VisibleInTree && b.Text == "Санитар Госпиталя"), Is.True);
             if (late)
             {
                 Button Choice(string text) => Controls(tabs).OfType<Button>().Single(b => b.Text == text);
@@ -1102,8 +1104,17 @@ public sealed partial class PveStagingTest
         var files = server.ResolveDependency<IResourceManager>().UserData;
         var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
         Assert.That(files.IsDir(directory), Is.False);
+        async Task<BoundUserInterface> Visit(string prototype, int offset = -1)
+        {
+            var terminal = FindItems(prototype, hubMap).First();
+            var xf = server.EntMan.GetComponent<TransformComponent>(terminal);
+            await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(pair.Player!.AttachedEntity!.Value,
+                new EntityCoordinates(xf.ParentUid, xf.LocalPosition.X, xf.LocalPosition.Y + offset)));
+            return await OpenPanel(terminal);
+        }
         if (!late)
         {
+            EntityUid tape = default, relay = default, extraTape = default;
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
             if (classes.Length > 0)
             {
@@ -1119,19 +1130,27 @@ public sealed partial class PveStagingTest
             {
                 var user = pair.Player!.AttachedEntity!.Value;
                 var deckHands = server.System<SharedHandsSystem>();
-                async Task<BoundUserInterface> Visit(string prototype, int offset = -1)
+                Assert.That(FindItems("PveArms", hubMap), Has.Length.EqualTo(1));
+                foreach (var removed in new[] { "PveAmmo", "PveMods", "PveGear" })
+                    Assert.That(FindItems(removed, hubMap), Is.Empty);
+                if (!assault)
                 {
-                    var terminal = FindItems(prototype, hubMap).First();
-                    var xf = server.EntMan.GetComponent<TransformComponent>(terminal);
-                    await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(user,
-                        new EntityCoordinates(xf.ParentUid, xf.LocalPosition.X, xf.LocalPosition.Y + offset)));
-                    return await OpenPanel(terminal);
+                    var liaison = await Visit("PveLiaison", -2);
+                    await Select(liaison, "job", "chip");
+                    await pair.Client.WaitAssertion(() => Click(Loc.GetString("pve-job-offer", ("pay", "$300"))));
+                    await pair.RunTicksSync(12);
+                    await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain(
+                        Loc.GetString("pve-job-active", ("title", Loc.GetString("pve-job-tape"))))));
+                    var dispatcher = await Visit("PveDispatcher", 2);
+                    await Select(dispatcher, "job", "relay");
+                    var journal = server.System<PveStashSystem>();
+                    Assert.That(journal.Accepted(pair.Player!.UserId.UserId, "personal-relay"), Is.True);
+                    Assert.That(journal.Accepted(peers[0].UserId.UserId, "personal-tape"), Is.False);
                 }
 
                 foreach (var (terminal, item, dy) in new[]
                          {
-                             ("PveGear", "CMBeltMarine", 2), ("PveArms", "RMCWeaponRifleM54CStripped", -2),
-                             ("PveFood", "CMMRE", -2), ("PveMed", "CMGauze10", -2), ("PveAmmo", "CMMagazineRifleM54C", -2),
+                             ("PveArms", "RMCWeaponRifleM54CStripped", -2), ("PveFood", "CMMRE", -2), ("PveMed", "CMGauze10", -2),
                          })
                 {
                     var panel = await Visit(terminal, dy);
@@ -1147,9 +1166,8 @@ public sealed partial class PveStagingTest
                         await pair.RunTicksSync(3);
                         await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Button>()
                             .Any(b => b.VisibleInTree && b.Text == "Купить  $900"), Is.True));
-                    }
-                    if (terminal == "PveGear")
-                    {
+                        await pair.Client.WaitAssertion(() => Click("Снаряжение"));
+                        await pair.RunTicksSync(3);
                         await pair.Client.WaitAssertion(() =>
                         {
                             var controls = Controls(PanelWindow().Contents).ToArray();
@@ -1169,6 +1187,20 @@ public sealed partial class PveStagingTest
                             search.SetText("", invokeEvent: true);
                             Assert.That(Offers(), Is.EqualTo(initial));
                         });
+                        await pair.Client.WaitAssertion(() => Click("Боеприпасы"));
+                        await pair.RunTicksSync(3);
+                        await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Button>()
+                            .Any(b => b.VisibleInTree && b.Text == "M54C" && b.Pressed), Is.True));
+                        foreach (var extra in new[] { "CMBeltMarine", "CMMagazineRifleM54C" })
+                        {
+                            await Select(panel, "issue", extra);
+                            await server.WaitAssertion(() =>
+                            {
+                                var issued = deckHands.GetActiveItem(user)!.Value;
+                                Assert.That(server.EntMan.GetComponent<MetaDataComponent>(issued).EntityPrototype?.ID, Is.EqualTo(extra));
+                                Assert.That(deckHands.TryDrop(user, issued), Is.True);
+                            });
+                        }
                     }
                     await Select(panel, "issue", "RMCSpaceCash1000");
                     Assert.That(deckHands.GetActiveItem(user), Is.Null, "Do not accept arbitrary prototypes");
@@ -1196,8 +1228,12 @@ public sealed partial class PveStagingTest
                 // Every paid item must be accepted back, never for more than it cost.
                 await server.WaitAssertion(() =>
                 {
-                    foreach (var (_, id, price) in PveRaidSystem.Supplies.Values.SelectMany(x => x).Where(x => x.Price > 0))
+                    foreach (var (_, id, price) in PveRaidSystem.Supplies.Values.SelectMany(x => x))
                     {
+                        Assert.That(Loc.TryGetString($"pve-stock-{id}", out _), Is.True, id);
+                        Assert.That(Loc.TryGetString($"pve-stock-{id}.details", out _), Is.True, id);
+                        if (price == 0)
+                            continue;
                         var goods = server.EntMan.SpawnEntity(id, server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
                         Assert.That(server.System<PveStashSystem>().Supported(goods), Is.True, id);
                         Assert.That(server.System<PveRaidSystem>().ResaleValue(goods), Is.InRange(1, price - 1), id);
@@ -1213,7 +1249,8 @@ public sealed partial class PveStagingTest
                     var kit = server.EntMan.SpawnEntity("CMFirstAidKitFilled", server.EntMan.GetComponent<TransformComponent>(user).Coordinates);
                     Assert.That(deckHands.TryPickup(user, kit), Is.True);
                 });
-                await Select(medic, "sell");
+                string ActiveSale(int price) => $"{server.EntMan.GetNetEntity(deckHands.GetActiveItem(user)!.Value)}:{price}";
+                await Select(medic, "sell", ActiveSale(500));
                 Assert.That(Cash(), Is.EqualTo(500));
                 await pair.Client.WaitAssertion(() => Click("Аптечки"));
                 await pair.RunTicksSync(4);
@@ -1231,7 +1268,9 @@ public sealed partial class PveStagingTest
                 await Select(medic, "issue", "CMFirstAidKitFilled");
                 Assert.That(Cash(), Is.EqualTo(500), "Do not sell on credit");
                 Assert.That(deckHands.EnumerateHeld(user).Count(), Is.EqualTo(1));
-                var mods = await Visit("PveMods", -2);
+                var mods = await Visit("PveArms", -2);
+                await pair.Client.WaitAssertion(() => Click("Обвесы"));
+                await pair.RunTicksSync(3);
                 var display = pair.Client.ResolveDependency<IConfigurationManager>();
                 var scale = display.GetCVar(Robust.Shared.CVars.DisplayUIScale);
                 foreach (var factor in new[] { 1f, 1.5f })
@@ -1295,7 +1334,9 @@ public sealed partial class PveStagingTest
                             break;
                     }
                 });
-                await Select(mods, "sell");
+                await Select(mods, "sell", "stale");
+                Assert.That(Cash(), Is.EqualTo(400));
+                await Select(mods, "sell", ActiveSale(50));
                 Assert.That(Cash(), Is.EqualTo(450));
                 // A second stack in the backpack can pay; the dropped one must stay intact.
                 await server.WaitPost(() =>
@@ -1317,7 +1358,9 @@ public sealed partial class PveStagingTest
                     Assert.That(Cash(), Is.EqualTo(350));
                     server.EntMan.DeleteEntity(Held("RMCAttachmentS5RedDotSight"));
                 });
-                await Visit("PveGear", 2);
+                await pair.RunTicksSync(38);
+                await pair.Client.WaitAssertion(() => Click("Снаряжение"));
+                await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() => Click("Подсумки"));
                 await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() =>
@@ -1325,8 +1368,8 @@ public sealed partial class PveStagingTest
                     var controls = Controls(PanelWindow().Contents).ToArray();
                     var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
                     Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(6));
-                    search.SetText("дробовик", invokeEvent: true);
-                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(2));
+                    search.SetText("RMCPouchShotgunLarge", invokeEvent: true);
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(1));
                     search.SetText("", invokeEvent: true);
                 });
                 await pair.Client.WaitAssertion(() => Click("Купить  $90"));
@@ -1529,6 +1572,8 @@ public sealed partial class PveStagingTest
                         CheckAisle(23, y);
                         CheckAisle(25, y);
                     }
+                    CheckAisle(4, 7);
+                    CheckAisle(11, 4);
                     CheckAisle(15, 14);
                     CheckAisle(33, 14);
                     for (var x = 22; x <= 26; x++)
@@ -1752,6 +1797,14 @@ public sealed partial class PveStagingTest
                     }
                     for (var x = 22; x <= 45; x++) Walkable(x, -29);
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
+                    foreach (var cell in PveRaidSystem.SalvageSites)
+                        Assert.That(reachable.Contains(cell), Is.True, $"No path to salvage at {cell}");
+                    foreach (var id in PveRaidSystem.SalvagePrices.Keys)
+                    {
+                        var finds = FindItems(id, root);
+                        Assert.That(finds, Has.Length.EqualTo(2), id);
+                        Assert.That(finds.All(uid => server.System<PveStashSystem>().Supported(uid)), Is.True, id);
+                    }
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Quest.ID, Is.EqualTo(contract));
                     Assert.That(FindItems("RMCPvEFlightLog", parallel), Has.Length.EqualTo(assault ? 1 : 0));
                     foreach (var def in catalog.EnumeratePrototypes<PveObjectivePrototype>())
@@ -1989,6 +2042,16 @@ public sealed partial class PveStagingTest
                 Assert.That(FindItems("RMCPvEFlightLog", root), Has.Length.EqualTo(contract == "free" || assault ? 0 : 1));
                 if (colony && !assault)
                 {
+                    var tapes = FindItems("PveSalvageTape", root);
+                    tape = tapes[0];
+                    extraTape = tapes[1];
+                    relay = FindItems("PveSalvageRelay", root).First();
+                    Assert.That(server.System<InventorySystem>().TryGetSlotEntity(team[0], "back", out var pack), Is.True);
+                    foreach (var find in new[] { tape, extraTape, relay })
+                    {
+                        transform.SetCoordinates(team[0], server.EntMan.GetComponent<TransformComponent>(find).Coordinates);
+                        Assert.That(server.System<StorageSystem>().PlayerInsertEntityInWorld(pack!.Value, team[0], find), Is.True);
+                    }
                     var original = FindItems("RMCPvEFlightLog", root).Single();
                     transform.SetCoordinates(team[0], server.EntMan.GetComponent<TransformComponent>(original).Coordinates);
                     Assert.That(server.System<SharedHandsSystem>().TryPickup(team[0], original), Is.True);
@@ -2154,6 +2217,56 @@ public sealed partial class PveStagingTest
                 Assert.That(raids.TryDeploy(team[0], out _), Is.False, "Confirm readiness again after returning");
                 Assert.That(raids.SquadOrder(team[0], ["contract", "sweep"]), Is.EqualTo(contract == "lv624"));
             });
+            if (contract == "lv624")
+            {
+                var buyer = team[0];
+                var hand = server.System<SharedHandsSystem>();
+                var journal = server.System<PveStashSystem>();
+                int Earnings() => journal.Cash(buyer).Sum(b => b.Comp.Count);
+                var initialCash = Earnings();
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(server.System<InventorySystem>().TryGetSlotEntity(buyer, "back", out var pack), Is.True);
+                    var inventory = server.EntMan.GetComponent<StorageComponent>(pack!.Value);
+                    foreach (var find in new[] { tape, extraTape, relay })
+                        Assert.That(inventory.StoredItems.ContainsKey(find), Is.True);
+                    Assert.That(hand.TryPickup(buyer, tape), Is.True);
+                });
+                var giver = await Visit("PveLiaison", -2);
+                var token = $"tape:{server.EntMan.GetNetEntity(tape)}";
+                await Select(giver, "submit", $"tape:{server.EntMan.GetNetEntity(extraTape)}");
+                Assert.That(hand.GetActiveItem(buyer), Is.EqualTo(tape));
+                await pair.Client.WaitAssertion(() => Click(Loc.GetString("pve-job-submit", ("pay", "$300"))));
+                await pair.RunTicksSync(12);
+                await Select(giver, "submit", token);
+                Assert.That(Earnings(), Is.EqualTo(initialCash + 300));
+                Assert.That(server.EntMan.EntityExists(tape), Is.False);
+                Assert.That(journal.Completed(leader.UserId.UserId, "personal-tape"), Is.True);
+                Assert.That(journal.Accepted(leader.UserId.UserId, "personal-relay"), Is.True);
+                await server.WaitAssertion(() =>
+                {
+                    foreach (var slotName in hand.EnumerateHands(buyer).ToArray())
+                    {
+                        hand.TrySetActiveHand(buyer, slotName);
+                        if (hand.GetActiveItem(buyer) == null)
+                            break;
+                    }
+                    Assert.That(hand.TryPickup(buyer, extraTape), Is.True);
+                });
+                var counter = await Visit("PveArms", -2);
+                var sale = $"{server.EntMan.GetNetEntity(extraTape)}:90";
+                await pair.Client.WaitAssertion(() =>
+                    Press(Controls(PanelWindow().Contents).OfType<Button>().Single(b =>
+                        b.VisibleInTree && b.Text?.StartsWith("Продать: кассета диспетчерской", StringComparison.OrdinalIgnoreCase) == true)));
+                await pair.RunTicksSync(12);
+                await Select(counter, "sell", sale);
+                Assert.That(Earnings(), Is.EqualTo(initialCash + 390));
+                Assert.That(server.EntMan.EntityExists(extraTape), Is.False);
+                Assert.That(server.EntMan.EntityExists(relay), Is.True);
+                TestContext.Out.WriteLine("PvE salvage: two tapes from one bag, $300 order + $90 sale, replay denied");
+                await pair.Client.WaitPost(() => PanelWindow().Close());
+                await pair.RunTicksSync(5);
+            }
             if (contract == "free")
                 await CheckSquadSuccession(pair, team);
             if (casualties)
@@ -2701,6 +2814,17 @@ public sealed partial class PveStagingTest
                 Assert.That(ticker.Preset?.ID, Is.EqualTo("RMCPvE"));
                 Assert.That(server.System<CMDistressSignalRuleSystem>().SelectedPlanetMapName, Is.Null);
             });
+            if (contract == "lv624")
+            {
+                var owner = pair.Player!.UserId.UserId;
+                var saved = server.System<PveStashSystem>();
+                Assert.That(saved.Completed(owner, "personal-tape"), Is.True);
+                Assert.That(saved.Accepted(owner, "personal-tape"), Is.False);
+                Assert.That(saved.Accepted(owner, "personal-relay"), Is.True);
+                var jobHistory = new ResPath($"/pve-quests/{owner:N}");
+                files.Delete(jobHistory / "personal-tape.dat");
+                files.Delete(jobHistory / "personal-relay.txt");
+            }
             if (late)
             {
                 var entry = files.DirectoryEntries(directory).Single(file => Path.GetFileNameWithoutExtension(file) != kitId);

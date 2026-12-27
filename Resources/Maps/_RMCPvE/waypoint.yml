@@ -5,7 +5,7 @@ meta:
   forkId: ""
   forkVersion: ""
   time: 11/20/2026 08:01:40
-  entityCount: 1117
+  entityCount: 1118
 maps:
 - 1
 grids:
@@ -1381,12 +1381,12 @@ entities:
   - uid: 137
     components:
     - type: Transform
-      pos: 2.5,9.5
+      pos: 8.5,2.5
       parent: 2
   - uid: 99
     components:
     - type: Transform
-      pos: 5.5,9.5
+      pos: 9.5,2.5
       parent: 2
   - uid: 100
     components:
@@ -1666,8 +1666,11 @@ entities:
     - type: Transform
       pos: 13.5,20.5
       parent: 2
-- proto: CMTableReinforcedRequisition
-  entities:
+  - uid: 179
+    components:
+    - type: Transform
+      pos: 2.5,8.5
+      parent: 2
   - uid: 460
     components:
     - type: Transform
@@ -1683,6 +1686,8 @@ entities:
     - type: Transform
       pos: 5.5,8.5
       parent: 2
+- proto: CMTableReinforcedRequisition
+  entities:
   - uid: 463
     components:
     - type: Transform
@@ -1802,11 +1807,6 @@ entities:
     components:
     - type: Transform
       pos: 5.5,3.5
-      parent: 2
-  - uid: 179
-    components:
-    - type: Transform
-      pos: 2.5,8.5
       parent: 2
 - proto: CMTableWooden
   entities:
@@ -4421,21 +4421,21 @@ entities:
     - type: Transform
       pos: 13.5,9.5
       parent: 2
-- proto: PveAmmo
+- proto: PveArmsDisplay
   entities:
   - uid: 455
     components:
     - type: Transform
       pos: 11.5,9.5
       parent: 2
-- proto: PveMods
+- proto: PveLiaison
   entities:
   - uid: 456
     components:
     - type: Transform
-      pos: 9.5,9.5
+      pos: 4.5,9.5
       parent: 2
-- proto: PveGear
+- proto: PveDispatcher
   entities:
   - uid: 457
     components:
@@ -5167,12 +5167,12 @@ entities:
   - uid: 621
     components:
     - type: Transform
-      pos: 3.5,9.5
+      pos: 8.5,9.5
       parent: 2
   - uid: 622
     components:
     - type: Transform
-      pos: 4.5,9.5
+      pos: 9.5,9.5
       parent: 2
 - proto: CMSemioticOne
   entities:
@@ -5355,6 +5355,13 @@ entities:
     - type: Transform
       pos: 75.5,30.5
       parent: 2
+- proto: RMCPersonalDesktop
+  entities:
+  - uid: 1128
+    components:
+    - type: Transform
+      pos: 3.5,8.5
+      parent: 2
 - proto: RMCPropComputerLarge
   entities:
   - uid: 653
@@ -5384,12 +5391,12 @@ entities:
   - uid: 657
     components:
     - type: Transform
-      pos: 1.5,9.5
+      pos: 1.5,2.5
       parent: 2
   - uid: 658
     components:
     - type: Transform
-      pos: 1.5,8.5
+      pos: 10.5,9.5
       parent: 2
 - proto: RMCCrateAmmo
   entities:
@@ -5568,7 +5575,7 @@ entities:
   - uid: 683
     components:
     - type: Transform
-      pos: 8.5,2.5
+      pos: 5.5,9.5
       parent: 2
   - uid: 684
     components:
@@ -5776,7 +5783,7 @@ entities:
   - uid: 703
     components:
     - type: Transform
-      pos: 1.5,2.5
+      pos: 2.5,9.5
       parent: 2
   - uid: 947
     components:
@@ -5805,19 +5812,19 @@ entities:
     - type: Transform
       pos: 1.5,18.5
       parent: 2
-- proto: CMPosterProperLifting
+- proto: RMCCalendarWeYa
   entities:
   - uid: 705
     components:
     - type: Transform
-      pos: 14.5,11.5
+      pos: 2.5,11.5
       parent: 2
 - proto: CMPosterAssaultRifle
   entities:
   - uid: 706
     components:
     - type: Transform
-      pos: 2.5,11.5
+      pos: 14.5,11.5
       parent: 2
 - proto: CMPosterUNMC
   entities:

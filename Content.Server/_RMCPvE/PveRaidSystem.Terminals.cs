@@ -45,7 +45,8 @@ public sealed partial class PveRaidSystem
             ("Разведчик", "WeaponRifleM4SPRCustom", 750),
             ("Гренадёр", "WeaponLauncherM83", 1100),
             ("Подрывник", "RMCWeaponLauncherM5ATL", 1200),
-            ("Огнемётчик", "RMCWeaponFlamerSpec", 850),
+            ("Огнемёты", "RMCWeaponFlamer", 600),
+            ("Огнемёты", "RMCWeaponFlamerSpec", 850),
         ],
         [PveService.Ammo] =
         [
@@ -65,9 +66,12 @@ public sealed partial class PveRaidSystem
             ("M54CE2", "CMMagazineRifleM54CE2", 180),
             ("Снайпер", "CMMagazineSniperM96S", 150),
             ("Разведчик", "RMCMagazineRifleM4SPRA19", 100),
-            ("Гренадёр", "CMGrenadeHighExplosive", 80),
+            ("Гранаты", "CMGrenadeFrag", 80),
+            ("Гранаты", "CMGrenadeHighExplosive", 80),
             ("Подрывник", "RMCRocket84mm", 240),
-            ("Огнемётчик", "RMCTankFlamerLarge", 200),
+            ("Топливо", "RMCTankFlamer", 80),
+            ("Топливо", "RMCTankFlamerLarge", 200),
+            ("Топливо", "PveWeldingFuel", 64),
         ],
         [PveService.Mods] =
         [
@@ -92,6 +96,7 @@ public sealed partial class PveRaidSystem
             ("Подствольные", "RMCAttachmentU1GrenadeLauncher", 400),
             ("Подствольные", "RMCAttachmentU7UnderbarrelShotgun", 350),
             ("Подствольные", "RMCAttachmentMiniFlamethrower", 350),
+            ("Подствольные", "RMCAttachmentUnderbarrelExtinguisher", 100),
             ("Приклады", "RMCAttachmentM54CStockCollapsible", 80),
             ("Приклады", "RMCAttachmentM54CStockSolid", 80),
             ("Приклады", "RMCAttachmentM63StockCollapsible", 80),
@@ -140,6 +145,7 @@ public sealed partial class PveRaidSystem
             ("Медик", "CMSurgicalLine", 200),
             ("Медик", "CMSynthGraft", 200),
             ("Медик", "CMDefibrillator", 500),
+            ("Питание приборов", "PveDefibPack", 100),
         ],
     };
 
@@ -176,12 +182,33 @@ public sealed partial class PveRaidSystem
         if (TryComp(item, out StackComponent? bills) && bills.StackTypeId == "Dollar")
             return bills.Count;
         var id = MetaData(item).EntityPrototype?.ID;
+        if (id != null && SalvagePrices.TryGetValue(id, out var salvage))
+            return salvage;
         var value = id == null ? 0 : Prices.GetValueOrDefault(id) / 2;
         if (id == "CMFoldingBarricade")
             value *= _stacks.GetCount(item);
-        else if (id == "RMCTankFlamerLarge")
-            value = _solutions.TryGetSolution(item, "rmc_flamer_tank", out _, out var tank)
-                ? value * tank.GetTotalPrototypeQuantity("RMCNapalmUT").Int() / 250 : 0;
+        else if (id == "RMCWeaponFlamer")
+            value -= Prices["RMCTankFlamer"] / 2; // The included tank is valued as a child below.
+        else if (id is "RMCTankFlamer" or "RMCTankFlamerLarge" or "PveWeldingFuel" or
+                 "RMCWelderIndustrialHighCapacity" or "RMCAttachmentMiniFlamethrower")
+        {
+            var welding = id is "PveWeldingFuel" or "RMCWelderIndustrialHighCapacity";
+            if (!_solutions.TryGetSolution(item, welding ? "Welder" : "rmc_flamer_tank", out _, out var fuel))
+                return 0;
+            // Pay the same rate per unit in the tool and in its refill.
+            var refill = welding ? "PveWeldingFuel" : "RMCTankFlamer";
+            var capacity = welding ? 80 : 100;
+            var empty = id is "RMCAttachmentMiniFlamethrower" or "RMCWelderIndustrialHighCapacity"
+                ? value - Prices[refill] / 2 * fuel.MaxVolume.Int() / capacity : 0;
+            value = empty + (fuel.Volume * (Prices[refill] / 2)).Int() / capacity;
+        }
+        else if (id is "CMDefibrillator" or "PveDefibPack")
+        {
+            var charge = new Content.Server.Power.Components.GetChargeEvent();
+            RaiseLocalEvent(item, ref charge);
+            var pack = Prices["PveDefibPack"] / 2;
+            value = value - pack + (int) (pack * charge.CurrentCharge / 1000);
+        }
         else if (id is "WeaponLauncherM83" or "RMCWeaponLauncherM5ATL")
         {
             // Factory rounds are counters. Reloaded rounds are physical children, valued below.
@@ -205,22 +232,41 @@ public sealed partial class PveRaidSystem
         return value;
     }
 
+    // Keep the original stock groups for pricing and weapon validation, but serve them at a single counter.
+    private static readonly (string Category, string Id, int Price)[] Outfitter =
+        new[] { PveService.Arms, PveService.Ammo, PveService.Mods, PveService.Gear }
+            .SelectMany(group => Supplies[group].Select(entry =>
+            {
+                var section = group switch
+                {
+                    PveService.Arms => "Оружие",
+                    PveService.Ammo => "Боеприпасы",
+                    PveService.Mods => "Обвесы",
+                    _ => "Снаряжение",
+                };
+                return ($"{section}/{entry.Category}", entry.Id, entry.Price);
+            })).ToArray();
+
+    private static (string Category, string Id, int Price)[] Stock(PveService service) =>
+        service == PveService.Arms ? Outfitter : Supplies[service];
+
     private bool CanBuy(EntityUid user, string prototype) =>
         PveClassEquipment.RequiredTraining(prototype) is not { } required ||
         TryComp(user, out PveClassComponent? assigned) && assigned.Training == required;
 
     internal bool Buy(EntityUid user, PveService service, string prototype)
     {
-        var offer = Supplies[service].FirstOrDefault(s => s.Id == prototype);
+        var offer = Stock(service).FirstOrDefault(s => s.Id == prototype);
         if (offer.Id == null || !CanBuy(user, offer.Id))
             return false;
 
-        var cash = _stash.Cash(user);
-        if (cash.Sum(c => (long) c.Comp.Count) < offer.Price)
+        if (_stash.Cash(user).Sum(c => (long) c.Comp.Count) < offer.Price)
             return false;
 
         var item = Spawn(prototype, Transform(user).Coordinates);
-        if (!_hands.TryPickupAnyHand(user, item) || !CanBuy(user, offer.Id))
+        var pickedUp = _hands.TryPickupAnyHand(user, item);
+        var cash = _stash.Cash(user);
+        if (!pickedUp || !CanBuy(user, offer.Id) || cash.Sum(c => (long) c.Comp.Count) < offer.Price)
         {
             Del(item);
             return false;
@@ -229,6 +275,8 @@ public sealed partial class PveRaidSystem
         var due = offer.Price;
         foreach (var bills in cash)
         {
+            if (due == 0)
+                break;
             var paid = Math.Min(due, bills.Comp.Count);
             _stacks.SetCount(bills, bills.Comp.Count - paid, bills.Comp);
             due -= paid;
@@ -236,19 +284,35 @@ public sealed partial class PveRaidSystem
         return true;
     }
 
-    private int Sell(EntityUid user, PveService service)
+    private int Quote(EntityUid item, PveService service)
     {
-        if (_hands.GetActiveItem(user) is not { } item || !_hands.CanDrop(user, item) || !_stash.Supported(item) ||
-            Supplies[service].All(s => s.Id != MetaData(item).EntityPrototype?.ID))
+        if (!_stash.Supported(item) || MetaData(item).EntityPrototype is not { } proto)
+            return 0;
+        if (SalvagePrices.TryGetValue(proto.ID, out var cash))
+            return service == PveService.Arms ? cash : 0;
+        return Stock(service).Any(s => s.Id == proto.ID) ? ResaleValue(item) : 0;
+    }
+
+    private string SaleToken(EntityUid item, int amount) => $"{GetNetEntity(item)}:{amount}";
+
+    private int Sell(EntityUid user, PveService service, string token)
+    {
+        if (_hands.GetActiveItem(user) is not { } item || !_hands.CanDrop(user, item) ||
+            _hands.GetActiveItem(user) != item || TerminatingOrDeleted(item))
             return 0;
 
-        var value = ResaleValue(item);
-        if (value <= 0)
+        var value = Quote(item, service);
+        if (value <= 0 || token != SaleToken(item, value))
             return 0;
 
+        PayForItem(user, item, value);
+        return value;
+    }
+
+    private void PayForItem(EntityUid user, EntityUid item, int value)
+    {
         Del(item);
         _stacks.TryMergeToHands(_stacks.Spawn(value, "Dollar", Transform(user).Coordinates), user);
-        return value;
     }
 
     private void OnSelect(Entity<PveTerminalComponent> ent, ref PveSelect msg)
@@ -420,6 +484,10 @@ public sealed partial class PveRaidSystem
                 if (aboard && squad == null)
                     Add($"Выбрать: {Loc.GetString(QuickQuest.Name)}", "contract", QuickQuest.ID);
                 break;
+            case PveService.Liaison:
+            case PveService.Dispatcher:
+                ShowJob(user, actor.PlayerSession.UserId.UserId, service, action, value, Add, out heading, out brief, out result);
+                break;
             default:
                 if (service == PveService.Med)
                 {
@@ -437,18 +505,20 @@ public sealed partial class PveRaidSystem
                         "Проверьте баланс и освободите руку.";
                 else if (action == "sell")
                 {
-                    var paid = Sell(user, service);
+                    var paid = Sell(user, service, value);
                     result = paid > 0 ? $"Продано за ${paid}" : "Этот предмет здесь не купят.";
                 }
                 balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
                 heading = $"Наличные: ${balance}";
                 var full = _hands.CountFreeHands(user) == 0;
                 brief = full ? "Руки заняты" : "Можно брать снаряжение";
-                if (_hands.GetActiveItem(user) is { } offered && _stash.Supported(offered) &&
-                    MetaData(offered).EntityPrototype is { } offeredType && Supplies[service].Any(s => s.Id == offeredType.ID) &&
-                    ResaleValue(offered) is > 0 and var worth)
-                    Add($"Продать: {Loc.GetString($"pve-stock-{offeredType.ID}")} за ${worth}", "sell");
-                foreach (var (category, id, price) in Supplies[service])
+                if (_hands.GetActiveItem(user) is { } offered && Quote(offered, service) is > 0 and var worth)
+                {
+                    var id = MetaData(offered).EntityPrototype!.ID;
+                    var label = SalvagePrices.ContainsKey(id) ? Name(offered) : Loc.GetString($"pve-stock-{id}");
+                    Add($"Продать: {label} за ${worth}", "sell", SaleToken(offered, worth));
+                }
+                foreach (var (category, id, price) in Stock(service))
                 {
                     if (CanBuy(user, id))
                         rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance < price ? "" : full ? "full" : "issue", id, id, price.ToString(), category]);
