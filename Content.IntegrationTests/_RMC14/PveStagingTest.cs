@@ -2342,7 +2342,7 @@ public sealed class PveStagingTest
                 foreach (var (order, amount) in new (string, int)[]
                          {
                              ("tags", 500), ("recorder", 550), ("hunt", 450), ("armor", 750), ("power", 500),
-                             ("relay", 1100), ("broadcast", 1000), ("flora", 450), ("tissue", 650), ("supply", 400),
+                             ("relay", 1100), ("flora", 450), ("tissue", 650), ("supply", 400), ("broadcast", 1150),
                          })
                 {
                     TestContext.Out.WriteLine($"PvE deploying: {order}");
@@ -2456,7 +2456,7 @@ public sealed class PveStagingTest
                             Assert.That(air.Started, Is.Not.Null);
                             Assert.That(air.Definition.Seconds, Is.EqualTo(120));
                         });
-                        // Clear the patrol, then fight each wave before advancing the transmission clock.
+                        // Clearing the initial patrol also earns the $150 spitter bonus.
                         await server.WaitPost(() =>
                         {
                             foreach (var patrol in mission.Patrols)
@@ -2482,6 +2482,7 @@ public sealed class PveStagingTest
                             await pair.RunTicksSync(6);
                             Assert.That(air.Count, Is.EqualTo(elapsed == 120 ? 1 : 0));
                         }
+                        Assert.That(mission.Objectives.Single(g => g.Definition.ID == "Acid").Count, Is.EqualTo(1));
                         Assert.That(air.Waves, Is.EqualTo(3));
                         Assert.That(air.Count, Is.EqualTo(1));
                     }
