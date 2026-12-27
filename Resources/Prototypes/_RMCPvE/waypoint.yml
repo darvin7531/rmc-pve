@@ -178,7 +178,7 @@
   parent: PveTrader
   id: PveArms
   name: Марк «Седой» Рудин, торговец
-  description: Седой снаряжает наёмников, откликнувшихся на сигнал бедствия Waypoint. Продаёт и скупает оружие, патроны, обвесы и экипировку.
+  description: Седой снаряжает наёмников, откликнувшихся на сигнал Waypoint. Покупает добычу с LV-624. Возьмите предмет в активную руку и откройте лавку через меню правой кнопки.
   components:
   - type: PveTerminal
     service: Arms
@@ -252,8 +252,8 @@
 - type: entity
   parent: PveTrader
   id: PveLiaison
-  name: Ирина Вейл, корпоративный связной Ве-Я
-  description: Ве-Я покупает данные с колонии. Чтобы посмотреть контракты, нажмите на Ирину свободной рукой.
+  name: Ирина Вейл · Ве-Я
+  description: Корпоративный связной Ве-Я. Покупает данные с колонии. Чтобы посмотреть контракты, нажмите на Ирину свободной рукой.
   components:
   - type: PveTerminal
     service: Liaison
@@ -306,7 +306,7 @@
 - type: entity
   parent: PveTrader
   id: PveDispatcher
-  name: Лев Орлов, диспетчер Waypoint
+  name: Лев Орлов · диспетчер
   description: Лев ищет запчасти для ремонта Waypoint. Чтобы посмотреть контракты на доставку, нажмите на него свободной рукой.
   components:
   - type: PveTerminal

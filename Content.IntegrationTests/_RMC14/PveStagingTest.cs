@@ -1213,6 +1213,8 @@ public sealed partial class PveStagingTest
                         Assert.That(server.EntMan.GetComponent<MetaDataComponent>(held).EntityPrototype?.ID, Is.EqualTo(item));
                         Assert.That(deckHands.TryDrop(user, held), Is.True);
                     });
+                    await pair.Client.WaitPost(() => PanelWindow().Close());
+                    await pair.RunTicksSync(5);
                 }
                 await server.WaitAssertion(() =>
                 {
