@@ -1106,6 +1106,13 @@ public sealed partial class PveStagingTest
         Assert.That(files.IsDir(directory), Is.False);
         async Task<BoundUserInterface> Visit(string prototype, int offset = -1)
         {
+            // Drain the previous counter's network messages before teleporting out of UI range.
+            await pair.Client.WaitPost(() =>
+            {
+                foreach (var window in windows.WindowRoot.Children.OfType<Content.Client._RMCPvE.PveTerminalWindow>().ToArray())
+                    window.Close();
+            });
+            await pair.RunTicksSync(5);
             var terminal = FindItems(prototype, hubMap).First();
             var xf = server.EntMan.GetComponent<TransformComponent>(terminal);
             await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(pair.Player!.AttachedEntity!.Value,
@@ -1213,8 +1220,6 @@ public sealed partial class PveStagingTest
                         Assert.That(server.EntMan.GetComponent<MetaDataComponent>(held).EntityPrototype?.ID, Is.EqualTo(item));
                         Assert.That(deckHands.TryDrop(user, held), Is.True);
                     });
-                    await pair.Client.WaitPost(() => PanelWindow().Close());
-                    await pair.RunTicksSync(5);
                 }
                 await server.WaitAssertion(() =>
                 {
