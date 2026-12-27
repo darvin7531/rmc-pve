@@ -5056,6 +5056,8 @@ entities:
     - type: Transform
       pos: 78.5,17.5
       parent: 2
+- proto: PveWaypointWideLight
+  entities:
   - uid: 1132
     components:
     - type: Transform

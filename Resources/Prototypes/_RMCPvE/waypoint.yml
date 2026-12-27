@@ -161,6 +161,16 @@
     energy: 0.85
 
 - type: entity
+  parent: PveWaypointWallLight
+  id: PveWaypointWideLight
+  suffix: Зимнее крыло
+  components:
+  - type: PointLight
+    radius: 10
+    falloff: 2.4
+    energy: 1.15
+
+- type: entity
   abstract: true
   parent: BaseStructure
   id: PveTrader

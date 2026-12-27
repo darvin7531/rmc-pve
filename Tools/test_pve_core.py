@@ -34,6 +34,8 @@ for group in waypoint['entities']:
     name = group['proto']
     if not name:
         continue
+    if name == 'PveWaypointWideLight':
+        name = 'PveWaypointWallLight'
     for entity in group['entities']:
         tr = next(c for c in entity['components'] if c['type'] == 'Transform')
         x, y = map(float, tr['pos'].split(','))

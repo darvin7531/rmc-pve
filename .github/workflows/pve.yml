@@ -15,7 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
           submodules: recursive
           persist-credentials: false
       - name: Check profile and engine revision
@@ -45,12 +44,12 @@ jobs:
                       if (Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Player.IPlayerManager>().LocalEntity is not { } player) return;
                       var em = Robust.Shared.IoC.IoCManager.Resolve<Robust.Shared.GameObjects.IEntityManager>();
                       var tr = em.GetComponent<Robust.Shared.GameObjects.TransformComponent>(player);
-                      (int, int)[] places = [(7, 6), (52, 24), (63, 21), (74, 24), (63, 14), (55, 7), (70, 7)];
-                      string[] names = ["West", "Arcade", "Tree", "Library", "Hall", "Cafe", "Garden"];
+                      (int, int)[] places = [(7, 6), (40, 7), (40, 14), (52, 24), (63, 21), (74, 24), (63, 14), (55, 7), (70, 7)];
+                      string[] names = ["West", "Mess", "Passage", "Arcade", "Tree", "Library", "Hall", "Cafe", "Garden"];
                       var index = System.Array.IndexOf(places, ((int)tr.LocalPosition.X, (int)tr.LocalPosition.Y));
                       if (index < 0) return;
                       if (_last != index) { _last = index; _seen = 0; }
-                      if (++_seen == 14) _logManager.GetSawmill("capture").Info("CAPTURE_" + names[index]);
+                      if (++_seen == 19) _logManager.GetSawmill("capture").Info("CAPTURE_" + names[index]);
                       if (_seen == 45 && index == places.Length - 1) _gameController.Shutdown("Captured");
                   }
                   public override void Update(""")
@@ -63,11 +62,11 @@ jobs:
               private TimeSpan _visit;
               private void Visit()
               {
-                  (int X, int Y)[] places = [(7, 6), (52, 24), (63, 21), (74, 24), (63, 14), (55, 7), (70, 7)];
+                  (int X, int Y)[] places = [(7, 6), (40, 7), (40, 14), (52, 24), (63, 21), (74, 24), (63, 14), (55, 7), (70, 7)];
                   if (_place >= places.Length || !Exists(_tourist) || _timing.CurTime < _visit) return;
                   var (x, y) = places[_place++];
                   _transform.SetCoordinates(_tourist, new EntityCoordinates(Transform(_tourist).ParentUid, x + 0.5f, y + 0.5f));
-                  _visit = _timing.CurTime + TimeSpan.FromSeconds(5);
+                  _visit = _timing.CurTime + TimeSpan.FromSeconds(_place == 1 ? 14 : 6);
               }
               public override void Update(float frameTime)''').replace('var refresh = _timing.CurTime >= _nextBriefing;', 'Visit(); var refresh = _timing.CurTime >= _nextBriefing;')
           p.write_text(text)
@@ -79,11 +78,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/screens"
           export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
           if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
-          git show HEAD~2:Resources/Maps/_RMCPvE/waypoint.yml > "$RUNNER_TEMP/old.yml"
-          cp Resources/Maps/_RMCPvE/waypoint.yml "$RUNNER_TEMP/new.yml"
-          for phase in old new; do
-          export phase
-          cp "$RUNNER_TEMP/$phase.yml" Resources/Maps/_RMCPvE/waypoint.yml
           dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=24 --cvar game.new_to_job_popup_enabled=false > "$RUNNER_TEMP/boot.log" 2>&1 &
           host=$!
           trap 'kill "$host" || true; tail -25 "$RUNNER_TEMP/boot.log"' EXIT
@@ -97,17 +91,13 @@ jobs:
           dotnet RobustToolbox/bin/Client/Robust.Client.dll --connect --connect-address ss14://127.0.0.1:1212 --username Marine${1/./} --cvar display.uiScale=$1 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
             printf '%s\n' "$line"
             if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
-              import -window root "$RUNNER_TEMP/screens/$phase-${BASH_REMATCH[1]}-$1.png"
+              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}-$1.png"
             fi
           done
           SH
           for scale in 1; do
             timeout 160 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
-            test -f "$RUNNER_TEMP/screens/$phase-Garden-$scale.png"
-          done
-          kill "$host" || true
-          wait "$host" || true
-          trap - EXIT
+            test -f "$RUNNER_TEMP/screens/Garden-$scale.png"
           done
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1692,7 +1692,9 @@ public sealed partial class PveStagingTest
                         Assert.That(server.EntMan.HasComponent<Content.Server.Storage.Components.SpawnItemsOnUseComponent>(decoration), Is.False);
                         Assert.That(server.EntMan.HasComponent<Content.Shared.Item.ItemComponent>(decoration), Is.False);
                     }
-                    foreach (var lamp in FindItems("PveWaypointWallLight", hubMap))
+                    var winterLights = FindItems("PveWaypointWideLight", hubMap);
+                    Assert.That(winterLights, Is.Not.Empty);
+                    foreach (var lamp in FindItems("PveWaypointWallLight", hubMap).Concat(winterLights))
                     {
                         var mount = server.EntMan.GetComponent<TransformComponent>(lamp);
                         var light = server.EntMan.GetComponent<Robust.Server.GameObjects.PointLightComponent>(lamp);
