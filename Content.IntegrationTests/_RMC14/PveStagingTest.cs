@@ -2392,8 +2392,10 @@ public sealed class PveStagingTest
                                 }
                                 else if (issued is { } remote)
                                 {
+                                    var beforeUse = (goal.Count, goal.Items.Count, goal.Started);
                                     interact.InteractUsing(user, remote, target, spot);
-                                    Assert.That(goal.Count == 0 && goal.Items.Count == 0 && goal.Started == null, Is.True, order);
+                                    Assert.That((goal.Count, goal.Items.Count, goal.Started), Is.EqualTo(beforeUse),
+                                        $"A remote interaction changed {order}");
                                 }
                                 var side = def.Kind is PveObjectiveKind.Relay or PveObjectiveKind.Defend ? 1 : -1;
                                 transform.SetCoordinates(user, spot.Offset(new System.Numerics.Vector2(0, side)));
@@ -2411,6 +2413,12 @@ public sealed class PveStagingTest
                                     interact.InteractUsing(user, used, target, spot);
                                 else
                                     interact.InteractHand(user, target);
+                                if (def.Kind == PveObjectiveKind.Recover)
+                                {
+                                    var collected = goal.Items.Count;
+                                    interact.InteractUsing(user, issued!.Value, target, spot);
+                                    Assert.That(goal.Items.Count, Is.EqualTo(collected), "A site may only yield one sample");
+                                }
                                 if (order == "relay")
                                 {
                                     Assert.That(goal.Started, Is.Not.Null);
