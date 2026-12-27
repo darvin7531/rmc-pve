@@ -25,7 +25,7 @@
                     </BoxContainer>
                 </PanelContainer>
                 <BoxContainer Orientation="Vertical" Margin="0 8">
-                    <RichTextLabel Text="{Loc rmc-squad-info-fireteams}" StyleClasses="SectionHeader" />
+                    <RichTextLabel Name="FireteamsLabel" Text="{Loc rmc-squad-info-fireteams}" StyleClasses="SectionHeader" />
                     <ui:BlueHorizontalSeparator />
                     <BoxContainer Name="FireteamsContainer" Access="Public" Orientation="Vertical" Margin="0 8 0 0" />
                     <BoxContainer Name="UnassignedContainer" Access="Public" Orientation="Vertical" Margin="8 0 0 0" />

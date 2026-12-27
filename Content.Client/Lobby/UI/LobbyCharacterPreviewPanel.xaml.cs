@@ -15,6 +15,7 @@ public sealed partial class LobbyCharacterPreviewPanel : Control
     public Button CharacterSetupButton => CharacterSetup;
 
     private EntityUid? _previewDummy;
+    private bool _waypoint;
 
     public LobbyCharacterPreviewPanel()
     {
@@ -24,6 +25,8 @@ public sealed partial class LobbyCharacterPreviewPanel : Control
 
     public void SetWaypoint(bool active)
     {
+        _waypoint = active;
+        Summary.Align = active ? Label.AlignMode.Center : Label.AlignMode.Left;
         Header.Text = Loc.GetString(active ? "rmc-pve-character" : "lobby-character-preview-panel-header");
         CharacterSetup.Text = Loc.GetString(active ? "rmc-pve-customize" : "lobby-character-preview-panel-character-setup-button");
         Unloaded.Text = Loc.GetString(active ? "rmc-pve-loading" : "lobby-character-preview-panel-unloaded-preferences-label");
@@ -54,7 +57,7 @@ public sealed partial class LobbyCharacterPreviewPanel : Control
         {
             OverrideDirection = Direction.South,
             Scale = new Vector2(4f, 4f),
-            MaxSize = new Vector2(112, 112),
+            MaxSize = new Vector2(_waypoint ? 84 : 112),
             Stretch = SpriteView.StretchMode.Fill,
         };
         spriteView.SetEntity(uid);

@@ -1,0 +1,11 @@
+rmc-pve-class-heading = Класс
+rmc-pve-class-specialist = Специалист по оружию
+rmc-pve-class-specialization = { rmc-pve-class-specialist }: { $role }
+rmc-pve-class-Rifleman = Стрелок
+rmc-pve-class-Engineer = Боевой инженер
+rmc-pve-class-Corpsman = Госпитальный санитар (боевой медик)
+rmc-pve-class-Sniper = Снайпер
+rmc-pve-class-Scout = Разведчик
+rmc-pve-class-Grenadier = Гренадёр
+rmc-pve-class-Demolitionist = Подрывник
+rmc-pve-class-Pyro = Огнемётчик

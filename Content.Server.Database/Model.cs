@@ -79,6 +79,10 @@ namespace Content.Server.Database
                 .HasDefaultValue(true);
 
             modelBuilder.Entity<Profile>()
+                .Property(p => p.PveClass)
+                .HasDefaultValue("Rifleman");
+
+            modelBuilder.Entity<Profile>()
                 .Property(p => p.XenoPrefix)
                 .HasDefaultValue(string.Empty);
 
@@ -597,6 +601,7 @@ namespace Content.Server.Database
         public RMCNamedItems? NamedItems { get; set; }
         public RMCSquadPreference? SquadPreference { get; set; }
         public string ArmorPreference { get; set; } = null!;
+        public string PveClass { get; set; } = "Rifleman";
         public List<Rank> Ranks { get; } = new();
         public bool PlaytimePerks { get; set; } = true;
         public string XenoPrefix { get; set; } = string.Empty;

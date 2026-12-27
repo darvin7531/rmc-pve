@@ -1,5 +1,6 @@
 using Content.Shared._RMC14.Evasion;
 using Content.Shared._RMC14.Marines.Skills;
+using Content.Shared._RMCPvE;
 using Content.Shared.Actions;
 using Content.Shared.Damage;
 using Content.Shared.Inventory;
@@ -170,8 +171,12 @@ public abstract partial class SharedMarineOrdersSystem : EntitySystem
         _receivers.Clear();
         _entityLookup.GetEntitiesInRange(xform.Coordinates, orders.Comp.OrderRange, _receivers);
 
+        var partyOrder = HasComp<PvePartyComponent>(orders);
         foreach (var receiver in _receivers)
         {
+            if (partyOrder && (!TryComp(receiver, out PvePartyComponent? party) || party.Leader != orders.Owner))
+                continue;
+
             if (_mobState.IsDead(receiver))
                 continue;
 

@@ -4,6 +4,7 @@ using Content.Shared._RMC14.Chat;
 using Content.Shared._RMC14.Radio;
 using Content.Shared._RMC14.Xenonids;
 using Content.Shared._RMC14.Xenonids.Evolution;
+using Content.Shared._RMCPvE;
 using Content.Shared.CCVar;
 using Content.Shared.Popups;
 using Content.Shared.Radio;
@@ -33,6 +34,7 @@ public abstract partial class SharedChatSystem : EntitySystem
     public const char DefaultChannelKey = 'h';
 
     public static readonly ProtoId<RadioChannelPrototype> CommonChannel = "MarineCommon";
+    public static readonly ProtoId<RadioChannelPrototype> PvePartyChannel = "PveParty";
     public static readonly ProtoId<RadioChannelPrototype> HivemindChannel = "Hivemind";
 
     public static readonly string DefaultChannelPrefix = $"{RadioChannelPrefix}{DefaultChannelKey}";
@@ -124,7 +126,7 @@ public abstract partial class SharedChatSystem : EntitySystem
         foreach (var radioChannel in _prototypeManager.EnumeratePrototypes<RadioChannelPrototype>())
         {
             // RMC14 - The intercom channel is a chat routing sentinel, not a selectable radio channel.
-            if (radioChannel.ID == RMCIntercomConstants.Channel)
+            if (radioChannel.ID == RMCIntercomConstants.Channel || radioChannel.ID == PvePartyChannel)
                 continue;
             // RMC14
 
@@ -207,6 +209,10 @@ public abstract partial class SharedChatSystem : EntitySystem
         output = input[2..];
     }
 
+    // Waypoint uses one private route, including the default headset and explicit squad prefixes.
+    public static bool IsPveRadioInput(string text) => text.Length > 0 &&
+        (text[0] is RadioCommonPrefix or RadioChannelPrefix or RadioChannelAltPrefix || RMCIntercomConstants.HasPrefix(text));
+
     /// <summary>
     ///     Attempts to resolve radio prefixes in chat messages (e.g., remove a leading ":e" and resolve the requested
     ///     channel. Returns true if a radio message was attempted, even if the channel is invalid.
@@ -229,6 +235,14 @@ public abstract partial class SharedChatSystem : EntitySystem
 
         if (input.Length == 0)
             return false;
+
+        if (IsPveRadioInput(input) && HasComp<PveClassComponent>(source))
+        {
+            var length = input[0] == RadioCommonPrefix || input.Length == 1 || char.IsWhiteSpace(input[1]) ? 1 : 2;
+            output = SanitizeMessageCapital(input[length..].TrimStart());
+            channel = _prototypeManager.Index(PvePartyChannel);
+            return true;
+        }
 
         // TODO RMC14 replace all of this with something else when chat code isnt a joke
         if (input.StartsWith(RadioCommonPrefix))

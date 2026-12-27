@@ -7,6 +7,7 @@ using Content.Client.Lobby.UI;
 using Content.Client.Players.PlayTimeTracking;
 using Content.Client.Station;
 using Content.Shared._RMC14.Armor;
+using Content.Shared._RMCPvE;
 using Content.Shared.CCVar;
 using Content.Shared.Clothing;
 using Content.Shared.GameTicking;
@@ -198,7 +199,16 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
 
         var dummy = LoadProfileEntity(humanoid, null, true);
         PreviewPanel.SetSprite(dummy);
-        PreviewPanel.SetSummaryText(IsWaypoint ? humanoid.Name : humanoid.Summary);
+        if (!IsWaypoint)
+        {
+            PreviewPanel.SetSummaryText(humanoid.Summary);
+            return;
+        }
+
+        var role = Loc.GetString($"rmc-pve-class-{humanoid.PveClass}");
+        if (humanoid.PveClass is not (PveClass.Rifleman or PveClass.Engineer or PveClass.Corpsman))
+            role = Loc.GetString("rmc-pve-class-specialization", ("role", role));
+        PreviewPanel.SetSummaryText($"{humanoid.Name}\n{role}");
     }
 
     private void RefreshProfileEditor()

@@ -1,7 +1,10 @@
 ﻿using Content.Shared._RMC14.Radio;
+using Content.Shared._RMCPvE;
+using Content.Shared.Chat;
 using Content.Shared.Radio;
 using Content.Shared.Radio.Components;
 using JetBrains.Annotations;
+using Robust.Client.Player;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.Prototypes;
@@ -12,6 +15,7 @@ namespace Content.Client._RMC14.Radio;
 public sealed partial class RMCRadioFilterBui : BoundUserInterface
 {
     [Dependency] private IPrototypeManager _prototype = default!;
+    [Dependency] private IPlayerManager _player = default!;
 
     [ViewVariables]
     private RMCRadioFilterWindow? _window;
@@ -40,7 +44,14 @@ public sealed partial class RMCRadioFilterBui : BoundUserInterface
         if (!EntMan.TryGetComponent(Owner, out EncryptionKeyHolderComponent? holder))
             return;
 
-        foreach (var channel in holder.Channels)
+        IEnumerable<ProtoId<RadioChannelPrototype>> channels = holder.Channels;
+        if (EntMan.HasComponent<PveClassComponent>(_player.LocalEntity))
+        {
+            _window.Title = Loc.GetString("pve-radio-tune");
+            channels = [SharedChatSystem.PvePartyChannel];
+        }
+
+        foreach (var channel in channels)
         {
             if (!_prototype.TryIndex<RadioChannelPrototype>(channel, out var proto))
                 continue;

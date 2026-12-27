@@ -26,9 +26,63 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Capture the connected lobby in Clyde
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Content.Client/Entry/EntryPoint.cs')
+          text = p.read_text().replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CaptureLobby();')
+          text = text.replace('public override void Update(', """private int _capture;
+                  private void CaptureLobby()
+                  {
+                      if (_userInterfaceManager.ActiveScreen is not Content.Client.Lobby.UI.LobbyGui gui ||
+                          !gui.Waypoint.Visible || !_clientPreferencesManager.ServerDataLoaded) return;
+                      switch (++_capture)
+                      {
+                          case 35: _logManager.GetSawmill("capture").Info("CAPTURE_Lobby"); break;
+                          case 64: gui.SwitchState(Content.Client.Lobby.UI.LobbyGui.LobbyGuiState.CharacterSetup); break;
+                          case 92: _logManager.GetSawmill("capture").Info("CAPTURE_Editor"); break;
+                          case 130: _gameController.Shutdown("Screens saved"); break;
+                      }
+                  }
+                  public override void Update(""")
+          p.write_text(text)
+          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Exercise the Waypoint lobby
+      - name: Exercise PvE classes, shop, orders and radio
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging&Name~free' --logger 'trx;LogFileName=lobby.trx' --results-directory results -- NUnit.ConsoleOut=0
-          grep -q 'passed="2"' results/lobby.trx
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter '(FullyQualifiedName~PveStagingTest.JoinStaging&(Name~free|Name~disk))|FullyQualifiedName~PveClass' --logger 'trx;LogFileName=lobby.trx' --results-directory results -- NUnit.ConsoleOut=0
+          grep -q 'passed="5"' results/lobby.trx
+      - name: Render Waypoint and character editor
+        if: always() && hashFiles('results/lobby.trx') != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens"
+          export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
+          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
+          dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=600 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          host=$!
+          trap 'kill "$host" || true; tail -25 "$RUNNER_TEMP/boot.log"' EXIT
+          for i in {1..120}; do
+            grep -q -- '-> Ready' "$RUNNER_TEMP/boot.log" && break
+            kill -0 "$host" || exit 1
+            sleep 1
+          done
+          cat > "$RUNNER_TEMP/record.sh" <<'SH'
+          set -eo pipefail
+          dotnet RobustToolbox/bin/Client/Robust.Client.dll --connect --connect-address ss14://127.0.0.1:1212 --username Marine${1/./} --cvar display.uiScale=$1 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
+              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}-$1.png"
+            fi
+          done
+          SH
+          for scale in 1 1.5; do
+            timeout 125 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
+            test -f "$RUNNER_TEMP/screens/Editor-$scale.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LobbyScreens
+          path: ${{ runner.temp }}/screens/*.png

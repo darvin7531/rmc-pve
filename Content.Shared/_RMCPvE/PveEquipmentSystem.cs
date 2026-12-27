@@ -1,0 +1,84 @@
+using Content.Shared.Interaction.Events;
+using Content.Shared.Inventory;
+using Content.Shared.Inventory.Events;
+using Content.Shared.Item.ItemToggle.Components;
+using Content.Shared.Popups;
+using Content.Shared.Tools.Components;
+using Content.Shared.Weapons.Ranged.Events;
+using Content.Shared.Wieldable;
+
+namespace Content.Shared._RMCPvE;
+
+public sealed partial class PveEquipmentSystem : EntitySystem
+{
+    [Dependency] private readonly SharedPopupSystem _popup = default!;
+
+    public override void Initialize()
+    {
+        SubscribeLocalEvent<PveClassComponent, UseAttemptEvent>(OnUse);
+        SubscribeLocalEvent<PveClassComponent, WieldAttemptEvent>(OnWield);
+        SubscribeLocalEvent<PveClassComponent, ShotAttemptedEvent>(OnShoot);
+        SubscribeLocalEvent<PveClassComponent, IsEquippingTargetAttemptEvent>(OnEquip);
+        SubscribeLocalEvent<ItemToggleComponent, ItemToggleActivateAttemptEvent>(OnActivate);
+        SubscribeLocalEvent<ToolComponent, ToolUseAttemptEvent>(OnTool);
+    }
+
+    private bool Denied(Entity<PveClassComponent> user, EntityUid item, bool firing = false)
+    {
+        if (MetaData(item).EntityPrototype is not { } prototype ||
+            PveClassEquipment.RequiredClass(prototype.ID) is not { } required)
+            return false;
+
+        if (user.Comp.Class != required)
+        {
+            var name = Loc.GetString($"rmc-pve-class-{required}");
+            _popup.PopupClient(Loc.GetString("rmc-pve-class-required", ("class", name)), user.Owner, user.Owner);
+            return true;
+        }
+
+        var fieldOnly = firing
+            ? required is PveClass.Grenadier or PveClass.Demolitionist or PveClass.Pyro
+            : prototype.ID == "CMFoldingBarricade";
+        if (!fieldOnly || !HasComp<PveHubMapComponent>(Transform(user).MapUid))
+            return false;
+
+        _popup.PopupClient(Loc.GetString("rmc-pve-field-only"), user.Owner, user.Owner);
+        return true;
+    }
+
+    private void OnUse(Entity<PveClassComponent> user, ref UseAttemptEvent args)
+    {
+        if (Denied(user, args.Used))
+            args.Cancel();
+    }
+
+    private void OnWield(Entity<PveClassComponent> user, ref WieldAttemptEvent args)
+    {
+        if (Denied(user, args.Wielded))
+            args.Cancelled = true;
+    }
+
+    private void OnShoot(Entity<PveClassComponent> user, ref ShotAttemptedEvent args)
+    {
+        if (Denied(user, args.Used.Owner, firing: true))
+            args.Cancel();
+    }
+
+    private void OnEquip(Entity<PveClassComponent> user, ref IsEquippingTargetAttemptEvent args)
+    {
+        if (args.SlotFlags.HasFlag(SlotFlags.EYES) && Denied(user, args.Equipment))
+            args.Cancel();
+    }
+
+    private void OnActivate(Entity<ItemToggleComponent> item, ref ItemToggleActivateAttemptEvent args)
+    {
+        if (args.User is { } user && TryComp(user, out PveClassComponent? role) && Denied((user, role), item.Owner))
+            args.Cancelled = true;
+    }
+
+    private void OnTool(Entity<ToolComponent> item, ref ToolUseAttemptEvent args)
+    {
+        if (TryComp(args.User, out PveClassComponent? role) && Denied((args.User, role), item.Owner))
+            args.Cancel();
+    }
+}

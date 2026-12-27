@@ -4,6 +4,7 @@ using Content.Shared._RMC14.Marines.Roles.Ranks;
 using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared._RMC14.NamedItems;
 using Content.Shared._RMC14.Xenonids.Name;
+using Content.Shared._RMCPvE;
 using Content.Shared.CCVar;
 using Content.Shared.GameTicking;
 using Content.Shared.Humanoid;
@@ -117,6 +118,9 @@ namespace Content.Shared.Preferences
         [DataField]
         public ArmorPreference ArmorPreference { get; private set; }
 
+        [DataField]
+        public PveClass PveClass { get; private set; } = PveClass.Rifleman;
+
         /// <summary>
         /// <see cref="_rankPreferences"/>
         /// </summary>
@@ -182,7 +186,8 @@ namespace Content.Shared.Preferences
             SharedRMCNamedItems namedItems,
             bool playtimePerks,
             string xenoPrefix,
-            string xenoPostfix)
+            string xenoPostfix,
+            PveClass pveClass = PveClass.Rifleman)
         {
             Name = name;
             FlavorText = flavortext;
@@ -219,6 +224,7 @@ namespace Content.Shared.Preferences
             PlaytimePerks = playtimePerks;
             XenoPrefix = xenoPrefix;
             XenoPostfix = xenoPostfix;
+            PveClass = pveClass;
         }
 
         /// <summary>Copy constructor</summary>
@@ -242,7 +248,8 @@ namespace Content.Shared.Preferences
                 other.NamedItems,
                 other.PlaytimePerks,
                 other.XenoPrefix,
-                other.XenoPostfix)
+                other.XenoPostfix,
+                other.PveClass)
         {
         }
 
@@ -372,6 +379,11 @@ namespace Content.Shared.Preferences
         public HumanoidCharacterProfile WithArmorPreference(ArmorPreference armorPreference)
         {
             return new(this) { ArmorPreference = armorPreference };
+        }
+
+        public HumanoidCharacterProfile WithPveClass(PveClass value)
+        {
+            return new(this) { PveClass = value };
         }
 
         public HumanoidCharacterProfile WithRankPreference(ProtoId<JobPrototype> jobId, ProtoId<RankPrototype>? rankId)
@@ -575,6 +587,7 @@ namespace Content.Shared.Preferences
             if (FlavorText != other.FlavorText) return false;
             if (NamedItems != other.NamedItems) return false;
             if (ArmorPreference != other.ArmorPreference) return false;
+            if (PveClass != other.PveClass) return false;
             if (!_rankPreferences.SequenceEqual(other._rankPreferences)) return false;
             if (PlaytimePerks != other.PlaytimePerks) return false;
             if (XenoPrefix != other.XenoPrefix) return false;
@@ -730,6 +743,9 @@ namespace Content.Shared.Preferences
             };
 
             ArmorPreference = armorPreference;
+
+            if (!Enum.IsDefined(PveClass))
+                PveClass = PveClass.Rifleman;
 
             var ranks = new Dictionary<ProtoId<JobPrototype>, ProtoId<RankPrototype>?>(RankPreferences
                 .Where(p => prototypeManager.TryIndex<JobPrototype>(p.Key, out var job) && job.SetRankPreference && p.Value != null));
@@ -916,6 +932,7 @@ namespace Content.Shared.Preferences
             hashCode.Add(Appearance);
             hashCode.Add((int)SpawnPriority);
             hashCode.Add((int)ArmorPreference);
+            hashCode.Add(PveClass);
             hashCode.Add(_rankPreferences);
             hashCode.Add(SquadPreference);
             hashCode.Add((int)PreferenceUnavailable);

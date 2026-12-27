@@ -229,7 +229,7 @@ public sealed class PveTerminalWindow : DefaultWindow
             BuildBriefing();
             return;
         }
-        if (panel.Service == PveService.Gear)
+        if (panel.Service is PveService.Gear or PveService.Arms or PveService.Ammo or PveService.Med)
         {
             SetWidth = Math.Clamp((Parent?.Width ?? 710f) - 20, 450, 690);
             MaxHeight = Math.Clamp((Parent?.Height ?? 460f) - 20, 320, 540);
@@ -334,7 +334,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         else if (first && panel.Rows.Any(r => r.Length == 6))
         {
             MinHeight = 320;
-            SetHeight = panel.Service == PveService.Gear ? MaxHeight : panel.Rows.Length <= 2 ? 320 : 432;
+            SetHeight = panel.Service == PveService.Mods ? 432 : panel.Rows.Length <= 2 ? 320 : MaxHeight;
         }
         else if (panel.Service is PveService.Launch or PveService.Return)
             SetHeight = Math.Min(438, 215 + 40 * panel.Rows.Length);
@@ -472,9 +472,11 @@ public sealed class PveTerminalWindow : DefaultWindow
             _actions.AddChild(main);
 
         var categories = rows.Where(r => r.Length == 6).Select(r => r[5]).Distinct().ToArray();
-        if (_tabs.ChildCount == 0)
+        if (!categories.SequenceEqual(_tabs.Children.OfType<Button>().Select(tab => tab.Text)))
         {
-            _category = categories.FirstOrDefault();
+            _tabs.RemoveAllChildren();
+            if (_category == null || !categories.Contains(_category))
+                _category = categories.FirstOrDefault();
             var group = new ButtonGroup();
             foreach (var category in categories)
             {
@@ -508,7 +510,8 @@ public sealed class PveTerminalWindow : DefaultWindow
                 stack.AddChild(Status($"Не хватает ${price - _panel.Balance}", false));
                 offer = stack;
             }
-            var details = _panel.Service == PveService.Gear ? Loc.GetString($"pve-stock-{row[3]}.details") : null;
+            var details = row.Length == 6 && (_panel.Service == PveService.Gear || PveClassEquipment.RequiredClass(row[3]) != null)
+                ? Loc.GetString($"pve-stock-{row[3]}.details") : null;
             var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134, details);
             _items.Add((row, details == null ? name : $"{name} {details}", line));
             _choices.AddChild(line);

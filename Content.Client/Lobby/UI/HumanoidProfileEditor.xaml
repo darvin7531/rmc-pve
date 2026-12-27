@@ -54,6 +54,14 @@
                         <!-- appearanceList -->
                         <BoxContainer Orientation="Vertical">
                             <BoxContainer Margin="10" Orientation="Vertical" HorizontalExpand="True">
+                                <BoxContainer Name="PveClasses" Orientation="Vertical" Visible="False" SeparationOverride="2" Margin="0 0 0 8">
+                                    <Label Text="{Loc 'rmc-pve-class-heading'}" StyleClasses="LabelKeyText" />
+                                    <BoxContainer Name="PveLineRoles" />
+                                    <BoxContainer Name="PveMedicalRole" />
+                                    <Label Text="{Loc 'rmc-pve-class-specialist'}" StyleClasses="LabelKeyText" Margin="0 4 0 0" />
+                                    <BoxContainer Name="PveSpecialists" />
+                                    <BoxContainer Name="PveHeavySpecialists" />
+                                </BoxContainer>
                                 <BoxContainer Name="SquadRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-preferred-squad-label'}" />
                                     <Control HorizontalExpand="True" />

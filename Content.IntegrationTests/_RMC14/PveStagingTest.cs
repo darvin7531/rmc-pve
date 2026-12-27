@@ -671,9 +671,11 @@ public sealed partial class PveStagingTest
             var characterDb = server.ResolveDependency<IServerDbManager>();
             var profileOwner = new Robust.Shared.Network.NetUserId(Guid.NewGuid());
             await characterDb.InitPrefsAsync(profileOwner, ((HumanoidCharacterProfile) savedProfile).WithName("John Smith"), default);
-            await characterDb.SaveCharacterSlotAsync(profileOwner, savedProfile, 0);
+            var specialist = ((HumanoidCharacterProfile) savedProfile).WithPveClass(PveClass.Scout);
+            await characterDb.SaveCharacterSlotAsync(profileOwner, specialist, 0);
             var reloaded = await characterDb.GetPlayerPreferencesAsync(profileOwner, default);
             Assert.That(reloaded!.SelectedCharacter!.Name, Is.EqualTo(russianName));
+            Assert.That(((HumanoidCharacterProfile) reloaded.SelectedCharacter).PveClass, Is.EqualTo(PveClass.Scout));
         }
         var lobby = pair.Client.System<ClientGameTicker>();
         await pair.RunTicksSync(10);
@@ -705,7 +707,13 @@ public sealed partial class PveStagingTest
             Assert.That(save.Disabled, Is.True, "Opening the editor must not change the character");
             if (late)
             {
+                Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Снайпер"));
+                Assert.That(tabs.Profile!.PveClass, Is.EqualTo(PveClass.Sniper));
+                Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Сбросить"));
+                Assert.That(tabs.Profile!.PveClass, Is.EqualTo(PveClass.Rifleman));
+                Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Боевой инженер"));
                 Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Случайный персонаж"));
+                Assert.That(tabs.Profile!.PveClass, Is.EqualTo(PveClass.Engineer));
                 Assert.That(tabs.Profile!.JobPriorities.GetValueOrDefault(Rifleman), Is.EqualTo(JobPriority.Never));
                 Press(save);
                 Assert.That(save.Disabled, Is.True);
@@ -737,12 +745,28 @@ public sealed partial class PveStagingTest
             votes.Update();
         });
         var peers = await server.AddDummySessions(late ? 0 : 4);
+        PveClass[] classes = contract switch
+        {
+            "free" when !late => [PveClass.Engineer, PveClass.Corpsman, PveClass.Sniper, PveClass.Scout],
+            "disk" => [PveClass.Grenadier, PveClass.Demolitionist, PveClass.Pyro, PveClass.Engineer],
+            _ => [],
+        };
         if (!late)
         {
             await pair.RunTicksSync(5);
             foreach (var peer in peers)
                 await pair.SetJobPriority(Rifleman, JobPriority.Never, peer.UserId);
-            await server.WaitPost(() => ticker.ToggleReadyAll(true));
+            var prefs = server.ResolveDependency<Content.Server.Preferences.Managers.IServerPreferencesManager>();
+            await server.WaitPost(() =>
+            {
+                for (var i = 0; i < classes.Length; i++)
+                {
+                    var account = peers[i].UserId;
+                    var profile = (HumanoidCharacterProfile) prefs.GetPreferences(account).SelectedCharacter!;
+                    prefs.SetProfile(account, 0, profile.WithPveClass(classes[i])).GetAwaiter().GetResult();
+                }
+                ticker.ToggleReadyAll(true);
+            });
         }
         await pair.WaitCommand("startround");
         await server.WaitAssertion(() =>
@@ -798,7 +822,8 @@ public sealed partial class PveStagingTest
             Assert.That(server.System<MindSystem>().TryGetMind(player.UserId, out var mind, out _), Is.True);
             Assert.That(server.System<JobSystem>().MindTryGetJobId(mind, out var job), Is.True);
             Assert.That(job, Is.EqualTo(Rifleman));
-            Assert.That(server.EntMan.HasComponent<PveClassComponent>(body), Is.True, "Waypoint must assign a class at spawn");
+            Assert.That(server.EntMan.GetComponent<PveClassComponent>(body).Class,
+                Is.EqualTo(late ? PveClass.Engineer : PveClass.Rifleman));
 
             var damage = server.System<DamageableSystem>();
             var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } };
@@ -1069,6 +1094,13 @@ public sealed partial class PveStagingTest
         if (!late)
         {
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
+            if (classes.Length > 0)
+            {
+                var marines = peers.Select(p => p.AttachedEntity!.Value).Prepend(pair.Player!.AttachedEntity!.Value).ToArray();
+                await server.WaitAssertion(() => CheckClasses(pair, marines, [PveClass.Rifleman, ..classes]));
+            }
+            if (contract == "free")
+                await CheckPartyRadio(pair, peers);
             var assault = contract == "hive";
             var colony = contract == "lv624" || assault;
             BoundUserInterface? operations = null;
@@ -1092,6 +1124,18 @@ public sealed partial class PveStagingTest
                          })
                 {
                     var panel = await Visit(terminal, dy);
+                    if (terminal == "PveArms")
+                    {
+                        await pair.Client.WaitAssertion(() =>
+                        {
+                            var tabs = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree).ToArray();
+                            Assert.That(tabs.Any(b => b.Text == "Снайпер"), Is.False);
+                            Press(tabs.Single(b => b.Text == "Стрелок"));
+                        });
+                        await pair.RunTicksSync(3);
+                        await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Button>()
+                            .Any(b => b.VisibleInTree && b.Text == "Купить  $900"), Is.True));
+                    }
                     if (terminal == "PveGear")
                     {
                         await pair.Client.WaitAssertion(() =>
@@ -1603,6 +1647,7 @@ public sealed partial class PveStagingTest
                 await pair.RunSeconds(6);
             if (colony)
             {
+                await server.WaitAssertion(() => CheckSquad(pair, team));
                 await CheckMap(team[0], "LV-624");
                 var manager = server.EntMan;
                 var catalog = server.ResolveDependency<IPrototypeManager>();
@@ -2097,6 +2142,8 @@ public sealed partial class PveStagingTest
                 Assert.That(raids.TryDeploy(team[0], out _), Is.False, "Confirm readiness again after returning");
                 Assert.That(raids.SquadOrder(team[0], ["contract", "sweep"]), Is.EqualTo(contract == "lv624"));
             });
+            if (contract == "free")
+                await CheckSquadSuccession(pair, team);
             if (casualties)
             {
                 var missing = await server.AddDummySession(peers[2].Name);

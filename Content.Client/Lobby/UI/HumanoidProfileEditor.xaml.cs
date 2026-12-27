@@ -16,6 +16,7 @@ using Content.Shared._RMC14.Marines.Roles.Ranks;
 using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared._RMC14.NamedItems;
 using Content.Shared._RMC14.Prototypes;
+using Content.Shared._RMCPvE;
 using Content.Shared.CCVar;
 using Content.Shared.Clothing;
 using Content.Shared.GameTicking;
@@ -63,6 +64,7 @@ namespace Content.Client.Lobby.UI
         // CCvar.
         private int _maxNameLength;
         private readonly bool _waypoint;
+        private readonly Dictionary<PveClass, Button> _classButtons = new();
         private bool _allowFlavorText;
 
         private FlavorText.FlavorText? _flavorText;
@@ -220,6 +222,33 @@ namespace Content.Client.Lobby.UI
                 HairStylePicker.UseWaypointLabels();
                 FacialHairPicker.UseWaypointLabels();
                 Markings.UseWaypointLabels();
+                PveClasses.Visible = true;
+                var group = new ButtonGroup();
+                AddClasses(PveLineRoles, PveClass.Rifleman, PveClass.Engineer);
+                AddClasses(PveMedicalRole, PveClass.Corpsman);
+                AddClasses(PveSpecialists, PveClass.Sniper, PveClass.Scout, PveClass.Grenadier);
+                AddClasses(PveHeavySpecialists, PveClass.Demolitionist, PveClass.Pyro);
+
+                void AddClasses(BoxContainer row, params PveClass[] choices)
+                {
+                    foreach (var choice in choices)
+                    {
+                        var button = new Button
+                        {
+                            Text = Loc.GetString($"rmc-pve-class-{choice}"),
+                            HorizontalExpand = true,
+                            ToggleMode = true,
+                            Group = group,
+                        };
+                        button.OnPressed += _ =>
+                        {
+                            Profile = Profile?.WithPveClass(choice);
+                            SetDirty();
+                        };
+                        _classButtons.Add(choice, button);
+                        row.AddChild(button);
+                    }
+                }
             }
             else
                 WarningLabel.SetMarkup($"[color=red]{Loc.GetString("humanoid-profile-editor-naming-rules-warning")}[/color]");
@@ -991,6 +1020,8 @@ namespace Content.Client.Lobby.UI
             if (Profile != null)
             {
                 PreferenceUnavailableButton.SelectId((int) Profile.PreferenceUnavailable);
+                if (_waypoint)
+                    _classButtons[Profile.PveClass].Pressed = true;
             }
         }
 

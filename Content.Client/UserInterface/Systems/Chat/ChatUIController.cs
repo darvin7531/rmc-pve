@@ -13,6 +13,7 @@ using Content.Client.Chat.UI;
 using Content.Client.Examine;
 using Content.Client.Gameplay;
 using Content.Client.Ghost;
+using Content.Client.Inventory;
 using Content.Client.Mind;
 using Content.Client.Popups;
 using Content.Client.Roles;
@@ -23,6 +24,8 @@ using Content.Client.UserInterface.Systems.Chat.Widgets;
 using Content.Client.UserInterface.Systems.Gameplay;
 using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.Chat;
+using Content.Shared._RMC14.Radio;
+using Content.Shared._RMCPvE;
 using Content.Shared.Administration;
 using Content.Shared.CCVar;
 using Content.Shared.Chat;
@@ -31,6 +34,7 @@ using Content.Shared.Decals;
 using Content.Shared.Input;
 using Content.Shared.Popups;
 using Content.Shared.Radio;
+using Content.Shared.Radio.Components;
 using Content.Shared.Roles.RoleCodeword;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
@@ -72,6 +76,7 @@ public sealed partial class ChatUIController : UIController
     [UISystemDependency] private readonly GhostSystem? _ghost = default;
     [UISystemDependency] private readonly TypingIndicatorSystem? _typingIndicator = default;
     [UISystemDependency] private readonly ChatSystem? _chatSys = default;
+    [UISystemDependency] private readonly ClientInventorySystem? _inventory = default;
     [UISystemDependency] private readonly TransformSystem? _transform = default;
     [UISystemDependency] private readonly MindSystem? _mindSystem = default!;
     [UISystemDependency] private readonly RoleCodewordSystem? _roleCodewordSystem = default!;
@@ -193,7 +198,24 @@ public sealed partial class ChatUIController : UIController
     // which is not actually a chat channel but is always available.
     public ChatSelectChannel CanSendChannels { get; private set; }
     public ChatChannel FilterableChannels { get; private set; }
-    public ChatSelectChannel SelectableChannels { get; private set; }
+    public ChatSelectChannel SelectableChannels => PartyRadioUnavailable()
+        ? CanSendChannels & ~ChatSelectChannel.Radio
+        : CanSendChannels;
+
+    internal RadioChannelPrototype? PartyRadio => _ent.HasComponent<PveClassComponent>(_player.LocalEntity)
+        ? _prototypeManager.Index(SharedChatSystem.PvePartyChannel)
+        : null;
+
+    private bool PartyRadioUnavailable()
+    {
+        if (_player.LocalEntity is not { } user || !_ent.HasComponent<PveClassComponent>(user))
+            return false;
+
+        return !_ent.HasComponent<PvePartyComponent>(user) || _inventory == null ||
+               !_inventory.TryGetSlotEntity(user, "ears", out var headset) || !_ent.HasComponent<HeadsetComponent>(headset) ||
+               _ent.TryGetComponent(headset, out RMCRadioFilterComponent? filter) &&
+               filter.DisabledChannels.Contains(SharedChatSystem.PvePartyChannel);
+    }
     private ChatSelectChannel PreferredChannel { get; set; } = ChatSelectChannel.OOC;
 
     private bool _colorBlindMode;
@@ -682,8 +704,6 @@ public sealed partial class ChatUIController : UIController
             CanSendChannels |= ChatSelectChannel.Mentor;
         }
 
-        SelectableChannels = CanSendChannels;
-
         // Necessary so that we always have a channel to fall back to.
         DebugTools.Assert((CanSendChannels & ChatSelectChannel.OOC) != 0, "OOC must always be available");
         DebugTools.Assert((FilterableChannels & ChatChannel.OOC) != 0, "OOC must always be available");
@@ -876,7 +896,8 @@ public sealed partial class ChatUIController : UIController
         var (prefixChannel, _, radioChannel) = SplitInputContents(box.ChatInput.Input.Text.ToLower());
 
         if (prefixChannel == ChatSelectChannel.None)
-            box.ChatInput.ChannelSelector.UpdateChannelSelectButton(box.SelectedChannel, null);
+            box.ChatInput.ChannelSelector.UpdateChannelSelectButton(box.SelectedChannel,
+                box.SelectedChannel == ChatSelectChannel.Radio ? PartyRadio : null);
         else
             box.ChatInput.ChannelSelector.UpdateChannelSelectButton(prefixChannel, radioChannel);
     }
@@ -1195,6 +1216,9 @@ public sealed partial class ChatUIController : UIController
         var effectiveChannel = prefixChannel != ChatSelectChannel.None
             ? prefixChannel
             : mainChat.ChatInput.ChannelSelector.SelectedChannel;
+
+        if (effectiveChannel == ChatSelectChannel.Radio)
+            radioChannel ??= PartyRadio;
 
         string channelName;
         Color color;

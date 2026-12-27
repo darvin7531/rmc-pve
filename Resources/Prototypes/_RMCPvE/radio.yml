@@ -1,0 +1,6 @@
+# Routed by party membership, never by a shared encryption key.
+- type: radioChannel
+  id: PveParty
+  name: pve-radio-party
+  color: "#60E6BD"
+  longRange: true

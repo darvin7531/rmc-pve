@@ -6,6 +6,8 @@ using Robust.Shared.Serialization.Markdown.Mapping;
 using Robust.Shared.Serialization.Markdown.Sequence;
 using Robust.Shared.Serialization.Markdown.Value;
 using System.Linq;
+using Content.Server._RMC14.Trigger;
+using Content.Server.Power.Components;
 using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
 using Content.Shared.GameTicking;
 using Content.Shared.Explosion.Components;
@@ -18,6 +20,7 @@ using Content.Shared.Administration;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
+using Content.Shared.Item.ItemToggle.Components;
 using Content.Shared.Mobs.Systems;
 using Content.Shared._RMC14.ParaDrop;
 using Content.Shared.Stacks;
@@ -531,7 +534,7 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    private enum Weapon { M1984, M54C, M63, M42 }
+    private enum Weapon { M1984, M54C, M63, M42, M54CE2, M96S, M4SPR, M83, M5ATL, M34T }
 
     private static readonly (string Magazine, string Cartridge, int Capacity, Weapon Model)[] Loads =
     [
@@ -552,6 +555,9 @@ public sealed partial class PveStashSystem : EntitySystem
         ("RMCMagazineSMGM63HEAP", "RMCCartridge10x20mmHEAP", 48, Weapon.M63),
         ("RMCMagazineSMGM63WP", "RMCCartridge10x20mmWP", 48, Weapon.M63),
         ("RMCMagazineSMGM63Incendiary", "RMCCartridge10x20mmIncendiary", 48, Weapon.M63),
+        ("CMMagazineRifleM54CE2", "CMCartridgeRifle10x24mm", 300, Weapon.M54CE2),
+        ("CMMagazineSniperM96S", "CMCartridgeSniper10x28mm", 15, Weapon.M96S),
+        ("RMCMagazineRifleM4SPRA19", "RMCCartridgeRifleM4SPRA19", 18, Weapon.M4SPR),
     ];
 
     private bool Magazine(EntityUid item, string? proto, Weapon? model = null)
@@ -570,7 +576,7 @@ public sealed partial class PveStashSystem : EntitySystem
 
         foreach (var round in rounds.ContainedEntities)
         {
-            if (MetaData(round).EntityPrototype?.ID != cartridge || ItemChildren(round) != 0)
+            if (MetaData(round).EntityPrototype?.ID != cartridge || !SafeRound(round))
                 return false;
         }
         return true;
@@ -597,6 +603,31 @@ public sealed partial class PveStashSystem : EntitySystem
         return true;
     }
 
+    private bool SafeRound(EntityUid round) => ItemChildren(round) == 0 && !EntityManager.IsQueuedForDeletion(round) &&
+        !HasComp<ActiveTimerTriggerComponent>(round) && !HasComp<TriggerOnThrowEndComponent>(round) &&
+        !HasComp<ActiveTriggerOnThrowEndComponent>(round) &&
+        (!TryComp(round, out ExplosiveComponent? explosive) || !explosive.Exploded) &&
+        (!TryComp(round, out CartridgeAmmoComponent? cartridge) || !cartridge.Spent);
+
+    private bool LauncherRounds(EntityUid item, BaseContainer rounds, int capacity, string? factoryRound = null)
+    {
+        if (!TryComp(item, out BallisticAmmoProviderComponent? ammo) || ammo.Capacity != capacity ||
+            ammo.Proto?.Id != factoryRound || ammo.UnspawnedCount < 0 || ammo.Count > capacity ||
+            (factoryRound == null && ammo.UnspawnedCount != 0) || ammo.Entities.Count != rounds.Count)
+            return false;
+
+        foreach (var round in ammo.Entities)
+        {
+            if (!rounds.Contains(round) || !SafeRound(round))
+                return false;
+            var id = MetaData(round).EntityPrototype?.ID;
+            if (factoryRound == "RMCRocket84mm" ? id != factoryRound :
+                id is not ("CMGrenadeSmoke" or "CMGrenadeHighExplosive" or "CMGrenadeFrag" or "RMCGrenadeTraining"))
+                return false;
+        }
+        return true;
+    }
+
     private bool ModuleContents(EntityUid item)
     {
         var module = MetaData(item).EntityPrototype?.ID;
@@ -606,29 +637,17 @@ public sealed partial class PveStashSystem : EntitySystem
             var launcher = module == "RMCAttachmentU1GrenadeLauncher";
             if (!_containers.TryGetContainer(item, "ballistic-ammo", out var rounds))
                 return false;
-            if (launcher)
-            {
-                var ammo = new GetAmmoCountEvent();
-                RaiseLocalEvent(item, ref ammo);
-                if (ammo.Capacity != 3 || ammo.Count > 3 || rounds.Count != ammo.Count)
-                    return false;
-                foreach (var round in rounds.ContainedEntities)
-                {
-                    if (ItemChildren(round) != 0 || HasComp<ActiveTimerTriggerComponent>(round) ||
-                        MetaData(round).EntityPrototype?.ID is not ("CMGrenadeSmoke" or "CMGrenadeHighExplosive" or "CMGrenadeFrag" or "RMCGrenadeTraining"))
-                        return false;
-                }
-            }
-            else if (!ValidTube(item, rounds, pump: false, factoryAmmo: true))
+            if (launcher ? !LauncherRounds(item, rounds, 3) : !ValidTube(item, rounds, pump: false, factoryAmmo: true))
                 return false;
             count -= rounds.Count;
         }
-        else if (module is "RMCAttachmentMiniFlamethrower" or "RMCAttachmentUnderbarrelExtinguisher")
+        else if (module is "RMCAttachmentMiniFlamethrower" or "RMCAttachmentUnderbarrelExtinguisher" or "RMCAttachmentUnderbarrelExtinguisherSpec")
         {
             var flamer = module == "RMCAttachmentMiniFlamethrower";
+            var capacity = flamer ? 40 : module == "RMCAttachmentUnderbarrelExtinguisherSpec" ? 500 : 60;
             if (!_solutions.TryGetSolution(item, flamer ? "rmc_flamer_tank" : "spray", out var tank, out var fluid) ||
                 Transform(tank.Value.Owner).ParentUid != item || ItemChildren(tank.Value.Owner) != 0 ||
-                fluid.MaxVolume != (flamer ? 40 : 60) || fluid.Volume < 0 || fluid.Volume > fluid.MaxVolume)
+                fluid.MaxVolume != capacity || fluid.Volume < 0 || fluid.Volume > fluid.MaxVolume)
                 return false;
 
             // The flamer permits either fuel, but not a mixture.
@@ -644,6 +663,7 @@ public sealed partial class PveStashSystem : EntitySystem
 
         var lights = 0;
         var scopes = 0;
+        var zoom = 0;
         var toggles = 0;
         foreach (var action in actions.ContainedEntities)
         {
@@ -657,47 +677,81 @@ public sealed partial class PveStashSystem : EntitySystem
                 case "ActionToggleLight" when module is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip":
                     lights++;
                     break;
-                case "CMActionToggleScope" when module is "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope":
+                case "CMActionToggleScope" when module is "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope" or "RMCM96SIntegratedScope":
                     scopes++;
+                    break;
+                case "RMCActionCycleZoomLevel" when module == "RMCM96SIntegratedScope":
+                    zoom++;
                     break;
                 default:
                     return false;
             }
         }
         // Both light systems can supply a toggle alongside the RMC attachment action.
-        return toggles <= 1 && lights <= 2 && scopes <= 1;
+        return toggles <= 1 && lights <= 2 && scopes <= 1 && zoom <= 1;
     }
+
+    private bool ValidFuel(EntityUid item, string tank, string reagent, int capacity) =>
+        ItemChildren(item) == 1 && _solutions.TryGetSolution(item, tank, out var source, out var fuel) &&
+        Transform(source.Value.Owner).ParentUid == item && ItemChildren(source.Value.Owner) == 0 &&
+        fuel.MaxVolume == capacity && fuel.Volume >= 0 && fuel.Volume <= capacity &&
+        fuel.GetTotalPrototypeQuantity(reagent) == fuel.Volume;
 
     private bool Firearm(EntityUid gun, Weapon model)
     {
         var children = 0;
-        if (model == Weapon.M42)
+        var hasTube = model is Weapon.M42 or Weapon.M83 or Weapon.M5ATL;
+        if (hasTube)
         {
-            var filled = MetaData(gun).EntityPrototype?.ID == "RMCWeaponShotgunM42A2Filled";
-            if (!_containers.TryGetContainer(gun, "ballistic-ammo", out var tube) || !ValidTube(gun, tube, pump: true, factoryAmmo: filled))
+            if (!_containers.TryGetContainer(gun, "ballistic-ammo", out var tube))
+                return false;
+            var validTube = model switch
+            {
+                Weapon.M83 => LauncherRounds(gun, tube, 6, "CMGrenadeHighExplosive"),
+                Weapon.M5ATL => LauncherRounds(gun, tube, 1, "RMCRocket84mm"),
+                _ => ValidTube(gun, tube, pump: true, factoryAmmo: MetaData(gun).EntityPrototype?.ID == "RMCWeaponShotgunM42A2Filled"),
+            };
+            if (!validTube)
                 return false;
             children = tube.Count;
         }
 
         foreach (var slot in _containers.GetAllContainers(gun))
         {
-            if (slot.Count == 0 || (model == Weapon.M42 && slot.ID == "ballistic-ammo"))
+            if (slot.Count == 0 || (hasTube && slot.ID == "ballistic-ammo"))
                 continue;
+            if (model == Weapon.M96S && slot.ID == ActionsContainerComponent.ContainerId)
+            {
+                var ids = new HashSet<string>();
+                foreach (var action in slot.ContainedEntities)
+                {
+                    var id = MetaData(action).EntityPrototype?.ID;
+                    if (id is not ("RMCActionAimedShot" or "RMCActionToggleLaser") || !ids.Add(id) ||
+                        !HasComp<ActionComponent>(action) || ItemChildren(action) != 0)
+                        return false;
+                }
+                children += slot.Count;
+                continue;
+            }
             if (slot.Count != 1)
                 return false;
             var item = slot.ContainedEntities[0];
             var proto = MetaData(item).EntityPrototype?.ID;
             var valid = slot.ID switch
             {
+                "gun_magazine" when model == Weapon.M34T => proto == "RMCTankFlamerLarge" && LooseItem(item),
                 "gun_magazine" => Magazine(item, proto, model),
                 // A reload can leave a different round in the chamber.
-                "rmc_gun_chamber" => Loads.Any(load => load.Model == model && load.Cartridge == proto),
+                "rmc_gun_chamber" => SafeRound(item) && Loads.Any(load => load.Model == model && load.Cartridge == proto),
+                "rmc-aslot-rail" when model == Weapon.M96S => proto == "RMCM96SIntegratedScope",
+                "rmc-aslot-rail" when model == Weapon.M83 => proto == "RMCAttachmentMagneticHarness",
+                "rmc-aslot-rail" when model == Weapon.M34T => proto is "RMCAttachmentMagneticHarness" or "RMCAttachmentRailFlashlight",
                 "rmc-aslot-rail" => proto switch
                 {
                     "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight" or "RMCAttachmentRailFlashlight" => true,
                     "RMCAttachmentMagneticHarness" => model != Weapon.M1984,
-                    "RMCAttachmentS84xTelescopicScope" => model == Weapon.M54C,
-                    "RMCAttachmentS42xTelescopicMiniscope" => model is Weapon.M54C or Weapon.M63,
+                    "RMCAttachmentS84xTelescopicScope" => model is Weapon.M54C or Weapon.M4SPR,
+                    "RMCAttachmentS42xTelescopicMiniscope" => model is Weapon.M54C or Weapon.M63 or Weapon.M4SPR,
                     "RMCAttachmentS5MicroRedDotSight" => model is Weapon.M1984 or Weapon.M63,
                     _ => false,
                 },
@@ -707,23 +761,27 @@ public sealed partial class PveStashSystem : EntitySystem
                     "RMCAttachmentSuppressor" => model != Weapon.M42,
                     "RMCAttachmentRecoilCompensator" => model != Weapon.M54C,
                     "RMCAttachmentSuppressorCompact" => model is Weapon.M1984 or Weapon.M63,
-                    "RMCAttachmentExtendedCompensator" => model is Weapon.M54C or Weapon.M63,
-                    "RMCM5Bayonet" => model is Weapon.M54C or Weapon.M42,
+                    "RMCAttachmentExtendedCompensator" => model is Weapon.M54C or Weapon.M63 or Weapon.M54CE2,
+                    "RMCM5Bayonet" => model is Weapon.M54C or Weapon.M42 or Weapon.M4SPR,
                     "RMCAttachmentShotgunChoke" => model == Weapon.M42,
                     _ => false,
                 },
                 "rmc-aslot-stock" when model == Weapon.M54C => proto is "RMCAttachmentM54CStockCollapsible" or "RMCAttachmentM54CStockSolid",
+                "rmc-aslot-stock" when model == Weapon.M54CE2 => proto == "RMCAttachmentM54CE2Stock",
                 "rmc-aslot-stock" when model == Weapon.M63 => proto is "RMCAttachmentM63StockCollapsible" or "RMCAttachmentM63Stock" or "RMCAttachmentM63ArmBrace",
                 "rmc-aslot-stock" when model == Weapon.M42 => proto == (MetaData(gun).EntityPrototype?.ID == "WeaponShotgunM42A1"
                     ? "RMCAttachmentM42A1WoodenStock" : "RMCAttachmentM42A2CollapsibleStock"),
+                "rmc-aslot-underbarrel" when model == Weapon.M34T => proto == "RMCAttachmentUnderbarrelExtinguisherSpec",
+                "rmc-aslot-underbarrel" when model == Weapon.M96S => proto == "RMCAttachmentBipod",
                 "rmc-aslot-underbarrel" => proto switch
                 {
                     "RMCAttachmentLaserSight" => model != Weapon.M42,
-                    "RMCAttachmentBurstFireAssembly" => model == Weapon.M1984,
+                    "RMCAttachmentBurstFireAssembly" => model is Weapon.M1984 or Weapon.M54CE2,
                     "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip" or "RMCAttachmentUnderbarrelExtinguisher"
                         or "RMCAttachmentGyroscopicStabilizer" or "RMCAttachmentFlashlightGrip" => model != Weapon.M1984,
-                    "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentU7UnderbarrelShotgun"
-                        or "RMCAttachmentMiniFlamethrower" or "RMCAttachmentBipod" => model == Weapon.M54C,
+                    "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentMiniFlamethrower" => model == Weapon.M54C,
+                    "RMCAttachmentU7UnderbarrelShotgun" => model is Weapon.M54C or Weapon.M4SPR,
+                    "RMCAttachmentBipod" => model is Weapon.M54C or Weapon.M4SPR or Weapon.M54CE2,
                     _ => false,
                 },
                 _ => false,
@@ -759,26 +817,54 @@ public sealed partial class PveStashSystem : EntitySystem
                 return Firearm(item, Weapon.M42);
             case "RMCWeaponRifleM54C" or "RMCWeaponRifleM54CFilled" or "RMCWeaponRifleM54CStripped" or "RMCWeaponRifleM54CSemiStripped":
                 return Firearm(item, Weapon.M54C);
+            case "RMCWeaponRifleM54CE2":
+                return Firearm(item, Weapon.M54CE2);
+            case "CMM96SSniperRifle":
+                return Firearm(item, Weapon.M96S);
+            case "WeaponRifleM4SPRCustom":
+                return Firearm(item, Weapon.M4SPR);
+            case "WeaponLauncherM83":
+                return Firearm(item, Weapon.M83);
+            case "RMCWeaponLauncherM5ATL":
+                return Firearm(item, Weapon.M5ATL);
+            case "RMCWeaponFlamerSpec":
+                return Firearm(item, Weapon.M34T);
+            case "RMCTankFlamerLarge":
+                return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmUT", 250);
+            case "CMGrenadeHighExplosive":
+                return SafeRound(item);
+            case "CMFoldingBarricade":
+                return ItemChildren(item) == 0 && TryComp(item, out StackComponent? walls) &&
+                    walls.StackTypeId == "CMFoldingBarricade" && walls.Count is > 0 and <= 3 && !walls.Unlimited;
+            case "RMCWelderIndustrialHighCapacity":
+                return !Comp<ItemToggleComponent>(item).Activated && ValidFuel(item, "Welder", "WeldingFuel", 80);
+            case "RMCWeldingGogglesSuperior":
+                return ItemChildren(item) == 1 && _containers.TryGetContainer(item, ActionsContainerComponent.ContainerId, out var actions) &&
+                    actions.ContainedEntities is [var toggle] && MetaData(toggle).EntityPrototype?.ID == "RMCActionToggleWeldingGoggles" &&
+                    HasComp<ActionComponent>(toggle) && ItemChildren(toggle) == 0;
+            case "CMDefibrillator":
+                return ItemChildren(item) == 1 && _containers.TryGetContainer(item, "cell_slot", out var slot) &&
+                    slot.ContainedEntities is [var cell] && MetaData(cell).EntityPrototype?.ID == "RMCPowerCell" &&
+                    ItemChildren(cell) == 0 && TryComp(cell, out RiggableComponent? rig) && !rig.IsRigged;
+            case "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft" or "CMHealthAnalyzer":
+                return ItemChildren(item) == 0;
         }
         if (proto is "RMCBoxBulletsRifle" or "RMCBoxBulletsRifleEmpty" or "RMCBoxBulletsRifleAP" or "RMCBoxBulletsRifleAPEmpty"
             or "RMCBoxBulletsRifleIncendiary" or "RMCBoxBulletsSMG" or "RMCBoxBulletsSMGEmpty" or "RMCBoxBulletsSMGAP"
             or "RMCBoxBulletsSMGAPEmpty" or "RMCBoxBulletsPistol" or "RMCBoxBulletsPistolEmpty" or "RMCBoxBulletsPistolAP" or "RMCBoxBulletsPistolAPEmpty")
             return ItemChildren(item) == 0 && HasComp<BulletBoxComponent>(item);
 
-        if (TryComp(item, out CartridgeAmmoComponent? round))
+        if (HasComp<CartridgeAmmoComponent>(item))
         {
-            if (round.Spent || ItemChildren(item) != 0 || HasComp<ActiveTimerTriggerComponent>(item))
+            if (!SafeRound(item))
                 return false;
             if (ShellType(proto) is { } shell)
                 return TryComp(item, out StackComponent? pile) && pile.StackTypeId == shell && pile.Count is > 0 and <= 5 && !pile.Unlimited;
-            return Loads.Any(load => load.Cartridge == proto);
+            return proto == "RMCRocket84mm" || Loads.Any(load => load.Cartridge == proto);
         }
 
         if (TryComp(item, out StackComponent? bills) && bills.StackTypeId == "Dollar")
             return ItemChildren(item) == 0 && bills.Count > 0 && !bills.Unlimited;
-
-        if (proto == "CMHealthAnalyzer")
-            return ItemChildren(item) == 0;
 
         if (PveRaidSystem.Supplies[PveService.Mods].Any(s => s.Id == proto))
             return ModuleContents(item);

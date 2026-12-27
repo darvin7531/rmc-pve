@@ -11,8 +11,11 @@ using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared._RMC14.Radio;
 using Content.Shared._RMC14.Tracker.SquadLeader;
 using Content.Shared._RMC14.Xenonids;
+using Content.Shared._RMCPvE;
 using Content.Shared.Chat;
 using Content.Shared.Database;
+using Content.Shared.Inventory;
+using Content.Shared.Mobs.Systems;
 using Content.Shared.Radio;
 using Content.Shared.Radio.Components;
 using Content.Shared.Speech;
@@ -39,6 +42,8 @@ public sealed partial class RadioSystem : EntitySystem
     [Dependency] private IPrototypeManager _prototype = default!;
     [Dependency] private IRobustRandom _random = default!;
     [Dependency] private ChatSystem _chat = default!;
+    [Dependency] private InventorySystem _inventory = default!;
+    [Dependency] private MobStateSystem _mobs = default!;
     // RMC14
     [Dependency] private SharedAudioSystem _audio = default!;
     [Dependency] private IChatManager _chatManager = default!;
@@ -88,6 +93,34 @@ public sealed partial class RadioSystem : EntitySystem
     }
     // RMC14
 
+    internal void SendPartyMessage(EntityUid source, string message, ProtoId<LanguagePrototype> language)
+    {
+        if (!TryComp(source, out ActorComponent? actor))
+            return;
+
+        if (!HasComp<PvePartyComponent>(source))
+            _chatManager.DispatchServerMessage(actor.PlayerSession, Loc.GetString("pve-radio-solo"), suppressLog: true);
+        else if (!_inventory.TryGetSlotEntity(source, "ears", out var headset) || PartyLeader(source, headset.Value) == null)
+            _chatManager.DispatchServerMessage(actor.PlayerSession, Loc.GetString("pve-radio-headset"), suppressLog: true);
+        else
+            SendRadioMessage(source, message, SharedChatSystem.PvePartyChannel, headset.Value, language);
+    }
+
+    private EntityUid? PartyLeader(EntityUid wearer, EntityUid headset)
+    {
+        if (!TryComp(wearer, out PvePartyComponent? party) || !party.Leader.IsValid() ||
+            !HasComp<PveClassComponent>(wearer) || !_mobs.IsAlive(wearer) || TerminatingOrDeleted(wearer) ||
+            !TryComp(wearer, out ActorComponent? actor) || actor.PlayerSession.AttachedEntity != wearer ||
+            !TryComp(headset, out HeadsetComponent? device) || !device.IsEquipped || !device.Enabled ||
+            TerminatingOrDeleted(headset) || !HasComp<ActiveRadioComponent>(headset) ||
+            !TryComp(wearer, out WearingHeadsetComponent? wearing) || wearing.Headset != headset ||
+            !_inventory.TryGetSlotEntity(wearer, "ears", out var equipped) || equipped != headset ||
+            TryComp(headset, out RMCRadioFilterComponent? filter) && filter.DisabledChannels.Contains(SharedChatSystem.PvePartyChannel))
+            return null;
+
+        return party.Leader;
+    }
+
     /// <summary>
     /// Send radio message to all active radio listeners
     /// </summary>
@@ -118,6 +151,11 @@ public sealed partial class RadioSystem : EntitySystem
         ProtoId<LanguagePrototype>? language = null,
         bool escapeMarkup = true)
     {
+        var isParty = channel.ID == SharedChatSystem.PvePartyChannel.Id;
+        var leader = isParty ? PartyLeader(messageSource, radioSource) : null;
+        if (isParty ? leader == null : HasComp<PveClassComponent>(messageSource) && HasComp<HeadsetComponent>(radioSource))
+            return;
+
         // TODO if radios ever garble / modify messages, feedback-prevention needs to be handled better than this.
         if (!_messages.Add(message))
             return;
@@ -136,7 +174,8 @@ public sealed partial class RadioSystem : EntitySystem
             // RMC14
 
             var evt = new TransformSpeakerNameEvent(messageSource, MetaData(messageSource).EntityName);
-            RaiseLocalEvent(messageSource, evt);
+            if (!isParty)
+                RaiseLocalEvent(messageSource, evt);
 
             var name = evt.VoiceName;
 
@@ -215,7 +254,12 @@ public sealed partial class RadioSystem : EntitySystem
             var radioQuery = EntityQueryEnumerator<ActiveRadioComponent, TransformComponent>();
             while (canSend && radioQuery.MoveNext(out var receiver, out var radio, out var transform))
             {
-                if (!radio.ReceiveAllChannels)
+                if (isParty)
+                {
+                    if (PartyLeader(transform.ParentUid, receiver) != leader)
+                        continue;
+                }
+                else if (!radio.ReceiveAllChannels)
                 {
                     if (!radio.Channels.Contains(channel.ID) || (TryComp<IntercomComponent>(receiver, out var intercom) &&
                                                                  !intercom.SupportedChannels.Contains(channel.ID)))
@@ -243,7 +287,7 @@ public sealed partial class RadioSystem : EntitySystem
                 var actualWrappedMessage = wrappedMessage;
                 string? actualLanguageIcon = languageIcon;
 
-                var listenerEntity = ResolveRadioListener(receiver);
+                var listenerEntity = isParty ? transform.ParentUid : ResolveRadioListener(receiver);
 
                 if (listenerEntity.HasValue && !_language.CanUnderstand(listenerEntity.Value, currentLanguage))
                 {
@@ -283,6 +327,15 @@ public sealed partial class RadioSystem : EntitySystem
                     repeatCheckSender: !HasComp<ChatRepeatIgnoreSenderComponent>(radioSource));
 
                 var chatMsg = new MsgChatMessage { Message = chat };
+                if (isParty)
+                {
+                    // Recheck after attempt events. Private text must never reach speaker relays or radio logs.
+                    if (listenerEntity is { } listener && PartyLeader(messageSource, radioSource) == leader &&
+                        PartyLeader(listener, receiver) == leader && TryComp(listener, out ActorComponent? actor))
+                        _netMan.ServerSendMessage(chatMsg, actor.PlayerSession.Channel);
+                    continue;
+                }
+
                 // RMC14
                 var ev = new RadioReceiveEvent(actualMessage, messageSource, channel, radioSource, chatMsg, currentLanguage)
                 {
@@ -290,6 +343,9 @@ public sealed partial class RadioSystem : EntitySystem
                 };
                 RaiseLocalEvent(receiver, ref ev);
             }
+
+            if (isParty)
+                return;
 
             if (speakerRelays.Count > 0)
                 _chat.SendRadioSpeakersWhisperWithLanguage(speakerRelays, message, currentLanguage, name, messageSource);

@@ -1,5 +1,6 @@
 using System.Linq;
 using Content.Shared._RMC14.Radio; // RMC14
+using Content.Shared._RMCPvE;
 using Content.Shared.Chat;
 using Content.Shared.DoAfter;
 using Content.Shared.Examine;
@@ -179,6 +180,12 @@ public sealed partial class EncryptionKeySystem : EntitySystem
     {
         if (!args.IsInDetailsRange)
             return;
+
+        if (HasComp<PveClassComponent>(args.Examiner) && HasComp<HeadsetComponent>(uid))
+        {
+            args.PushMarkup(Loc.GetString("pve-radio-hint"));
+            return;
+        }
 
         if (component.KeyContainer.ContainedEntities.Count == 0 &&
             component.Channels.Count == 0)

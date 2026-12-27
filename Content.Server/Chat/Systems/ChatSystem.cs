@@ -9,6 +9,7 @@ using Content.Server.Administration.Managers;
 using Content.Server.Body.Components;
 using Content.Server.Chat.Managers;
 using Content.Server.GameTicking;
+using Content.Server.Radio.EntitySystems;
 using Content.Server.Speech.EntitySystems;
 using Content.Server.Speech.Prototypes;
 using Content.Server.Station.Components;
@@ -19,6 +20,7 @@ using Content.Shared._RMC14.Language.Prototypes;
 using Content.Shared._RMC14.Language.Systems;
 using Content.Shared._RMC14.Mentor.ImaginaryFriend;
 using Content.Shared._RMC14.Stun;
+using Content.Shared._RMCPvE;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Administration;
 using Content.Shared.CCVar;
@@ -75,6 +77,8 @@ public sealed partial class ChatSystem : SharedChatSystem
     [Dependency] private LanguageSystem _language = default!;
     [Dependency] private RMCChatSystem _rmcChat = default!;
     [Dependency] private RMCEmoteSystem _rmcEmote = default!;
+    [Dependency] private RadioSystem _radio = default!;
+    [Dependency] private GameTicker _ticker = default!;
     // RMC14
 
     public const int VoiceRange = 10; // how far voice goes in world units
@@ -206,6 +210,9 @@ public sealed partial class ChatSystem : SharedChatSystem
     {
         if (HasComp<GhostComponent>(source) && !HasComp<ImaginaryFriendComponent>(source)) //RMC14
         {
+            if (checkRadioPrefix && IsPveRadioInput(message) && _ticker.CurrentPreset?.ID == "RMCPvE")
+                return;
+
             // Ghosts can only send dead chat messages, so we'll forward it to InGame OOC.
             TrySendInGameOOCMessage(source, message, InGameOOCChatType.Dead, range == ChatTransmitRange.HideChat, shell, player);
             return;
@@ -255,6 +262,20 @@ public sealed partial class ChatSystem : SharedChatSystem
         bool shouldCapitalizeTheWordI = (!CultureInfo.CurrentCulture.IsNeutralCulture && CultureInfo.CurrentCulture.Parent.Name == "en")
             || (CultureInfo.CurrentCulture.IsNeutralCulture && CultureInfo.CurrentCulture.Name == "en");
 
+        // Resolve private traffic before emotes, multi-broadcast and the audible whisper/EntitySpokeEvent path.
+        if (checkRadioPrefix && IsPveRadioInput(message) && HasComp<PveClassComponent>(source))
+        {
+            if (player?.AttachedEntity != source || !_actionBlocker.CanSpeak(source) ||
+                !TryProccessRadioMessage(source, message, out var body, out _) || string.IsNullOrWhiteSpace(body))
+                return;
+
+            var clean = SanitizeInGameICMessage(source, body, out _, shouldCapitalize, shouldPunctuate, shouldCapitalizeTheWordI);
+            var speech = TransformSpeech(source, clean);
+            if (!string.IsNullOrWhiteSpace(speech))
+                _radio.SendPartyMessage(source, _language.ObfuscateMessageForSpeaker(source, speech, currentLanguage), currentLanguage);
+            return;
+        }
+
         message = SanitizeInGameICMessage(source, message, out var emoteStr, shouldCapitalize, shouldPunctuate, shouldCapitalizeTheWordI);
 
         // Was there an emote in the message? If so, send it.
@@ -271,6 +292,10 @@ public sealed partial class ChatSystem : SharedChatSystem
         // This message may have a radio prefix, and should then be whispered to the resolved radio channel
         if (checkRadioPrefix)
         {
+            // Sanitization may have exposed a second prefix. Never route it through a public headset.
+            if (IsPveRadioInput(message) && HasComp<PveClassComponent>(source))
+                return;
+
             var messages = _rmcChat.TryMultiBroadcast(source, message);
             if (messages != null)
             {

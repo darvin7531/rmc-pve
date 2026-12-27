@@ -35,6 +35,7 @@ public sealed partial class PveRaidMapComponent : Component
 {
     public readonly Dictionary<EntityUid, EntityCoordinates> Homes = new();
     public readonly Dictionary<EntityUid, NetUserId> Accounts = new();
+    internal PveRaidSystem.Squad? Squad;
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
     public int Placement = -1;
@@ -104,7 +105,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             return false;
 
         _squads.TryGetValue(marine, out var squad);
-        if (squad != null && (squad.Members[0] != marine || !squad.Ready.SetEquals(squad.Members)))
+        if (squad != null && (squad.Deployed || squad.Members[0] != marine || !squad.Ready.SetEquals(squad.Members)))
             return false;
 
         List<EntityUid> members = squad?.Members ?? [marine];
@@ -169,8 +170,11 @@ public sealed partial class PveRaidSystem : EntitySystem
             Notify(members, Loc.GetString("pve-field-orders", ("orders", BonusText(quest))));
 
         state.Home = state.Homes[marine];
-        foreach (var member in members)
-            _squads.Remove(member);
+        squad ??= _squads[marine] = new Squad(marine, quest);
+        squad.Deployed = true;
+        squad.Ready.Clear();
+        squad.Invitations.Clear();
+        state.Squad = squad;
         for (var i = 0; i < members.Count; i++)
         {
             // Clear the parachute wherever the fall ends, or the marine can never deploy again.
@@ -261,6 +265,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         raid.Transit = transit;
         raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
         _transform.SetCoordinates(ship, new EntityCoordinates(transit, Vector2.Zero));
+        RefreshParty(transit, raid);
         _maps.SetPaused(transit, true);
         Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-flight"));
         return true;
@@ -319,6 +324,15 @@ public sealed partial class PveRaidSystem : EntitySystem
     private void CloseRoster(EntityUid root, PveRaidMapComponent raid, EntityUid? ship)
     {
         raid.Closed = true;
+        if (ship == null && raid.Squad is { } squad)
+        {
+            foreach (var member in squad.Members)
+            {
+                _squads.Remove(member);
+                ClearParty(member);
+            }
+            raid.Squad = null;
+        }
         StopPatrols(raid);
         foreach (var (member, user) in raid.Accounts)
         {
@@ -372,6 +386,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 if (!raid.Closed)
                 {
                     RefreshConnections(raid);
+                    RefreshParty(root, raid);
                     if (HasSurvivors(root, raid))
                     {
                         if (refresh)
@@ -399,6 +414,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 continue;
             }
 
+            RefreshParty(transit, raid);
             if (_timing.CurTime < raid.Arrival || !WithinBudget(start) ||
                 !raid.Home.IsValid(EntityManager) || !HasComp<PveHubMapComponent>(Transform(raid.Home.EntityId).MapUid))
                 continue;

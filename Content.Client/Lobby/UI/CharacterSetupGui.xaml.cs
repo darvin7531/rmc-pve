@@ -70,6 +70,9 @@ namespace Content.Client.Lobby.UI
             _createNewCharacterButton.OnPressed += args =>
             {
                 _preferencesManager.CreateCharacter(HumanoidCharacterProfile.Random());
+                // The server selects a newly written slot; Waypoint still previews the previous one.
+                if (_waypoint)
+                    _preferencesManager.SelectCharacter(_preferencesManager.Preferences!.SelectedCharacterIndex);
                 ReloadCharacterPickers();
                 args.Event.Handle();
             };

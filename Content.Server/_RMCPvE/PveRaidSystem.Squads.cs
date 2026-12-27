@@ -1,11 +1,17 @@
 using System.Linq;
 using Content.Server.Chat.Managers;
+using Content.Shared._RMC14.Marines.Orders;
+using Content.Shared._RMC14.Marines.Skills;
+using Content.Shared._RMC14.Marines.Squads;
+using Content.Shared._RMC14.Tracker.SquadLeader;
 using Content.Shared._RMCPvE;
 using Content.Shared.GameTicking;
+using Content.Shared.Mobs;
 using Content.Shared.Stacks;
 using Robust.Server.Player;
 using Robust.Shared.Containers;
 using Robust.Shared.Player;
+using Robust.Shared.Prototypes;
 
 namespace Content.Server._RMCPvE;
 
@@ -13,12 +19,16 @@ public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly IPlayerManager _players = default!;
     [Dependency] private readonly IChatManager _chat = default!;
+    [Dependency] private readonly SkillsSystem _skills = default!;
+    [Dependency] private readonly SquadLeaderTrackerSystem _trackers = default!;
+    private static readonly EntProtoId<SkillDefinitionComponent> Leadership = "RMCSkillLeadership";
 
     // The small test grid remains available to integration fixtures only.
     internal bool TrainingEnabled;
 
-    private sealed class Squad(EntityUid leader, PveQuestPrototype quest)
+    internal sealed class Squad(EntityUid leader, PveQuestPrototype quest)
     {
+        public bool Deployed;
         public PveQuestPrototype Quest = quest;
         public readonly List<EntityUid> Members = [leader];
         public readonly HashSet<EntityUid> Invitations = new();
@@ -27,24 +37,90 @@ public sealed partial class PveRaidSystem
 
     private readonly Dictionary<EntityUid, Squad> _squads = new();
 
-    private void Debrief(PveRaidMapComponent raid)
+    private void ClearParty(EntityUid member)
     {
-        Squad? squad = null;
+        if (TerminatingOrDeleted(member) || !TryComp(member, out PvePartyComponent? party))
+            return;
+
+        if (party.Leader == member)
+        {
+            _skills.SetSkill(member, Leadership, 0);
+            RemComp<SquadLeaderComponent>(member);
+            if (TryComp(member, out MarineOrdersComponent? orders))
+            {
+                RemComp<MarineOrdersComponent>(member);
+                // Removing orders detaches the actions, but they still live in the marine's container.
+                QueueDel(orders.MoveActionEntity);
+                QueueDel(orders.HoldActionEntity);
+                QueueDel(orders.FocusActionEntity);
+            }
+        }
+        _ui.CloseUi(member, SquadLeaderTrackerUI.Key);
+        RemComp<SquadLeaderTrackerComponent>(member);
+        RemComp<PvePartyComponent>(member);
+    }
+
+    private void SyncParty(Squad squad)
+    {
+        if (squad.Members.Count == 0)
+            return;
+
+        var leader = squad.Members[0];
+        if (squad.Members.Count == 1)
+        {
+            ClearParty(leader);
+            return;
+        }
+
+        foreach (var member in squad.Members)
+        {
+            var party = EnsureComp<PvePartyComponent>(member);
+            party.Leader = leader;
+            Dirty(member, party);
+        }
+        EnsureComp<SquadLeaderComponent>(leader);
+        EnsureComp<MarineOrdersComponent>(leader);
+        _skills.SetSkill(leader, Leadership, 1);
+        _trackers.TrackParty(squad.Members);
+    }
+
+    // Accounts is the extraction manifest. Returning to a body never displaces its successor.
+    private void RefreshParty(EntityUid map, PveRaidMapComponent raid)
+    {
+        if (raid.Squad is not { } squad)
+            return;
+
+        var changed = false;
         foreach (var (member, account) in raid.Accounts)
         {
-            if (!TryComp(member, out ActorComponent? actor) || actor.PlayerSession.UserId != account ||
-                Transform(member).MapUid != Transform(raid.Home.EntityId).MapUid || _mobs.IsDead(member) ||
-                _squads.ContainsKey(member))
-                continue;
-
-            if (squad == null)
-                squad = new Squad(member, raid.Payout > 0 && !raid.Quest.Repeatable ? QuickQuest : raid.Quest);
-            else
+            var present = TryComp(member, out ActorComponent? actor) && actor.PlayerSession.UserId == account &&
+                !TerminatingOrDeleted(member) && !_mobs.IsDead(member) && InSector(map, member);
+            if (present && _squads.TryAdd(member, squad))
+            {
                 squad.Members.Add(member);
-            _squads.Add(member, squad);
+                changed = true;
+            }
+            else if (!present && squad.Members.Remove(member))
+            {
+                _squads.Remove(member);
+                ClearParty(member);
+                changed = true;
+            }
         }
-        if (squad == null)
+        if (changed)
+            SyncParty(squad);
+    }
+
+    private void Debrief(PveRaidMapComponent raid)
+    {
+        RefreshParty(Transform(raid.Home.EntityId).MapUid!.Value, raid);
+        var squad = raid.Squad!;
+        raid.Squad = null;
+        if (squad.Members.Count == 0)
             return;
+
+        squad.Deployed = false;
+        squad.Quest = raid.Payout > 0 && !raid.Quest.Repeatable ? QuickQuest : raid.Quest;
 
         var outcome = raid.Objectives.Count == 0 ? Loc.GetString("cmd-pveraid-free") :
             raid.Payout > 0 ? Loc.GetString("pve-quest-paid", ("quest", Loc.GetString(raid.Quest.Name)), ("pay", $"${raid.Payout}")) :
@@ -62,10 +138,20 @@ public sealed partial class PveRaidSystem
         });
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _squads.Clear());
         SubscribeLocalEvent<PlayerDetachedEvent>(ev => Leave(ev.Entity));
+        SubscribeLocalEvent<PveClassComponent, MobStateChangedEvent>(OnMarineState);
+        SubscribeLocalEvent<PveClassComponent, EntityTerminatingEvent>(OnMarineTerminating);
         SubscribeLocalEvent<EntInsertedIntoContainerMessage>(ev => GearChanged(ev.Container.Owner));
         SubscribeLocalEvent<EntRemovedFromContainerMessage>(ev => GearChanged(ev.Container.Owner));
         SubscribeLocalEvent<StackComponent, StackCountChangedEvent>((uid, _, _) => GearChanged(uid));
     }
+
+    private void OnMarineState(Entity<PveClassComponent> marine, ref MobStateChangedEvent args)
+    {
+        if (args.NewMobState == MobState.Dead)
+            Leave(marine);
+    }
+
+    private void OnMarineTerminating(Entity<PveClassComponent> marine, ref EntityTerminatingEvent args) => Leave(marine);
 
     private void GearChanged(EntityUid uid)
     {
@@ -105,20 +191,25 @@ public sealed partial class PveRaidSystem
         squad.Members.Remove(uid);
         squad.Ready.Clear();
         squad.Invitations.Clear();
-        if (squad.Members.Count > 0)
+        ClearParty(uid);
+        SyncParty(squad);
+        if (!squad.Deployed && squad.Members.Count > 0)
             Status(squad);
         return true;
     }
 
     public bool SquadOrder(EntityUid uid, string[] args)
     {
+        _squads.TryGetValue(uid, out var squad);
+        if (squad is { Deployed: true })
+            return false;
+
         if (args is ["leave"])
             return Leave(uid);
 
         if (!CanTravel(uid) || !HasComp<PveHubMapComponent>(Transform(uid).MapUid))
             return false;
 
-        _squads.TryGetValue(uid, out var squad);
         switch (args)
         {
             case ["contract", var id] when squad == null || squad.Members[0] == uid:
@@ -150,6 +241,7 @@ public sealed partial class PveRaidSystem
                 _squads.Add(uid, squad);
                 squad.Members.Add(uid);
                 squad.Ready.Clear();
+                SyncParty(squad);
                 break;
             case ["ready"] when squad != null:
                 squad.Ready.Add(uid);

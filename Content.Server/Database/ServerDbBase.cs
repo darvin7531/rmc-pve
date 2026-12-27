@@ -12,6 +12,7 @@ using Content.Server.Administration.Logs;
 using Content.Server.Administration.Managers;
 using Content.Server.IP;
 using Content.Shared._RMC14.NamedItems;
+using Content.Shared._RMCPvE;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Construction.Prototypes;
 using Content.Shared.Database;
@@ -316,7 +317,9 @@ namespace Content.Server.Database
                 },
                 profile.PlaytimePerks,
                 profile.XenoPrefix,
-                profile.XenoPostfix
+                profile.XenoPostfix,
+                Enum.TryParse<PveClass>(profile.PveClass, out var pveClass) && Enum.IsDefined(pveClass)
+                    ? pveClass : PveClass.Rifleman
             );
         }
 
@@ -419,6 +422,7 @@ namespace Content.Server.Database
             profile.PlaytimePerks = humanoid.PlaytimePerks;
             profile.XenoPrefix = humanoid.XenoPrefix;
             profile.XenoPostfix = humanoid.XenoPostfix;
+            profile.PveClass = humanoid.PveClass.ToString();
 
             return profile;
         }
