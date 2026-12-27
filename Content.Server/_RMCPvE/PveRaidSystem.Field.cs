@@ -16,15 +16,12 @@ public sealed partial class PveRaidSystem
 
     private void BindFieldTarget(PveRaidMapComponent raid, EntityUid uid, string prototype, Vector2 position)
     {
-        foreach (var goal in raid.Objectives)
-        {
-            if (goal.Definition.Target.Id != prototype || !goal.Sites.Contains(position) || goal.Definition.Action is not { } action)
-                continue;
-            goal.Targets.Add(uid);
-            AddComp<PveFieldTargetComponent>(uid);
-            _meta.SetEntityName(uid, Loc.GetString(action));
-            _meta.SetEntityDescription(uid, Loc.GetString(raid.Quest.Briefing));
-        }
+        if (raid.FieldSites.Count == 0 || !raid.FieldSites.Remove((prototype, position), out var goal))
+            return;
+        goal.Targets.Add(uid);
+        AddComp<PveFieldTargetComponent>(uid);
+        _meta.SetEntityName(uid, Loc.GetString(goal.Definition.Action!.Value));
+        _meta.SetEntityDescription(uid, Loc.GetString(raid.Quest.Briefing));
     }
 
     private void OnFieldHand(EntityUid uid, PveFieldTargetComponent component, InteractHandEvent args)

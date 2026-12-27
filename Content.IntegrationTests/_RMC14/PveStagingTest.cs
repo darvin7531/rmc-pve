@@ -1519,6 +1519,14 @@ public sealed class PveStagingTest
             {
                 TestContext.Out.WriteLine($"PvE ticks server GC: {System.Runtime.GCSettings.IsServerGC}");
                 await MeasureTicks("overlap", 6);
+                // Streaming shares a wall-clock budget. A cold second map may extend the fall;
+                // check the overlay after landing and its half-second fade, not during loading.
+                for (var i = 0; i < 6 && (server.EntMan.HasComponent<SkyFallingComponent>(team[0]) ||
+                     server.EntMan.HasComponent<SkyFallingComponent>(solo)); i++)
+                    await pair.RunSeconds(1);
+                Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(team[0]), Is.False);
+                Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(solo), Is.False);
+                await pair.RunSeconds(1);
                 var overlays = pair.Client.ResolveDependency<Robust.Client.Graphics.IOverlayManager>();
                 await pair.Client.WaitAssertion(() => Assert.That(
                     overlays.HasOverlay<Content.Client._RMCPvE.PveDepartureOverlay>(), Is.False));

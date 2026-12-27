@@ -168,7 +168,11 @@ public sealed partial class PveRaidSystem
                 progress.Sites.AddRange(candidates.Take(goal.Count));
             }
             if (goal.Kind != PveObjectiveKind.Extract)
+            {
+                foreach (var position in progress.Sites)
+                    raid.FieldSites.Add((goal.Target.Id, position), progress);
                 continue;
+            }
             foreach (var position in progress.Sites)
             {
                 var site = new EntityCoordinates(root, position);
