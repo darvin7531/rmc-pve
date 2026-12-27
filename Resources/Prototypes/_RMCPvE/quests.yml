@@ -24,6 +24,8 @@
   kind: Eliminate
   target: RMCPvERunner
   count: 3
+  gmBonus: 200
+  task: pve-gm-runners
   pending: pve-patrol-pending
   done: pve-patrol-done
 
@@ -45,6 +47,7 @@
   kind: Eliminate
   target: RMCPvEDrone
   count: 2
+  gmBonus: 200
   task: pve-field-dronepair-task
   pending: pve-field-dronepair-pending
   done: pve-field-dronepair-done
@@ -53,6 +56,7 @@
   id: Acid
   kind: Eliminate
   target: RMCPvESpitter
+  gmBonus: 150
   task: pve-field-acid-task
   pending: pve-field-acid-pending
   done: pve-field-acid-done
@@ -186,6 +190,8 @@
   kind: Eliminate
   target: RMCPvEDefender
   count: 2
+  gmBonus: 300
+  task: pve-gm-guards
   pending: pve-field-guards-pending
   done: pve-field-guards-done
 

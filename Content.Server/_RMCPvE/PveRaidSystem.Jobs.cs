@@ -110,6 +110,7 @@ public sealed partial class PveRaidSystem
                     {
                         heading = Loc.GetString("pve-job-locked");
                         brief = Loc.GetString("pve-job-operation", ("name", Loc.GetString(_catalog.Index(required).Name)));
+                        add(Loc.GetString(candidates[0].Text), "", "");
                     }
                     else
                         brief = Loc.GetString(_jobs.Any(Available) || _jobs.Any(Active) ? "pve-job-other" : "pve-job-epilogue");

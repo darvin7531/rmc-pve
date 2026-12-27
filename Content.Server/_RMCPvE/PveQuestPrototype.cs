@@ -18,6 +18,7 @@ public sealed partial class PveObjectivePrototype : IPrototype
     [DataField] public EntProtoId? Product;
     [DataField] public LocId? Action;
     [DataField] public LocId? Task;
+    [DataField] public int GmBonus;
     [DataField] public int Seconds;
     [DataField] public EntProtoId? Tool;
     [DataField(required: true)] public LocId Pending;

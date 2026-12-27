@@ -1,0 +1,1 @@
+rmc-pve-chess = Шахматы

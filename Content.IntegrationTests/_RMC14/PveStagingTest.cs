@@ -1147,6 +1147,8 @@ public sealed partial class PveStagingTest
                     Assert.That(FindItems(removed, hubMap), Is.Empty);
                 if (!assault)
                 {
+                    await CheckRecreation(pair, peers[0], id => FindItems(id, hubMap));
+                    TestContext.Out.WriteLine("PvE recreation: arcade combat and two-player chess move passed");
                     var liaison = await Visit("PveLiaison", -2);
                     await Select(liaison, "job", "chip");
                     await pair.Client.WaitAssertion(() => Click(Loc.GetString("pve-job-offer", ("pay", "$300"))));
@@ -1158,6 +1160,40 @@ public sealed partial class PveStagingTest
                     var journal = server.System<PveStashSystem>();
                     Assert.That(journal.Accepted(pair.Player!.UserId.UserId, "personal-relay"), Is.True);
                     Assert.That(journal.Accepted(peers[0].UserId.UserId, "personal-tape"), Is.False);
+                }
+                else
+                {
+                    // Existing players can be past the fork when the new story is installed.
+                    var account = pair.Player!.UserId.UserId;
+                    var history = new ResPath($"/pve-quests/{account:N}");
+                    var saved = server.System<PveStashSystem>();
+                    foreach (var id in new[] { "tape", "chip", "sample", "relay", "filter", "valve" })
+                    {
+                        saved.AcceptJob(account, $"personal-{id}");
+                        saved.CompleteJob(account, $"personal-{id}");
+                    }
+                    var liaison = await Visit("PveLiaison", -2);
+                    await Select(liaison, "job", "copy");
+                    Assert.That(saved.Accepted(account, "personal-copy"), Is.False);
+                    await Select(liaison, "job", "ledger");
+                    Assert.That(saved.Accepted(account, "personal-ledger"), Is.True);
+                    saved.AcceptJob(account, "personal-cell");
+                    var dispatcher = await Visit("PveDispatcher", 2);
+                    await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain(
+                        Loc.GetString("pve-job-active", ("title", Loc.GetString("pve-job-cell"))))));
+                    saved.CompleteJob(account, "personal-cell");
+                    await Select(dispatcher, "job", "beacon");
+                    Assert.That(saved.Accepted(account, "personal-beacon"), Is.False);
+                    saved.CompleteJob(account, "personal-ledger");
+                    await Select(dispatcher, "job", "beacon");
+                    Assert.That(saved.Accepted(account, "personal-beacon"), Is.False);
+                    await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain(Loc.GetString("pve-job-locked"))));
+                    files.WriteAllText(history / "relay.dat", Guid.NewGuid().ToString("N"));
+                    await Select(dispatcher, "job", "beacon");
+                    Assert.That(saved.Accepted(account, "personal-beacon"), Is.True);
+                    await ClosePanels();
+                    files.Delete(history);
+                    TestContext.Out.WriteLine("PvE branch: legacy receipts, join and operation gate passed");
                 }
 
                 foreach (var (terminal, item, dy) in new[]
@@ -2638,7 +2674,7 @@ public sealed partial class PveStagingTest
                 EntityCoordinates At(EntityUid uid) => server.EntMan.GetComponent<TransformComponent>(uid).Coordinates;
                 foreach (var (order, amount) in new (string, int)[]
                          {
-                             ("tags", 500), ("recorder", 550), ("hunt", 450), ("armor", 750), ("power", 500),
+                             ("tags", 700), ("recorder", 550), ("hunt", 450), ("armor", 750), ("power", 500),
                              ("relay", 1100), ("flora", 450), ("tissue", 650), ("supply", 400), ("broadcast", 1150),
                              ("lifeline", 1650), ("blackout", 950),
                          })
@@ -2658,6 +2694,12 @@ public sealed partial class PveStagingTest
                     var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
                     if (order is "blackout" or "lifeline")
                         await pair.WaitCommand($"pveorder close {order}");
+                    if (order == "tags")
+                    {
+                        await Reject("pvegm", "pve-order-denied", "add", sector.ToString(), "RunnerPatrol");
+                        await CheckGm(pair, sector);
+                        TestContext.Out.WriteLine("PvE GM: dispatch, revoke, patrol progress and replay protection passed");
+                    }
                     var goals = mission.Objectives.Where(g => g.Bonus == 0).ToArray();
                     var issued = goals.First().Tool;
                     await server.WaitAssertion(() =>

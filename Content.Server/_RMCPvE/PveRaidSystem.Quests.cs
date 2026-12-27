@@ -19,6 +19,7 @@ public sealed class PveObjectiveProgress(PveObjectivePrototype definition, int b
     public readonly PveObjectivePrototype Definition = definition;
     public readonly HashSet<EntityUid> Targets = new();
     public readonly int Bonus = bonus;
+    public bool FromGm { get; init; }
     public readonly List<Vector2> Sites = new();
     public readonly List<EntityUid> Items = new();
     public readonly Dictionary<EntityUid, EntityUid> Carriers = new();
@@ -43,6 +44,15 @@ public sealed partial class PveRaidSystem
         var path = new HashSet<string>();
         foreach (var quest in _quests)
             Check(quest);
+        foreach (var goal in _catalog.EnumeratePrototypes<PveObjectivePrototype>())
+        {
+            if (goal.GmBonus != 0 && (goal.GmBonus < 0 || goal.Kind != PveObjectiveKind.Eliminate ||
+                goal.Count < 1 || goal.Product != null || goal.Tool != null ||
+                PatrolRoutes(PveScenario.Colony, 1).Count(p => p.Caste == goal.Target.Id) < goal.Count ||
+                goal.Task is not { } task || !Loc.TryGetString(task, out _) ||
+                !Loc.TryGetString(goal.Pending, out _) || !Loc.TryGetString(goal.Done, out _)))
+                throw new InvalidOperationException($"Invalid PvE GM objective {goal.ID}");
+        }
         foreach (var mode in new[] { PveScenario.Colony, PveScenario.Training })
         {
             if (_quests.Count(q => q.Scenario == mode && q.QuickStart) != 1)

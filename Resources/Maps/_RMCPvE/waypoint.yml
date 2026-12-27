@@ -5,7 +5,7 @@ meta:
   forkId: ""
   forkVersion: ""
   time: 11/20/2026 08:01:40
-  entityCount: 1118
+  entityCount: 1121
 maps:
 - 1
 grids:
@@ -5955,15 +5955,13 @@ entities:
     - type: Transform
       pos: 54.5,25.5
       parent: 2
-- proto: RMCTableCardsRed
+- proto: PveChessTable
   entities:
   - uid: 931
     components:
     - type: Transform
-      pos: 51.5,19.5
+      pos: 50.5,19.5
       parent: 2
-- proto: RMCTableCardsTable
-  entities:
   - uid: 932
     components:
     - type: Transform
@@ -5975,13 +5973,12 @@ entities:
     components:
     - type: Transform
       rot: 3.141592653589793 rad
-      pos: 51.5,18.5
+      pos: 50.5,18.5
       parent: 2
   - uid: 934
     components:
     - type: Transform
-      rot: 3.141592653589793 rad
-      pos: 52.5,18.5
+      pos: 50.5,20.5
       parent: 2
   - uid: 935
     components:
@@ -5992,10 +5989,16 @@ entities:
   - uid: 936
     components:
     - type: Transform
-      rot: 3.141592653589793 rad
-      pos: 55.5,18.5
+      pos: 54.5,20.5
       parent: 2
-- proto: RMCArcadeBroken
+- proto: CMPosterTheFuture
+  entities:
+  - uid: 1129
+    components:
+    - type: Transform
+      pos: 52.5,31.5
+      parent: 2
+- proto: PveArcade
   entities:
   - uid: 938
     components:
@@ -6171,6 +6174,16 @@ entities:
       parent: 2
 - proto: PveGarland
   entities:
+  - uid: 1130
+    components:
+    - type: Transform
+      pos: 48.5,31.5
+      parent: 2
+  - uid: 1131
+    components:
+    - type: Transform
+      pos: 56.5,31.5
+      parent: 2
   - uid: 1067
     components:
     - type: Transform

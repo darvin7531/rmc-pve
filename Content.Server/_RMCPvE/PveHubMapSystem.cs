@@ -26,6 +26,7 @@ public sealed class PveHubMapSystem : EntitySystem
             [new(24, 28)] = "Аламо",
             [new(7, 24)] = "Тир",
             [new(39, 19)] = "Медблок",
+            [new(52, 24)] = "Игротека",
             [new(4, 9)] = "Ве-Я",
             [new(13, 9)] = "Лавка Седого",
             [new(11, 2)] = "Диспетчер",
