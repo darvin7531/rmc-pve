@@ -1099,7 +1099,7 @@ public sealed partial class PveStagingTest
                 var marines = peers.Select(p => p.AttachedEntity!.Value).Prepend(pair.Player!.AttachedEntity!.Value).ToArray();
                 await server.WaitAssertion(() => CheckClasses(pair, marines, [PveClass.Rifleman, ..classes]));
             }
-            if (contract == "free")
+            if (contract == "disk")
                 await CheckPartyRadio(pair, peers);
             var assault = contract == "hive";
             var colony = contract == "lv624" || assault;

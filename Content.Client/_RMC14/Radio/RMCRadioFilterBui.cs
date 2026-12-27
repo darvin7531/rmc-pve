@@ -26,6 +26,8 @@ public sealed partial class RMCRadioFilterBui : BoundUserInterface
 
     protected override void Open()
     {
+        if (IsOpened)
+            return;
         base.Open();
 
         _window = this.CreateWindow<RMCRadioFilterWindow>();
@@ -51,6 +53,7 @@ public sealed partial class RMCRadioFilterBui : BoundUserInterface
             channels = [SharedChatSystem.PvePartyChannel];
         }
 
+        _window.CheckboxContainer.RemoveAllChildren();
         foreach (var channel in channels)
         {
             if (!_prototype.TryIndex<RadioChannelPrototype>(channel, out var proto))

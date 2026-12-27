@@ -28,6 +28,8 @@ public sealed partial class SquadInfoBui : BoundUserInterface
 
     protected override void Open()
     {
+        if (IsOpened)
+            return;
         base.Open();
         _window = this.CreateWindow<SquadInfoWindow>();
         Refresh();
