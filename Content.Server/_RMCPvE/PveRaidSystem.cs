@@ -273,7 +273,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             else if (MustWait(root, raid, member))
                 return false;
         }
-        if (patient is { } admitted && !AdmitPatient(raid, admitted, ship))
+        if (HasUnlistedPassenger(raid, ship) || patient is { } admitted && !AdmitPatient(raid, admitted, ship))
             return false;
 
         CloseRoster(root, raid, ship);

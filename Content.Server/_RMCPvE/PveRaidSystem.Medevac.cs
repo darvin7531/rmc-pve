@@ -1,5 +1,7 @@
 using System.Numerics;
 using Content.Shared.Foldable;
+using Content.Shared.Ghost;
+using Content.Shared.Mind.Components;
 using Content.Shared.Storage.EntitySystems;
 using Robust.Shared.Map;
 
@@ -11,6 +13,18 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly FoldableSystem _folds = default!;
 
     private static readonly Vector2 MedicalBay = new(1.5f, -2.5f);
+
+    // A mind outside the manifest would otherwise keep the transit map alive indefinitely.
+    private bool HasUnlistedPassenger(PveRaidMapComponent raid, EntityUid ship)
+    {
+        var minds = AllEntityQuery<MindContainerComponent, TransformComponent>();
+        while (minds.MoveNext(out var uid, out var mind, out var transform))
+        {
+            if (transform.GridUid == ship && mind.HasMind && !raid.Accounts.ContainsKey(uid) && !HasComp<GhostComponent>(uid))
+                return true;
+        }
+        return false;
+    }
 
     // Only the original crew can occupy the marked berth. A chair, an open bag,
     // a carried container or a stretcher on another grid is not a medical berth.
@@ -26,7 +40,7 @@ public sealed partial class PveRaidSystem
         return MetaData(carrier).EntityPrototype?.ID switch
         {
             "CMRollerBedSpawnFolded" when _buckle.IsBuckled(member) => "stretcher",
-            "CMStasisBagFolded" when _containers.TryGetContainer(carrier, "entity_storage", out var bag) &&
+            "CMStasisBagFolded" when _containers.TryGetContainer(carrier, SharedEntityStorageSystem.ContainerName, out var bag) &&
                 bag.ContainedEntities is [var patient] && patient == member => "stasis",
             _ => null,
         };

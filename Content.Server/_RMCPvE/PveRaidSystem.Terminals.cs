@@ -422,7 +422,12 @@ public sealed partial class PveRaidSystem
                         var status = medical ?? (inAisle ? "aboard" : _buckle.IsBuckled(passenger) ? "buckled" : "away");
                         Add(passenger == user ? $"{Name(passenger)}  ·  вы" : Name(passenger), "passenger", status);
                     }
-                    if (patients > 1)
+                    if (HasUnlistedPassenger(flight, ship))
+                    {
+                        brief = Loc.GetString("pve-evac-unlisted");
+                        waiting = true;
+                    }
+                    else if (patients > 1)
                         brief = Loc.GetString("pve-evac-full");
                     Add("Вернуться на Waypoint", waiting || patients > 1 ? "" : "flight");
                 }

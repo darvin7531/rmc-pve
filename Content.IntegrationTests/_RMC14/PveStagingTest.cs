@@ -2256,7 +2256,17 @@ public sealed partial class PveStagingTest
                 if (colony)
                     transform.SetCoordinates(team[0], new EntityCoordinates(ship, 0.5f, -2.5f));
                 else if (!casualties)
+                {
+                    if (contract == "free")
+                    {
+                        var home = server.EntMan.GetComponent<TransformComponent>(solo).Coordinates;
+                        transform.SetCoordinates(solo, new EntityCoordinates(ship, 1.5f, -2.5f));
+                        Assert.That(raids.TryReturn(solo), Is.False);
+                        Assert.That(raids.TryReturn(team[2]), Is.False, "A passenger from another flight is not cargo");
+                        transform.SetCoordinates(solo, home);
+                    }
                     Assert.That(raids.TryReturn(team[2]), Is.True);
+                }
             });
             EntityUid medicalCarrier = default;
             if (colony)

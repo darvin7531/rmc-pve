@@ -26,85 +26,83 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Record the connected Waypoint HUD and counter
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.Client/Entry/EntryPoint.cs')
-          text = 'using System.Linq;\n' + p.read_text().replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CaptureWaypoint();')
-          text = text.replace('public override void Update(', """private int _seen;
-                  private bool _readySent;
-                  private void CaptureWaypoint()
-                  {
-                      if (!_readySent && _userInterfaceManager.ActiveScreen is Content.Client.Lobby.UI.LobbyGui && _clientPreferencesManager.ServerDataLoaded)
-                      {
-                          Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Console.IClientConsoleHost>().ExecuteCommand("toggleready true");
-                          _readySent = true;
-                      }
-                      if (Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Player.IPlayerManager>().LocalEntity is not { } player) return;
-                      if (_userInterfaceManager.ActiveScreen is not Content.Client.UserInterface.Screens.InGameScreen screen) return;
-                      if (!Content.Client._RMCPvE.PveTerminalWindow.KitsReady) return;
-                      if (++_seen == 25) _logManager.GetSawmill("capture").Info("CAPTURE_Kits");
-                      if (_seen == 53) _configManager.SetCVar(CVars.DisplayUIScale, 1.5f);
-                      if (_seen == 88) _logManager.GetSawmill("capture").Info("CAPTURE_Large");
-                      if (_seen == 111) _gameController.Shutdown("Captured");
-                  }
-                  public override void Update(""")
-          p.write_text(text)
-          p = Path('Content.Client/_RMCPvE/PveTerminalBui.cs')
-          p.write_text(p.read_text().replace('private string _department = "Оружие";', 'public static bool KitsReady; private string _department = "Комплекты";').replace('ShowKits(rows);', '{ ShowKits(rows); KitsReady = true; }'))
-          p = Path('Content.Server/_RMCPvE/PveRaidSystem.cs')
-          p.write_text(p.read_text().replace('public override void Update(float frameTime)', """[Dependency] private readonly Content.Shared.UserInterface.ActivatableUISystem _visitorUi = default!; private int _seenPlayer; private bool _opened;
-              private void VisitShop()
-              {
-                  if (_opened || System.Environment.GetEnvironmentVariable("PVE_SHOT") != "capture") return;
-                  var terminals = EntityQueryEnumerator<PveTerminalComponent>();
-                  while (terminals.MoveNext(out var counter, out var service))
-                  {
-                      if (service.Service != PveService.Arms) continue;
-                      foreach (var player in _players.Sessions)
-                      {
-                          if (player.AttachedEntity is not { } user || !HasComp<PveClassComponent>(user)) continue;
-                          if (++_seenPlayer < 4) return;
-                          var t = Transform(counter);
-                          _transform.SetCoordinates(user, new EntityCoordinates(t.ParentUid, t.LocalPosition.X, t.LocalPosition.Y - 2));
-                          if (_seenPlayer > 4) _opened = _visitorUi.InteractUI(user, counter);
-                          return;
-                      }
-                  }
-              }
-              public override void Update(float frameTime)""").replace('RefreshPanels();','VisitShop(); RefreshPanels();'))
-          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Inspect loadouts in Clyde
+      - name: Check character profiles, class purchases, refueling and locker contents
         run: |
-          mkdir -p "$RUNNER_TEMP/screens"
-          export PVE_SHOT=capture ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
-          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
-          dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=24 > "$RUNNER_TEMP/boot.log" 2>&1 &
-          host=$!
-          trap 'kill "$host" || true; tail -25 "$RUNNER_TEMP/boot.log"' EXIT
-          for i in {1..120}; do
-            grep -q -- '-> Ready' "$RUNNER_TEMP/boot.log" && break
-            kill -0 "$host" || exit 1
-            sleep 1
-          done
-          cat > "$RUNNER_TEMP/record.sh" <<'SH'
-          set -eo pipefail
-          dotnet RobustToolbox/bin/Client/Robust.Client.dll --connect --connect-address ss14://127.0.0.1:1212 --username Marine${1/./} --cvar display.uiScale=$1 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
-            printf '%s\n' "$line"
-            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
-              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}-$1.png"
-            fi
-          done
-          SH
-          for scale in 1; do
-            timeout 160 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
-            test -f "$RUNNER_TEMP/screens/Large-$scale.png"
-          done
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClass|FullyQualifiedName~PveFuelTest' --logger 'trx;LogFileName=classes.trx' --results-directory results -- NUnit.ConsoleOut=0
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          counts = ET.parse('results/classes.trx').find('.//{*}Counters').attrib
+          assert int(counts['total']) >= 21 and counts['passed'] == counts['total'], counts
+          PY
+      - name: Render LV-624 from the deployed map
+        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: Kits
-          path: ${{ runner.temp }}/screens/*.png
+          name: LV-624
+          path: ${{ runner.temp }}/sector/lv624/*.png
+          if-no-files-found: error
+      - name: Render Waypoint
+        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/waypoint.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Waypoint
+          path: ${{ runner.temp }}/sector/waypoint/*.png
+          if-no-files-found: error
+      - name: Kill the raid host and recover on disk
+        run: |
+          export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
+          probe() {
+            PVE_CRASH_PHASE="$1" dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.CrashRecovery --logger "trx;LogFileName=$1.trx" --results-directory results -- NUnit.ConsoleOut=0
+          }
+          if probe start; then exit 1; fi
+          test -f "$PVE_CRASH_DIR/landed"
+          probe recover
+          grep -q 'passed="1"' results/recover.trx
+          if probe settled; then exit 1; fi
+          test -f "$PVE_CRASH_DIR/unloading"
+          probe unloaded
+          grep -q 'passed="1"' results/unloaded.trx
+      - name: Start round, join and restart
+        env:
+          DOTNET_gcServer: 1
+        run: |
+          # Isolate the two full-size colony scenarios: each streams multiple LV-624 grids.
+          staging() {
+            dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter "FullyQualifiedName~PveStagingTest.JoinStaging&$2" --logger "trx;LogFileName=$1.trx" --results-directory results -- NUnit.ConsoleOut=0
+          }
+          staging lv624 'Name~lv624'
+          staging pve 'Name!~lv624&Name!~hive'
+          staging hive 'Name~hive'
+          grep -E 'PvE (branch|order|GM|recreation):|PvE salvage:|PvE ticks |PvE parallel deployment:|PvE claws:|PvE contract:' results/{pve,lv624,hive}.trx
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for group, minimum in [('pve', 5), ('lv624', 1), ('hive', 1)]:
+              counts = ET.parse(f'results/{group}.trx').find('.//{*}Counters').attrib
+              assert int(counts['total']) >= minimum and counts['passed'] == counts['total'], counts
+          PY
+  beta:
+    needs: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Package server with the matching client
+        run: |
+          python3 Tools/pve_beta.py --check
+          dotnet run --project Content.Packaging -c Release -- server --platform linux-x64 --hybrid-acz
+      - name: Boot the private server and check launcher metadata
+        run: python3 Tools/pve_beta.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RMC-PvE-beta-linux-x64
+          path: release/RMC-PvE-beta-linux-x64.zip
+          if-no-files-found: error
+          compression-level: 0
