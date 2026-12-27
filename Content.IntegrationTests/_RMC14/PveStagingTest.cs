@@ -2255,6 +2255,16 @@ public sealed partial class PveStagingTest
                 Assert.That(Earnings(), Is.EqualTo(initialCash + 300));
                 Assert.That(server.EntMan.EntityExists(tape), Is.False);
                 Assert.That(journal.Completed(leader.UserId.UserId, "personal-tape"), Is.True);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var offers = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree && !b.Disabled);
+                    Assert.That(offers.Count(b => b.Text?.StartsWith("Выбрать:") == true), Is.EqualTo(2), "Вейл предлагает выбор после сдачи кассеты");
+                    Click("Выбрать: Бумажный след · $350");
+                });
+                await pair.RunTicksSync(12);
+                await Select(giver, "job", "chip");
+                Assert.That(journal.Accepted(leader.UserId.UserId, "personal-copy"), Is.True);
+                Assert.That(journal.Accepted(leader.UserId.UserId, "personal-chip"), Is.False);
                 Assert.That(journal.Accepted(leader.UserId.UserId, "personal-relay"), Is.True);
                 await server.WaitAssertion(() =>
                 {
@@ -2829,6 +2839,8 @@ public sealed partial class PveStagingTest
                 Assert.That(saved.Accepted(owner, "personal-tape"), Is.False);
                 Assert.That(saved.Accepted(owner, "personal-relay"), Is.True);
                 var jobHistory = new ResPath($"/pve-quests/{owner:N}");
+                Assert.That(saved.Accepted(owner, "personal-copy"), Is.True);
+                files.Delete(jobHistory / "personal-copy.txt");
                 files.Delete(jobHistory / "personal-tape.dat");
                 files.Delete(jobHistory / "personal-relay.txt");
             }
