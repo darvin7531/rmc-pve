@@ -44,12 +44,12 @@ jobs:
                       if (Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Player.IPlayerManager>().LocalEntity is not { } player) return;
                       var em = Robust.Shared.IoC.IoCManager.Resolve<Robust.Shared.GameObjects.IEntityManager>();
                       var tr = em.GetComponent<Robust.Shared.GameObjects.TransformComponent>(player);
-                      (int, int)[] places = [(7, 6), (40, 7), (40, 14), (52, 24), (63, 21), (74, 24), (63, 14), (55, 7), (70, 7)];
-                      string[] names = ["West", "Mess", "Passage", "Arcade", "Tree", "Library", "Hall", "Cafe", "Garden"];
+                      (int, int)[] places = [(40, 14), (52, 24), (63, 14)];
+                      string[] names = ["Passage", "Arcade", "Hall"];
                       var index = System.Array.IndexOf(places, ((int)tr.LocalPosition.X, (int)tr.LocalPosition.Y));
                       if (index < 0) return;
                       if (_last != index) { _last = index; _seen = 0; }
-                      if (++_seen == 19) _logManager.GetSawmill("capture").Info("CAPTURE_" + names[index]);
+                      if (++_seen == 10) _logManager.GetSawmill("capture").Info("CAPTURE_" + names[index]);
                       if (_seen == 45 && index == places.Length - 1) _gameController.Shutdown("Captured");
                   }
                   public override void Update(""")
@@ -62,11 +62,11 @@ jobs:
               private TimeSpan _visit;
               private void Visit()
               {
-                  (int X, int Y)[] places = [(7, 6), (40, 7), (40, 14), (52, 24), (63, 21), (74, 24), (63, 14), (55, 7), (70, 7)];
+                  (int X, int Y)[] places = [(40, 14), (52, 24), (63, 14)];
                   if (_place >= places.Length || !Exists(_tourist) || _timing.CurTime < _visit) return;
                   var (x, y) = places[_place++];
                   _transform.SetCoordinates(_tourist, new EntityCoordinates(Transform(_tourist).ParentUid, x + 0.5f, y + 0.5f));
-                  _visit = _timing.CurTime + TimeSpan.FromSeconds(_place == 1 ? 14 : 6);
+                  _visit = _timing.CurTime + TimeSpan.FromSeconds(_place == 1 ? 15 : 10);
               }
               public override void Update(float frameTime)''').replace('var refresh = _timing.CurTime >= _nextBriefing;', 'Visit(); var refresh = _timing.CurTime >= _nextBriefing;')
           p.write_text(text)
@@ -97,7 +97,7 @@ jobs:
           SH
           for scale in 1; do
             timeout 160 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
-            test -f "$RUNNER_TEMP/screens/Garden-$scale.png"
+            for view in Passage Arcade Hall; do test -f "$RUNNER_TEMP/screens/$view-$scale.png"; done
           done
       - uses: actions/upload-artifact@v4
         if: always()
