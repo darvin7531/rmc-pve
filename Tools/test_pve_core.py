@@ -113,6 +113,14 @@ for (x, y), names in placements.items():
             for v in range(y, y + height):
                 assert (u, v) not in arrays, (name, x, y, u, v)
                 assert (u, v) == (x, y) or (u, v) not in placements, (name, x, y, u, v)
+quests = yaml.safe_load((resources / 'Prototypes/_RMCPvE/quests.yml').read_text())
+operations = {q['id']: q for q in quests if q['type'] == 'pveQuest' and q.get('scenario', 'Colony') == 'Colony'}
+expected = {'lv624', 'hive', 'sweep', 'tags', 'recorder', 'power', 'relay', 'flora', 'tissue', 'hunt', 'armor', 'broadcast', 'supply'}
+assert expected <= operations.keys(), expected - operations.keys()
+for contract in operations.values():
+    assert len(contract['bonuses']) == 2 and contract['category'] and contract['risk'], contract['id']
+    assert set(contract['objectives']).isdisjoint(contract['bonuses']), contract['id']
+    assert all(value > 0 for value in contract['bonuses'].values()), contract['id']
 station = hub['stations']['Waypoint']
 assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']
