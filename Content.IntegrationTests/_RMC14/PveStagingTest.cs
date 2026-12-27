@@ -822,7 +822,16 @@ public sealed partial class PveStagingTest
                 .OfType<Content.Client.LateJoin.LateJoinGui>().Any(w => w.IsOpen), Is.False));
         }
         if (contract == "free")
-            await CheckWelcome(pair, late, Controls, Press);
+        {
+            await pair.RunTicksSync(5);
+            await pair.Client.WaitAssertion(() =>
+            {
+                Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(RMCCVars.RMCNewToJobPopup), Is.True);
+                Assert.That(windows.WindowRoot.Children.OfType<Content.Client._RMC14.NewPlayer.NewToJobPopup>(), Is.Empty);
+                Assert.That(Controls(windows.ActiveScreen!).OfType<Button>().Any(b =>
+                    b.Text is "Waypoint · Свернуть" or "Waypoint · Показать маршрут"), Is.False);
+            });
+        }
         await server.WaitAssertion(() =>
         {
             var player = pair.Player!;
