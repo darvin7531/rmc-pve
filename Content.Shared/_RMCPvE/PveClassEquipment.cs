@@ -2,17 +2,16 @@ namespace Content.Shared._RMCPvE;
 
 public static class PveClassEquipment
 {
-    public static PveClass? RequiredClass(string prototype) => prototype switch
+    public static PveTraining? RequiredTraining(string prototype) => prototype switch
     {
-        "RMCWeaponRifleM54CE2" or "CMMagazineRifleM54CE2" => PveClass.Rifleman,
         "CMFoldingBarricade" or "RMCTacticalPrybar" or "RMCWelderIndustrialHighCapacity" or
-            "RMCWeldingGogglesSuperior" => PveClass.Engineer,
-        "CMSurgicalLine" or "CMSynthGraft" or "CMDefibrillator" => PveClass.Corpsman,
-        "CMM96SSniperRifle" or "CMMagazineSniperM96S" => PveClass.Sniper,
-        "WeaponRifleM4SPRCustom" or "RMCMagazineRifleM4SPRA19" => PveClass.Scout,
-        "WeaponLauncherM83" or "CMGrenadeHighExplosive" => PveClass.Grenadier,
-        "RMCWeaponLauncherM5ATL" or "RMCRocket84mm" => PveClass.Demolitionist,
-        "RMCWeaponFlamerSpec" or "RMCTankFlamerLarge" => PveClass.Pyro,
+            "RMCWeldingGogglesSuperior" => new(PveClass.Engineer),
+        "CMSurgicalLine" or "CMSynthGraft" or "CMDefibrillator" => new(PveClass.Corpsman),
+        "CMM96SSniperRifle" or "CMMagazineSniperM96S" => new(PveClass.Specialist, PveSpecialization.Sniper),
+        "WeaponRifleM4SPRCustom" or "RMCMagazineRifleM4SPRA19" => new(PveClass.Specialist, PveSpecialization.Scout),
+        "WeaponLauncherM83" or "CMGrenadeHighExplosive" => new(PveClass.Specialist, PveSpecialization.Grenadier),
+        "RMCWeaponLauncherM5ATL" or "RMCRocket84mm" => new(PveClass.Specialist, PveSpecialization.Demolitionist),
+        "RMCWeaponFlamerSpec" or "RMCTankFlamerLarge" => new(PveClass.Specialist, PveSpecialization.Pyro),
         _ => null,
     };
 }

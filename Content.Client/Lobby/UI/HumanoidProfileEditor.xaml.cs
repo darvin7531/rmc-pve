@@ -65,6 +65,7 @@ namespace Content.Client.Lobby.UI
         private int _maxNameLength;
         private readonly bool _waypoint;
         private readonly Dictionary<PveClass, Button> _classButtons = new();
+        private readonly Dictionary<PveSpecialization, Button> _specializationButtons = new();
         private bool _allowFlavorText;
 
         private FlavorText.FlavorText? _flavorText;
@@ -223,31 +224,39 @@ namespace Content.Client.Lobby.UI
                 FacialHairPicker.UseWaypointLabels();
                 Markings.UseWaypointLabels();
                 PveClasses.Visible = true;
-                var group = new ButtonGroup();
-                AddClasses(PveLineRoles, PveClass.Rifleman, PveClass.Engineer);
-                AddClasses(PveMedicalRole, PveClass.Corpsman);
-                AddClasses(PveSpecialists, PveClass.Sniper, PveClass.Scout, PveClass.Grenadier);
-                AddClasses(PveHeavySpecialists, PveClass.Demolitionist, PveClass.Pyro);
-
-                void AddClasses(BoxContainer row, params PveClass[] choices)
+                var classes = new ButtonGroup();
+                var specializations = new ButtonGroup();
+                foreach (var role in Enum.GetValues<PveClass>())
                 {
-                    foreach (var choice in choices)
+                    var row = role is PveClass.Rifleman or PveClass.Engineer ? PveLineRoles : PveSupportRoles;
+                    _classButtons[role] = AddChoice(row, classes, $"rmc-pve-class-{role}", () =>
                     {
-                        var button = new Button
-                        {
-                            Text = Loc.GetString($"rmc-pve-class-{choice}"),
-                            HorizontalExpand = true,
-                            ToggleMode = true,
-                            Group = group,
-                        };
-                        button.OnPressed += _ =>
-                        {
-                            Profile = Profile?.WithPveClass(choice);
-                            SetDirty();
-                        };
-                        _classButtons.Add(choice, button);
-                        row.AddChild(button);
-                    }
+                        if (Profile?.Training.Class != role)
+                            SelectTraining(new PveTraining(role).Validated());
+                    });
+                }
+                foreach (var spec in Enum.GetValues<PveSpecialization>())
+                {
+                    if (spec == PveSpecialization.None)
+                        continue;
+                    var row = spec is PveSpecialization.Demolitionist or PveSpecialization.Pyro
+                        ? PveHeavySpecialists : PveSpecialists;
+                    _specializationButtons[spec] = AddChoice(row, specializations, $"rmc-pve-class-{spec}",
+                        () => SelectTraining(new(PveClass.Specialist, spec)));
+                }
+
+                static Button AddChoice(BoxContainer row, ButtonGroup group, string label, Action choose)
+                {
+                    var button = new Button
+                    {
+                        Text = Loc.GetString(label),
+                        HorizontalExpand = true,
+                        ToggleMode = true,
+                        Group = group,
+                    };
+                    button.OnPressed += _ => choose();
+                    row.AddChild(button);
+                    return button;
                 }
             }
             else
@@ -919,6 +928,25 @@ namespace Content.Client.Lobby.UI
             }
         }
 
+        private void SelectTraining(PveTraining training)
+        {
+            Profile = Profile?.WithTraining(training);
+            RefreshTraining();
+            SetDirty();
+        }
+
+        private void RefreshTraining()
+        {
+            if (!_waypoint || Profile == null)
+                return;
+
+            var training = Profile.Training.Validated();
+            _classButtons[training.Class].Pressed = true;
+            PveSpecializations.Visible = training.Class == PveClass.Specialist;
+            if (PveSpecializations.Visible)
+                _specializationButtons[training.Specialization].Pressed = true;
+        }
+
         private void SetDirty()
         {
             // If it equals default then reset the button.
@@ -1020,8 +1048,7 @@ namespace Content.Client.Lobby.UI
             if (Profile != null)
             {
                 PreferenceUnavailableButton.SelectId((int) Profile.PreferenceUnavailable);
-                if (_waypoint)
-                    _classButtons[Profile.PveClass].Pressed = true;
+                RefreshTraining();
             }
         }
 

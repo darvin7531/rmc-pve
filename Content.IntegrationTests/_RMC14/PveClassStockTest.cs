@@ -34,22 +34,25 @@ public sealed class PveClassStockTest : InteractionTest
         var shop = Server.System<PveRaidSystem>();
         await Server.WaitAssertion(() =>
         {
-            const string rifle = "RMCWeaponRifleM54CE2";
+            const string rifle = "WeaponRifleM4SPRCustom";
             var cash = SEntMan.SpawnEntity("RMCSpaceCash1000", SEntMan.GetCoordinates(PlayerCoords));
             Assert.That(HandSys.TryPickup(SPlayer, cash), Is.True);
             int Balance() => stash.Cash(SPlayer).Sum(c => c.Comp.Count);
             Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.False);
             var role = SEntMan.EnsureComponent<PveClassComponent>(SPlayer);
-            role.Class = PveClass.Scout;
+            role.Training = new(PveClass.Rifleman);
+            SEntMan.Dirty(SPlayer, role);
+            Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.False);
+            role.Training = new(PveClass.Specialist, PveSpecialization.Sniper);
             SEntMan.Dirty(SPlayer, role);
             Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.False);
             Assert.That(Balance(), Is.EqualTo(1000));
             Assert.That(HandSys.EnumerateHeld(SPlayer), Is.EquivalentTo(new[] { cash }));
-            role.Class = PveClass.Rifleman;
+            role.Training = new(PveClass.Specialist, PveSpecialization.Scout);
             SEntMan.Dirty(SPlayer, role);
             Assert.That(shop.Buy(SPlayer, PveService.Ammo, rifle), Is.False);
             Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.True);
-            Assert.That(Balance(), Is.EqualTo(100));
+            Assert.That(Balance(), Is.EqualTo(250));
             var issued = HandSys.EnumerateHeld(SPlayer).Single(item => item != cash);
             Assert.That(SEntMan.GetComponent<MetaDataComponent>(issued).EntityPrototype?.ID, Is.EqualTo(rifle));
         });
@@ -85,14 +88,15 @@ public sealed class PveClassStockTest : InteractionTest
                     return ammo.Count;
                 }
                 bool Locker(params string[] args) => stash.Execute(SPlayer, args, ServerSession, _ => { });
-                var covered = new HashSet<PveClass>();
-                Assert.That(PveClassEquipment.RequiredClass("RMCWeaponRifleM54CStripped"), Is.Null);
+                var covered = new HashSet<PveTraining>();
+                Assert.That(PveClassEquipment.RequiredTraining("RMCWeaponRifleM54CStripped"), Is.Null);
                 foreach (var (_, id, price) in PveRaidSystem.Supplies.Values.SelectMany(list => list))
                 {
-                    if (PveClassEquipment.RequiredClass(id) is not { } required)
+                    var required = PveClassEquipment.RequiredTraining(id);
+                    if (required == null && id is not ("RMCWeaponRifleM54CE2" or "CMMagazineRifleM54CE2"))
                         continue;
-                    covered.Add(required);
-                    role.Class = required;
+                    covered.Add(required ?? default);
+                    role.Training = required ?? default;
                     SEntMan.Dirty(SPlayer, role);
                     var item = SpawnItem(id);
                     Assert.That(stash.Supported(item), Is.True, id);
@@ -102,7 +106,7 @@ public sealed class PveClassStockTest : InteractionTest
                     {
                         case "CMM96SSniperRifle" or "WeaponRifleM4SPRCustom" or "RMCWeaponRifleM54CE2":
                             var magazine = Child(item, "gun_magazine");
-                            Assert.That(PveClassEquipment.RequiredClass(Id(magazine)), Is.EqualTo(required));
+                            Assert.That(PveClassEquipment.RequiredTraining(Id(magazine)), Is.EqualTo(required));
                             guns.SetBallisticUnspawned((magazine, SEntMan.GetComponent<BallisticAmmoProviderComponent>(magazine)), 4);
                             break;
                         case "WeaponLauncherM83" or "RMCWeaponLauncherM5ATL":
@@ -146,7 +150,7 @@ public sealed class PveClassStockTest : InteractionTest
                         case "WeaponLauncherM83" or "RMCWeaponLauncherM5ATL":
                             Assert.That(Ammo(restored), Is.EqualTo(id == "WeaponLauncherM83" ? 3 : 1), id);
                             var loaded = Child(restored, "ballistic-ammo");
-                            Assert.That(PveClassEquipment.RequiredClass(Id(loaded)), Is.EqualTo(required));
+                            Assert.That(PveClassEquipment.RequiredTraining(Id(loaded)), Is.EqualTo(required));
                             SEntMan.EnsureComponent<ActiveTimerTriggerComponent>(loaded);
                             Assert.That(stash.Supported(restored), Is.False, id);
                             break;
@@ -165,7 +169,8 @@ public sealed class PveClassStockTest : InteractionTest
                     SEntMan.DeleteEntity(restored);
                     Assert.That(Locker("take", token), Is.False, id);
                 }
-                Assert.That(covered, Is.EquivalentTo(Enum.GetValues<PveClass>()));
+                Assert.That(covered.Select(t => t.Class).Distinct(), Is.EquivalentTo(Enum.GetValues<PveClass>()));
+                Assert.That(covered.Select(t => t.Specialization).Distinct(), Is.EquivalentTo(Enum.GetValues<PveSpecialization>()));
             });
         }
         finally

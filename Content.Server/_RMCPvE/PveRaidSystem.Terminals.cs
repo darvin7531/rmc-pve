@@ -40,7 +40,7 @@ public sealed partial class PveRaidSystem
             ("ПП", "RMCWeaponSMGM63ExtendedFilled", 450),
             ("Дробовики", "WeaponShotgunM42A1", 300),
             ("Дробовики", "RMCWeaponShotgunM42A2Filled", 400),
-            ("Стрелок", "RMCWeaponRifleM54CE2", 900),
+            ("Винтовки", "RMCWeaponRifleM54CE2", 900),
             ("Снайпер", "CMM96SSniperRifle", 1000),
             ("Разведчик", "WeaponRifleM4SPRCustom", 750),
             ("Гренадёр", "WeaponLauncherM83", 1100),
@@ -62,7 +62,7 @@ public sealed partial class PveRaidSystem
             ("M63", "CMMagazineSMGM63AP", 80),
             ("Дробь", "CMShellShotgunBuckshot", 20),
             ("Дробь", "CMShellShotgunSlugs", 20),
-            ("Стрелок", "CMMagazineRifleM54CE2", 180),
+            ("M54CE2", "CMMagazineRifleM54CE2", 180),
             ("Снайпер", "CMMagazineSniperM96S", 150),
             ("Разведчик", "RMCMagazineRifleM4SPRA19", 100),
             ("Гренадёр", "CMGrenadeHighExplosive", 80),
@@ -206,8 +206,8 @@ public sealed partial class PveRaidSystem
     }
 
     private bool CanBuy(EntityUid user, string prototype) =>
-        PveClassEquipment.RequiredClass(prototype) is not { } required ||
-        TryComp(user, out PveClassComponent? assigned) && assigned.Class == required;
+        PveClassEquipment.RequiredTraining(prototype) is not { } required ||
+        TryComp(user, out PveClassComponent? assigned) && assigned.Training == required;
 
     internal bool Buy(EntityUid user, PveService service, string prototype)
     {

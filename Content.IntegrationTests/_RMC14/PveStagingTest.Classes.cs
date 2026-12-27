@@ -18,7 +18,7 @@ public sealed partial class PveStagingTest
     private static readonly EntProtoId<SkillDefinitionComponent> Engineering = "RMCSkillEngineer";
     private static readonly EntProtoId<SkillDefinitionComponent> Specialist = "RMCSkillSpecialistWeapons";
 
-    private static void CheckClasses(Pair.TestPair pair, EntityUid[] marines, PveClass[] roles)
+    private static void CheckClasses(Pair.TestPair pair, EntityUid[] marines, PveTraining[] roles)
     {
         var server = pair.Server;
         var entities = server.EntMan;
@@ -27,16 +27,15 @@ public sealed partial class PveStagingTest
         var coords = entities.GetComponent<TransformComponent>(marines[0]).Coordinates;
         foreach (var (marine, role) in marines.Zip(roles))
         {
-            Assert.That(entities.GetComponent<PveClassComponent>(marine).Class, Is.EqualTo(role));
-            Assert.That(skills.GetSkill(marine, Medical), Is.EqualTo(role == PveClass.Corpsman ? 2 : 0));
-            Assert.That(skills.GetSkill(marine, Engineering) == 3, Is.EqualTo(role == PveClass.Engineer));
-            Assert.That(skills.GetSkill(marine, Specialist) == 1, Is.EqualTo(role is not
-                (PveClass.Rifleman or PveClass.Engineer or PveClass.Corpsman)));
-            Assert.That(entities.HasComponent<SniperWhitelistComponent>(marine), Is.EqualTo(role == PveClass.Sniper));
-            Assert.That(entities.HasComponent<ScoutWhitelistComponent>(marine), Is.EqualTo(role == PveClass.Scout));
-            Assert.That(entities.HasComponent<GrenadeSpecWhitelistComponent>(marine), Is.EqualTo(role == PveClass.Grenadier));
-            Assert.That(entities.HasComponent<DemoSpecWhitelistComponent>(marine), Is.EqualTo(role == PveClass.Demolitionist));
-            Assert.That(entities.HasComponent<PyroWhitelistComponent>(marine), Is.EqualTo(role == PveClass.Pyro));
+            Assert.That(entities.GetComponent<PveClassComponent>(marine).Training, Is.EqualTo(role));
+            Assert.That(skills.GetSkill(marine, Medical), Is.EqualTo(role.Class == PveClass.Corpsman ? 2 : 0));
+            Assert.That(skills.GetSkill(marine, Engineering) == 3, Is.EqualTo(role.Class == PveClass.Engineer));
+            Assert.That(skills.GetSkill(marine, Specialist) == 1, Is.EqualTo(role.Class == PveClass.Specialist));
+            Assert.That(entities.HasComponent<SniperWhitelistComponent>(marine), Is.EqualTo(role.Specialization == PveSpecialization.Sniper));
+            Assert.That(entities.HasComponent<ScoutWhitelistComponent>(marine), Is.EqualTo(role.Specialization == PveSpecialization.Scout));
+            Assert.That(entities.HasComponent<GrenadeSpecWhitelistComponent>(marine), Is.EqualTo(role.Specialization == PveSpecialization.Grenadier));
+            Assert.That(entities.HasComponent<DemoSpecWhitelistComponent>(marine), Is.EqualTo(role.Specialization == PveSpecialization.Demolitionist));
+            Assert.That(entities.HasComponent<PyroWhitelistComponent>(marine), Is.EqualTo(role.Specialization == PveSpecialization.Pyro));
         }
 
         // The same item can change hands: access follows the user, never the buyer.
@@ -48,8 +47,8 @@ public sealed partial class PveStagingTest
                  })
         {
             var item = entities.SpawnEntity(id, coords);
-            var required = PveClassEquipment.RequiredClass(id);
-            Assert.That(required == null, Is.EqualTo(id is "RMCWeaponRifleM54CStripped" or "CMGauze10"), id);
+            var required = PveClassEquipment.RequiredTraining(id);
+            Assert.That(required == null, Is.EqualTo(id is "RMCWeaponRifleM54CStripped" or "RMCWeaponRifleM54CE2" or "CMGauze10"), id);
             foreach (var (marine, role) in marines.Zip(roles))
             {
                 var allowed = required == null || role == required;
@@ -58,7 +57,7 @@ public sealed partial class PveStagingTest
                     continue;
                 var shot = new ShotAttemptedEvent { User = marine, Used = (item, gun) };
                 entities.EventBus.RaiseLocalEvent(marine, ref shot);
-                var fieldOnly = required is PveClass.Grenadier or PveClass.Demolitionist or PveClass.Pyro;
+                var fieldOnly = required?.Specialization is PveSpecialization.Grenadier or PveSpecialization.Demolitionist or PveSpecialization.Pyro;
                 Assert.That(shot.Cancelled, Is.EqualTo(!allowed || fieldOnly), $"{role}: {id}");
             }
             entities.DeleteEntity(item);

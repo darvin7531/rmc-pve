@@ -95,7 +95,7 @@ public sealed partial class PveStagingTest
             CheckSolo(team[0]);
             CheckSquad(pair, team[1..]);
             var successor = team[1];
-            Assert.That(entities.GetComponent<PveClassComponent>(successor).Class, Is.EqualTo(PveClass.Engineer));
+            Assert.That(entities.GetComponent<PveClassComponent>(successor).Training.Class, Is.EqualTo(PveClass.Engineer));
             Assert.That(server.System<SkillsSystem>().GetSkill(successor, Engineering), Is.EqualTo(3));
             server.System<MobStateSystem>().ChangeMobState(successor, MobState.Dead);
             CheckSolo(successor);

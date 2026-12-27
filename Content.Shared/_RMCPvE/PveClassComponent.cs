@@ -9,6 +9,13 @@ public enum PveClass : byte
     Rifleman,
     Engineer,
     Corpsman,
+    Specialist,
+}
+
+[Serializable, NetSerializable]
+public enum PveSpecialization : byte
+{
+    None,
     Sniper,
     Scout,
     Grenadier,
@@ -16,8 +23,27 @@ public enum PveClass : byte
     Pyro,
 }
 
+[DataRecord]
+[Serializable, NetSerializable]
+public readonly partial record struct PveTraining(PveClass Class, PveSpecialization Specialization = PveSpecialization.None)
+{
+    public PveTraining Validated()
+    {
+        if (!Enum.IsDefined(Class))
+            return default;
+        if (Class != PveClass.Specialist)
+            return new(Class);
+        return Specialization != PveSpecialization.None && Enum.IsDefined(Specialization)
+            ? this : new(Class, PveSpecialization.Sniper);
+    }
+
+    public string Name => Class == PveClass.Specialist
+        ? Loc.GetString("rmc-pve-class-specialization", ("role", Loc.GetString($"rmc-pve-class-{Specialization}")))
+        : Loc.GetString($"rmc-pve-class-{Class}");
+}
+
 [RegisterComponent, NetworkedComponent, AutoGenerateComponentState]
 public sealed partial class PveClassComponent : Component
 {
-    [AutoNetworkedField] public PveClass Class;
+    [AutoNetworkedField] public PveTraining Training;
 }

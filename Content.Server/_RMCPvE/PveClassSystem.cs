@@ -26,14 +26,14 @@ public sealed partial class PveClassSystem : EntitySystem
         if (!HasComp<PveHubMapComponent>(Transform(ev.Mob).MapUid) || ev.JobId != SharedGameTicker.FallbackOverflowJob.Id)
             return;
 
-        var role = Enum.IsDefined(ev.Profile.PveClass) ? ev.Profile.PveClass : PveClass.Rifleman;
+        var training = ev.Profile.Training.Validated();
         var marine = EnsureComp<PveClassComponent>(ev.Mob);
-        marine.Class = role;
+        marine.Training = training;
         Dirty(ev.Mob, marine);
-        if (role == PveClass.Rifleman)
+        if (training.Class == PveClass.Rifleman)
             return;
 
-        var job = _prototypes.Index(role switch
+        var job = _prototypes.Index(training.Class switch
         {
             PveClass.Engineer => Engineer,
             PveClass.Corpsman => Corpsman,
@@ -48,13 +48,13 @@ public sealed partial class PveClassSystem : EntitySystem
             ["TacticalMapIcon"] = source["TacticalMapIcon"],
         });
 
-        switch (role)
+        switch (training.Specialization)
         {
-            case PveClass.Sniper: EnsureComp<SniperWhitelistComponent>(ev.Mob); break;
-            case PveClass.Scout: EnsureComp<ScoutWhitelistComponent>(ev.Mob); break;
-            case PveClass.Grenadier: EnsureComp<GrenadeSpecWhitelistComponent>(ev.Mob); break;
-            case PveClass.Demolitionist: EnsureComp<DemoSpecWhitelistComponent>(ev.Mob); break;
-            case PveClass.Pyro: EnsureComp<PyroWhitelistComponent>(ev.Mob); break;
+            case PveSpecialization.Sniper: EnsureComp<SniperWhitelistComponent>(ev.Mob); break;
+            case PveSpecialization.Scout: EnsureComp<ScoutWhitelistComponent>(ev.Mob); break;
+            case PveSpecialization.Grenadier: EnsureComp<GrenadeSpecWhitelistComponent>(ev.Mob); break;
+            case PveSpecialization.Demolitionist: EnsureComp<DemoSpecWhitelistComponent>(ev.Mob); break;
+            case PveSpecialization.Pyro: EnsureComp<PyroWhitelistComponent>(ev.Mob); break;
         }
     }
 }

@@ -671,11 +671,11 @@ public sealed partial class PveStagingTest
             var characterDb = server.ResolveDependency<IServerDbManager>();
             var profileOwner = new Robust.Shared.Network.NetUserId(Guid.NewGuid());
             await characterDb.InitPrefsAsync(profileOwner, ((HumanoidCharacterProfile) savedProfile).WithName("John Smith"), default);
-            var specialist = ((HumanoidCharacterProfile) savedProfile).WithPveClass(PveClass.Scout);
+            var specialist = ((HumanoidCharacterProfile) savedProfile).WithTraining(new(PveClass.Specialist, PveSpecialization.Scout));
             await characterDb.SaveCharacterSlotAsync(profileOwner, specialist, 0);
             var reloaded = await characterDb.GetPlayerPreferencesAsync(profileOwner, default);
             Assert.That(reloaded!.SelectedCharacter!.Name, Is.EqualTo(russianName));
-            Assert.That(((HumanoidCharacterProfile) reloaded.SelectedCharacter).PveClass, Is.EqualTo(PveClass.Scout));
+            Assert.That(((HumanoidCharacterProfile) reloaded.SelectedCharacter).Training, Is.EqualTo(specialist.Training));
         }
         var lobby = pair.Client.System<ClientGameTicker>();
         await pair.RunTicksSync(10);
@@ -707,13 +707,21 @@ public sealed partial class PveStagingTest
             Assert.That(save.Disabled, Is.True, "Opening the editor must not change the character");
             if (late)
             {
-                Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Снайпер"));
-                Assert.That(tabs.Profile!.PveClass, Is.EqualTo(PveClass.Sniper));
+                Button Choice(string text) => Controls(tabs).OfType<Button>().Single(b => b.Text == text);
+                Assert.That(Choice("Снайпер").VisibleInTree, Is.False);
+                Press(Choice("Специалист по оружию"));
+                Assert.That(tabs.Profile!.Training.Class, Is.EqualTo(PveClass.Specialist));
+                Press(Choice("Разведчик"));
+                Assert.That(tabs.Profile.Training.Specialization, Is.EqualTo(PveSpecialization.Scout));
+                Press(Choice("Снайпер"));
+                Assert.That(tabs.Profile.Training, Is.EqualTo(new PveTraining(PveClass.Specialist, PveSpecialization.Sniper)));
+                Assert.That(Choice("Специалист по оружию").Pressed, Is.True);
                 Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Сбросить"));
-                Assert.That(tabs.Profile!.PveClass, Is.EqualTo(PveClass.Rifleman));
+                Assert.That(tabs.Profile!.Training, Is.EqualTo(new PveTraining(PveClass.Rifleman)));
+                Assert.That(Choice("Снайпер").VisibleInTree, Is.False);
                 Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Боевой инженер"));
                 Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Случайный персонаж"));
-                Assert.That(tabs.Profile!.PveClass, Is.EqualTo(PveClass.Engineer));
+                Assert.That(tabs.Profile!.Training, Is.EqualTo(new PveTraining(PveClass.Engineer)));
                 Assert.That(tabs.Profile!.JobPriorities.GetValueOrDefault(Rifleman), Is.EqualTo(JobPriority.Never));
                 Press(save);
                 Assert.That(save.Disabled, Is.True);
@@ -745,10 +753,13 @@ public sealed partial class PveStagingTest
             votes.Update();
         });
         var peers = await server.AddDummySessions(late ? 0 : 4);
-        PveClass[] classes = contract switch
+        PveTraining[] classes = contract switch
         {
-            "free" when !late => [PveClass.Engineer, PveClass.Corpsman, PveClass.Sniper, PveClass.Scout],
-            "disk" => [PveClass.Grenadier, PveClass.Demolitionist, PveClass.Pyro, PveClass.Engineer],
+            "free" when !late => [new(PveClass.Engineer), new(PveClass.Corpsman),
+                new(PveClass.Specialist, PveSpecialization.Sniper), new(PveClass.Specialist, PveSpecialization.Scout)],
+            "disk" => [new(PveClass.Specialist, PveSpecialization.Grenadier),
+                new(PveClass.Specialist, PveSpecialization.Demolitionist), new(PveClass.Specialist, PveSpecialization.Pyro),
+                new(PveClass.Engineer)],
             _ => [],
         };
         if (!late)
@@ -763,7 +774,7 @@ public sealed partial class PveStagingTest
                 {
                     var account = peers[i].UserId;
                     var profile = (HumanoidCharacterProfile) prefs.GetPreferences(account).SelectedCharacter!;
-                    prefs.SetProfile(account, 0, profile.WithPveClass(classes[i])).GetAwaiter().GetResult();
+                    prefs.SetProfile(account, 0, profile.WithTraining(classes[i])).GetAwaiter().GetResult();
                 }
                 ticker.ToggleReadyAll(true);
             });
@@ -822,7 +833,7 @@ public sealed partial class PveStagingTest
             Assert.That(server.System<MindSystem>().TryGetMind(player.UserId, out var mind, out _), Is.True);
             Assert.That(server.System<JobSystem>().MindTryGetJobId(mind, out var job), Is.True);
             Assert.That(job, Is.EqualTo(Rifleman));
-            Assert.That(server.EntMan.GetComponent<PveClassComponent>(body).Class,
+            Assert.That(server.EntMan.GetComponent<PveClassComponent>(body).Training.Class,
                 Is.EqualTo(late ? PveClass.Engineer : PveClass.Rifleman));
 
             var damage = server.System<DamageableSystem>();
@@ -1097,7 +1108,7 @@ public sealed partial class PveStagingTest
             if (classes.Length > 0)
             {
                 var marines = peers.Select(p => p.AttachedEntity!.Value).Prepend(pair.Player!.AttachedEntity!.Value).ToArray();
-                await server.WaitAssertion(() => CheckClasses(pair, marines, [PveClass.Rifleman, ..classes]));
+                await server.WaitAssertion(() => CheckClasses(pair, marines, [new(PveClass.Rifleman), ..classes]));
             }
             if (contract == "disk")
                 await CheckPartyRadio(pair, peers);
@@ -1130,7 +1141,8 @@ public sealed partial class PveStagingTest
                         {
                             var tabs = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree).ToArray();
                             Assert.That(tabs.Any(b => b.Text == "Снайпер"), Is.False);
-                            Press(tabs.Single(b => b.Text == "Стрелок"));
+                            Assert.That(tabs.Any(b => b.Text == "Стрелок"), Is.False);
+                            Press(tabs.Single(b => b.Text == "Винтовки"));
                         });
                         await pair.RunTicksSync(3);
                         await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Button>()

@@ -119,7 +119,7 @@ namespace Content.Shared.Preferences
         public ArmorPreference ArmorPreference { get; private set; }
 
         [DataField]
-        public PveClass PveClass { get; private set; } = PveClass.Rifleman;
+        public PveTraining Training { get; private set; }
 
         /// <summary>
         /// <see cref="_rankPreferences"/>
@@ -187,7 +187,7 @@ namespace Content.Shared.Preferences
             bool playtimePerks,
             string xenoPrefix,
             string xenoPostfix,
-            PveClass pveClass = PveClass.Rifleman)
+            PveTraining training = default)
         {
             Name = name;
             FlavorText = flavortext;
@@ -224,7 +224,7 @@ namespace Content.Shared.Preferences
             PlaytimePerks = playtimePerks;
             XenoPrefix = xenoPrefix;
             XenoPostfix = xenoPostfix;
-            PveClass = pveClass;
+            Training = training;
         }
 
         /// <summary>Copy constructor</summary>
@@ -249,7 +249,7 @@ namespace Content.Shared.Preferences
                 other.PlaytimePerks,
                 other.XenoPrefix,
                 other.XenoPostfix,
-                other.PveClass)
+                other.Training)
         {
         }
 
@@ -381,9 +381,9 @@ namespace Content.Shared.Preferences
             return new(this) { ArmorPreference = armorPreference };
         }
 
-        public HumanoidCharacterProfile WithPveClass(PveClass value)
+        public HumanoidCharacterProfile WithTraining(PveTraining value)
         {
-            return new(this) { PveClass = value };
+            return new(this) { Training = value };
         }
 
         public HumanoidCharacterProfile WithRankPreference(ProtoId<JobPrototype> jobId, ProtoId<RankPrototype>? rankId)
@@ -587,7 +587,7 @@ namespace Content.Shared.Preferences
             if (FlavorText != other.FlavorText) return false;
             if (NamedItems != other.NamedItems) return false;
             if (ArmorPreference != other.ArmorPreference) return false;
-            if (PveClass != other.PveClass) return false;
+            if (Training != other.Training) return false;
             if (!_rankPreferences.SequenceEqual(other._rankPreferences)) return false;
             if (PlaytimePerks != other.PlaytimePerks) return false;
             if (XenoPrefix != other.XenoPrefix) return false;
@@ -744,8 +744,7 @@ namespace Content.Shared.Preferences
 
             ArmorPreference = armorPreference;
 
-            if (!Enum.IsDefined(PveClass))
-                PveClass = PveClass.Rifleman;
+            Training = Training.Validated();
 
             var ranks = new Dictionary<ProtoId<JobPrototype>, ProtoId<RankPrototype>?>(RankPreferences
                 .Where(p => prototypeManager.TryIndex<JobPrototype>(p.Key, out var job) && job.SetRankPreference && p.Value != null));
@@ -932,7 +931,7 @@ namespace Content.Shared.Preferences
             hashCode.Add(Appearance);
             hashCode.Add((int)SpawnPriority);
             hashCode.Add((int)ArmorPreference);
-            hashCode.Add(PveClass);
+            hashCode.Add(Training);
             hashCode.Add(_rankPreferences);
             hashCode.Add(SquadPreference);
             hashCode.Add((int)PreferenceUnavailable);

@@ -510,8 +510,8 @@ public sealed class PveTerminalWindow : DefaultWindow
                 stack.AddChild(Status($"Не хватает ${price - _panel.Balance}", false));
                 offer = stack;
             }
-            var details = row.Length == 6 && (_panel.Service == PveService.Gear || PveClassEquipment.RequiredClass(row[3]) != null)
-                ? Loc.GetString($"pve-stock-{row[3]}.details") : null;
+            var details = row.Length == 6 && Loc.TryGetString($"pve-stock-{row[3]}.details", out var description)
+                ? description : null;
             var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134, details);
             _items.Add((row, details == null ? name : $"{name} {details}", line));
             _choices.AddChild(line);

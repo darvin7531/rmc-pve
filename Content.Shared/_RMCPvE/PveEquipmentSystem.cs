@@ -26,18 +26,18 @@ public sealed partial class PveEquipmentSystem : EntitySystem
     private bool Denied(Entity<PveClassComponent> user, EntityUid item, bool firing = false)
     {
         if (MetaData(item).EntityPrototype is not { } prototype ||
-            PveClassEquipment.RequiredClass(prototype.ID) is not { } required)
+            PveClassEquipment.RequiredTraining(prototype.ID) is not { } required)
             return false;
 
-        if (user.Comp.Class != required)
+        if (user.Comp.Training != required)
         {
-            var name = Loc.GetString($"rmc-pve-class-{required}");
+            var name = required.Name;
             _popup.PopupClient(Loc.GetString("rmc-pve-class-required", ("class", name)), user.Owner, user.Owner);
             return true;
         }
 
         var fieldOnly = firing
-            ? required is PveClass.Grenadier or PveClass.Demolitionist or PveClass.Pyro
+            ? required.Specialization is PveSpecialization.Grenadier or PveSpecialization.Demolitionist or PveSpecialization.Pyro
             : prototype.ID == "CMFoldingBarricade";
         if (!fieldOnly || !HasComp<PveHubMapComponent>(Transform(user).MapUid))
             return false;
