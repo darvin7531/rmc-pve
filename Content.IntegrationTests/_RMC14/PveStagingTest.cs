@@ -2272,6 +2272,21 @@ public sealed class PveStagingTest
                         Assert.That(hands.TryDrop(user, held), Is.True);
                     BoardAtHub(user);
                 });
+
+                async Task<PveRaidMapComponent> Land(EntityUid map)
+                {
+                    var entities = server.EntMan;
+                    for (var second = 0; second < 15 && (entities.HasComponent<SkyFallingComponent>(user) ||
+                         entities.HasComponent<ParaDroppingComponent>(user)); second++)
+                        await pair.RunSeconds(1);
+                    Assert.That(entities.HasComponent<SkyFallingComponent>(user), Is.False);
+                    Assert.That(entities.HasComponent<ParaDroppingComponent>(user), Is.False);
+                    Assert.That(entities.GetComponent<TransformComponent>(user).MapUid, Is.EqualTo(map));
+                    var flight = entities.GetComponent<PveRaidMapComponent>(map);
+                    Assert.That(flight.Placement, Is.EqualTo(-1), flight.Quest.ID);
+                    return flight;
+                }
+
                 foreach (var finish in new[] { false, true })
                 {
                     EntityUid sector = default;
@@ -2281,8 +2296,7 @@ public sealed class PveStagingTest
                         Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
                         Assert.That(raids.TryDeploy(user, out sector), Is.True);
                     });
-                    await pair.RunSeconds(7);
-                    var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
+                    var mission = await Land(sector);
                     await server.WaitPost(() =>
                     {
                         var runners = FindItems("RMCPvERunner", sector);
@@ -2331,7 +2345,7 @@ public sealed class PveStagingTest
                              ("relay", 1100), ("broadcast", 1000), ("flora", 450), ("tissue", 650), ("supply", 400),
                          })
                 {
-                    TestContext.Progress.WriteLine($"PvE deploying: {order}");
+                    TestContext.Out.WriteLine($"PvE deploying: {order}");
                     EntityUid sector = default;
                     await server.WaitAssertion(() =>
                     {
@@ -2340,13 +2354,11 @@ public sealed class PveStagingTest
                         Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
                         Assert.That(raids.TryDeploy(user, out sector), Is.True, order);
                     });
-                    await pair.RunSeconds(7);
-                    var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
+                    var mission = await Land(sector);
                     var goals = mission.Objectives.Where(g => g.Bonus == 0).ToArray();
                     var issued = goals.First().Tool;
                     await server.WaitAssertion(() =>
                     {
-                        Assert.That(mission.Placement, Is.EqualTo(-1), order);
                         if (issued is { } tool)
                         {
                             transform.SetCoordinates(user, At(tool));
