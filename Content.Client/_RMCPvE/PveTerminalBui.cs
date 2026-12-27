@@ -48,6 +48,7 @@ public sealed class PveTerminalWindow : DefaultWindow
     public bool Loaded => _panel != null;
     private PvePanel? _panel;
     private string _department = "Оружие";
+    private readonly BoxContainer _kits = Column();
     private string? _category;
     private readonly BoxContainer _questCategories = new() { SeparationOverride = 4 };
     private readonly WrapContainer _quests = new() { SeparationOverride = 4, CrossSeparationOverride = 4 };
@@ -275,7 +276,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         });
 
         var group = new ButtonGroup();
-        foreach (var department in new[] { "Оружие", "Боеприпасы", "Обвесы", "Снаряжение" })
+        foreach (var department in new[] { "Оружие", "Боеприпасы", "Обвесы", "Снаряжение", "Комплекты" })
         {
             var tab = new Button
             {
@@ -561,6 +562,8 @@ public sealed class PveTerminalWindow : DefaultWindow
         var main = new BoxContainer { SeparationOverride = 6 };
         foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "goal" or "gear" or "invite" or "join" or "invited" or "ineligible")))
         {
+            if (row[1] is "kit-item" or "confirm" or "kit-role" or "kit-complete")
+                continue;
             if (row[1] == "lead")
             {
                 var lead = new RichTextLabel { HorizontalExpand = true, Margin = new Thickness(8, 5) };
@@ -595,6 +598,8 @@ public sealed class PveTerminalWindow : DefaultWindow
         }
         if (rows.Any(r => r.Length == 6))
             ShowCategories();
+        if (_panel.Service == PveService.Arms)
+            ShowKits(rows);
         var entries = rows.Where(r => r.Length >= 4);
         if (_panel.Service == PveService.Locker)
             entries = entries.OrderBy(r => r[0]);
@@ -628,6 +633,52 @@ public sealed class PveTerminalWindow : DefaultWindow
         _scroll.Visible = _choices.ChildCount > 0;
         _actions.Visible = _actions.ChildCount > 0;
         FilterItems(resetScroll: false);
+    }
+
+    private void ShowKits(string[][] rows)
+    {
+        _kits.RemoveAllChildren();
+        _choices.AddChild(_kits);
+        if (rows.FirstOrDefault(r => r[1] is "confirm" or "kit-complete") is { } quote)
+        {
+            var complete = quote[1] == "kit-complete";
+            _kits.AddChild(Status(complete ? quote[0] : "Состав сборки · выдадим только недостающее", true));
+            foreach (var row in rows.Where(r => r[1] == "kit-item"))
+                _kits.AddChild(Line(Loc.GetString($"pve-stock-{row[0]}"), Status(row[2], true), row[0], 166));
+            var footer = new BoxContainer { SeparationOverride = 8 };
+            if (!complete)
+            {
+                var confirm = Order(quote, quote[0]);
+                confirm.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+                footer.AddChild(confirm);
+            }
+            footer.AddChild(Order(["", "cancel-kit", ""], complete ? "Назад" : "Отмена"));
+            _kits.AddChild(footer);
+            _scroll.SetScrollValue(default);
+            return;
+        }
+
+        var starter = Order(["", "starter", ""], "Взять бесплатно");
+        starter.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+        _kits.AddChild(Line("Стартовый комплект", starter, "RMCWeaponRifleM54CStripped", 176,
+            "Форма, средняя M3, шлем M10, пояс M276, фонарь, Alpha, M54C и три запасных магазина. Надетое останется на месте."));
+        var role = rows.FirstOrDefault(r => r[1] == "kit-role")?[0];
+        _kits.AddChild(Status($"Мои сборки · {role}", true));
+        var hint = new RichTextLabel { HorizontalExpand = true };
+        hint.SetMessage("В список войдут товары Седого на вас, в руках и сумках. Штатное содержимое входит в цену. Дополнительные обвесы выдаются отдельно. Патроны и топливо не пополняются.");
+        _kits.AddChild(hint);
+        foreach (var number in new[] { "1", "2", "3" })
+        {
+            var save = Order(["", "save-kit", number], "Сохранить текущее");
+            save.ToolTip = "Заменить список для этого класса и специализации";
+            var preview = Order(["", "loadout", number], "Состав и цена");
+            preview.HorizontalExpand = true;
+            _kits.AddChild(new BoxContainer
+            {
+                SeparationOverride = 8,
+                Children = { Status($"Сборка {number}", true, 110), save, preview },
+            });
+        }
     }
 
     private void ShowCategories()
@@ -672,10 +723,14 @@ public sealed class PveTerminalWindow : DefaultWindow
         if (resetScroll)
             _scroll.SetScrollValue(default);
         var query = _search.Text.Trim();
-        _filters.Visible = _items.Count > 0;
+        var kits = _department == "Комплекты";
+        _kits.Visible = kits;
+        if (_panel?.Service == PveService.Arms)
+            _actions.Visible = !kits && _actions.ChildCount > 0;
+        _filters.Visible = !kits && _items.Count > 0;
         _clear.Visible = _search.Text.Length > 0 || _available.Pressed;
         _departments.Visible = query.Length == 0;
-        _tabs.Visible = (_tabs.ChildCount > 1 || _departments.ChildCount > 0) && query.Length == 0;
+        _tabs.Visible = !kits && (_tabs.ChildCount > 1 || _departments.ChildCount > 0) && query.Length == 0;
         var count = 0;
         foreach (var (row, searchText, line) in _items)
         {

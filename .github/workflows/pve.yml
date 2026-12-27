@@ -36,6 +36,7 @@ jobs:
                   private bool _readySent;
                   private void CaptureWaypoint()
                   {
+                      if (System.Environment.GetEnvironmentVariable("PVE_SHOT") != "capture") return;
                       if (!_readySent && _userInterfaceManager.ActiveScreen is Content.Client.Lobby.UI.LobbyGui && _clientPreferencesManager.ServerDataLoaded)
                       {
                           Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Console.IClientConsoleHost>().ExecuteCommand("toggleready true");
@@ -43,21 +44,43 @@ jobs:
                       }
                       if (Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Player.IPlayerManager>().LocalEntity is not { } player) return;
                       if (_userInterfaceManager.ActiveScreen is not Content.Client.UserInterface.Screens.InGameScreen screen) return;
-                      if (!screen.Children.OfType<Content.Client._RMCPvE.PveWelcome>().Any()) return;
-                      if (++_seen == 32) _logManager.GetSawmill("capture").Info("CAPTURE_Welcome");
-                      if (_seen == 65) _configManager.SetCVar(CVars.DisplayUIScale, 1.5f);
-                      if (_seen == 96) _logManager.GetSawmill("capture").Info("CAPTURE_Large");
-                      if (_seen == 125) _gameController.Shutdown("Captured");
+                      if (!Content.Client._RMCPvE.PveTerminalWindow.KitsReady) return;
+                      if (++_seen == 25) _logManager.GetSawmill("capture").Info("CAPTURE_Kits");
+                      if (_seen == 53) _configManager.SetCVar(CVars.DisplayUIScale, 1.5f);
+                      if (_seen == 88) _logManager.GetSawmill("capture").Info("CAPTURE_Large");
+                      if (_seen == 111) _gameController.Shutdown("Captured");
                   }
                   public override void Update(""")
           p.write_text(text)
+          p = Path('Content.Client/_RMCPvE/PveTerminalBui.cs')
+          p.write_text(p.read_text().replace('private string _department = "Оружие";', 'public static bool KitsReady; private string _department = System.Environment.GetEnvironmentVariable("PVE_SHOT") == "capture" ? "Комплекты" : "Оружие";').replace('ShowKits(rows);', '{ ShowKits(rows); KitsReady = true; }'))
+          p = Path('Content.Server/_RMCPvE/PveRaidSystem.cs')
+          p.write_text(p.read_text().replace('public override void Update(float frameTime)', """[Dependency] private readonly Content.Shared.UserInterface.ActivatableUISystem _visitorUi = default!; private bool _opened;
+              private void VisitShop()
+              {
+                  if (_opened || System.Environment.GetEnvironmentVariable("PVE_SHOT") != "capture") return;
+                  var terminals = EntityQueryEnumerator<PveTerminalComponent>();
+                  while (terminals.MoveNext(out var counter, out var service))
+                  {
+                      if (service.Service != PveService.Arms) continue;
+                      foreach (var player in _players.Sessions)
+                      {
+                          if (player.AttachedEntity is not { } user || !HasComp<PveClassComponent>(user)) continue;
+                          var t = Transform(counter);
+                          _transform.SetCoordinates(user, new EntityCoordinates(t.ParentUid, t.LocalPosition.X, t.LocalPosition.Y - 2));
+                          _opened = _visitorUi.InteractUI(user, counter);
+                          return;
+                      }
+                  }
+              }
+              public override void Update(float frameTime)""").replace('RefreshPanels();','VisitShop(); RefreshPanels();'))
           PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Inspect first entry in Clyde
+      - name: Inspect loadouts in Clyde
         run: |
           mkdir -p "$RUNNER_TEMP/screens"
-          export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
+          export PVE_SHOT=capture ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
           if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
           dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=24 > "$RUNNER_TEMP/boot.log" 2>&1 &
           host=$!
@@ -83,12 +106,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Welcome
+          name: Kits
           path: ${{ runner.temp }}/screens/*.png
       - name: Check mentor and medical evacuation contracts
         if: always()
         run: |
           code=0
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClassLoadout' --logger 'trx;LogFileName=loadout.trx' --results-directory results -- NUnit.ConsoleOut=0 || code=1
           for test in lv624 hive free; do
             dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter "FullyQualifiedName~PveStagingTest.JoinStaging&Name~$test" --logger "trx;LogFileName=$test.trx" --results-directory results -- NUnit.ConsoleOut=0 || code=1
           done

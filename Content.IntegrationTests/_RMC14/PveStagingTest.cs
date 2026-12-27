@@ -1368,7 +1368,17 @@ public sealed partial class PveStagingTest
                 Assert.That(Cash(), Is.EqualTo(500), "Do not sell on credit");
                 Assert.That(deckHands.EnumerateHeld(user).Count(), Is.EqualTo(1));
                 var mods = await Visit("PveArms", -2);
-                await pair.Client.WaitAssertion(() => Click("Обвесы"));
+                await pair.Client.WaitAssertion(() => Click("Комплекты"));
+                await pair.RunTicksSync(3);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var buttons = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree).ToArray();
+                    Assert.That(buttons.Count(b => b.Text == "Взять бесплатно"), Is.EqualTo(1));
+                    Assert.That(buttons.Count(b => b.Text == "Сохранить текущее"), Is.EqualTo(3));
+                    Assert.That(buttons.Count(b => b.Text == "Состав и цена"), Is.EqualTo(3));
+                    Assert.That(buttons.Any(b => b.Text == "Взять"), Is.False);
+                    Click("Обвесы");
+                });
                 await pair.RunTicksSync(3);
                 var display = pair.Client.ResolveDependency<IConfigurationManager>();
                 var scale = display.GetCVar(Robust.Shared.CVars.DisplayUIScale);

@@ -302,15 +302,18 @@ public sealed partial class PveRaidSystem
             return false;
 
         var item = Spawn(prototype, Transform(user).Coordinates);
-        var pickedUp = _hands.TryPickupAnyHand(user, item);
-        var cash = _stash.Cash(user);
-        if (!pickedUp || !CanBuy(user, offer.Id) || cash.Sum(c => (long) c.Comp.Count) < offer.Price)
-        {
-            Del(item);
-            return false;
-        }
+        if (_hands.TryPickupAnyHand(user, item) && _hands.IsHolding(user, item) &&
+            CanBuy(user, offer.Id) && Charge(user, offer.Price))
+            return true;
+        Del(item);
+        return false;
+    }
 
-        var due = offer.Price;
+    private bool Charge(EntityUid user, int due)
+    {
+        var cash = _stash.Cash(user);
+        if (cash.Sum(c => (long) c.Comp.Count) < due)
+            return false;
         foreach (var bills in cash)
         {
             if (due == 0)
@@ -538,9 +541,9 @@ public sealed partial class PveRaidSystem
                     else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user) &&
                              other.Members.Count < 4 && CanJoin(other, user))
                     {
-                        var invitation = IsMentor(other.Quest, actor.PlayerSession.UserId.UserId)
-                            ? Loc.GetString("pve-mentor-role", ("pay", $"${other.Quest.MentorReward}"))
-                            : Loc.GetString(other.Quest.Title);
+                        var invitation = Loc.GetString(other.Quest.Title);
+                        if (IsMentor(other.Quest, actor.PlayerSession.UserId.UserId))
+                            invitation += "  ·  " + Loc.GetString("pve-mentor-role", ("pay", $"${other.Quest.MentorReward}"));
                         Add($"{player.Name}  ·  {invitation}", "join", player.Name);
                     }
                 }
@@ -571,6 +574,8 @@ public sealed partial class PveRaidSystem
                     var paid = Sell(user, service, value);
                     result = paid > 0 ? $"Продано за ${paid}" : "Этот предмет здесь не купят.";
                 }
+                if (service == PveService.Arms)
+                    result = Loadouts(ent.Owner, user, action, value, rows) ?? result;
                 balance = _stash.Cash(user).Sum(c => (long) c.Comp.Count);
                 heading = $"Наличные: ${balance}";
                 var full = _hands.CountFreeHands(user) == 0;
