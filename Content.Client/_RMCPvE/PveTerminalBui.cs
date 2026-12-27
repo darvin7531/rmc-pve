@@ -112,7 +112,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         {
             Texture = IoCManager.Resolve<IResourceCache>().GetTexture("/Textures/_RMCPvE/lv624-briefing.png"),
             Stretch = TextureRect.StretchMode.KeepAspectCentered,
-            SetHeight = 140,
+            SetHeight = 112,
             HorizontalExpand = true,
         });
         var details = Column();
@@ -212,7 +212,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         _objective.SetMessage(offer.Title, Color.FromHex("#FFCA68"));
         _risk.Text = $"Риск: {offer.Risk}   ·   ${offer.Reward} каждому";
         _orders.SetMessage(offer.Briefing);
-        _bonuses.SetMessage($"Дополнительные цели\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
+        _bonuses.SetMessage($"Дополнительно при успехе\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
         var active = _panel!.Contract == offer.Id;
         _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
         _accept.Text = offer.Locked ?? (active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :

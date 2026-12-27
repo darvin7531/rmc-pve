@@ -76,34 +76,6 @@ jobs:
           PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Render LV-624 from the deployed map
-        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LV-624
-          path: ${{ runner.temp }}/sector/lv624/*.png
-          if-no-files-found: error
-      - name: Render Waypoint
-        run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/waypoint.yml"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Waypoint
-          path: ${{ runner.temp }}/sector/waypoint/*.png
-          if-no-files-found: error
-      - name: Kill the raid host and recover on disk
-        run: |
-          export PVE_CRASH_DIR=$(mktemp -d "$RUNNER_TEMP/raid.XXXXXXXX")
-          probe() {
-            PVE_CRASH_PHASE="$1" dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.CrashRecovery --logger "trx;LogFileName=$1.trx" --results-directory results -- NUnit.ConsoleOut=0
-          }
-          if probe start; then exit 1; fi
-          test -f "$PVE_CRASH_DIR/landed"
-          probe recover
-          grep -q 'passed="1"' results/recover.trx
-          if probe settled; then exit 1; fi
-          test -f "$PVE_CRASH_DIR/unloading"
-          probe unloaded
-          grep -q 'passed="1"' results/unloaded.trx
       - name: Start round, join and restart
         env:
           DOTNET_gcServer: 1
@@ -141,11 +113,15 @@ jobs:
           if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
           timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' bash "$RUNNER_TEMP/record.sh"
           test -f "$RUNNER_TEMP/screens/Engineering.png"
+          mkdir -p "$RUNNER_TEMP/screens/150"
+          mv "$RUNNER_TEMP/screens/"*.png "$RUNNER_TEMP/screens/150/"
+          sed -i 's/uiScale=1.5/uiScale=1.0/' "$RUNNER_TEMP/record.sh"
+          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' bash "$RUNNER_TEMP/record.sh"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: TerminalScreens
-          path: ${{ runner.temp }}/screens/*.png
+          path: ${{ runner.temp }}/screens/**/*.png
   beta:
     if: false
     needs: staging

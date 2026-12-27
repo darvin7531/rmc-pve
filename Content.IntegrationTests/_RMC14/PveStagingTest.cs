@@ -1494,6 +1494,7 @@ public sealed class PveStagingTest
                     $"p95 {samples[(samples.Length - 1) * 95 / 100]:F2} ms, max {samples[^1]:F2} ms, over {samples.Count(x => x > period)}");
             }
 
+            EntityUid foreignJournal = default;
             EntityUid parallel = default;
             var solo = peers[3].AttachedEntity!.Value;
             if (colony)
@@ -1670,6 +1671,8 @@ public sealed class PveStagingTest
                     Assert.That(parallel, Is.Not.EqualTo(root));
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(18));
                     Assert.That(hive.Contact, Is.Null);
+                    foreignJournal = FindItems("PveFieldJournal", parallel).Single();
+                    transform.SetCoordinates(foreignJournal, Site(8, 8));
                     scout = hive.Patrols[0].Mob;
                     wing = hive.Patrols[1].Mob;
                     Assert.That(Pos(scout).Coordinates, Is.Not.EqualTo(Site(22, 3)));
@@ -1908,6 +1911,9 @@ public sealed class PveStagingTest
                 await server.WaitPost(() =>
                 {
                     transform.SetCoordinates(team[3], targets[3]);
+                    transform.SetCoordinates(foreignJournal, bay);
+                    if (assault)
+                        server.System<MobStateSystem>().ChangeMobState(FindItems("RMCPvEDrone", root).First(), MobState.Dead);
                     if (!assault)
                     {
                         var disk = operation.Objectives.Single(g => g.Bonus == 0).Items.Single();
@@ -1937,6 +1943,9 @@ public sealed class PveStagingTest
                     Assert.That(labels, Does.Contain("В проходе 4 из 4"));
                     Assert.That(labels, Does.Contain(assault ? "Ядро уничтожено" : "Диск на борту"));
                     Assert.That(labels, Does.Contain(assault ? "$700 каждому" : "$350 каждому"));
+                    Assert.That(labels, Does.Contain("+$150 · Журнал не на борту"), "The other raid's original must not pay");
+                    if (assault)
+                        Assert.That(labels, Does.Contain("+$200 · Убито дронов · 1/2"));
                     Click("Вернуться на Waypoint");
                 });
                 await pair.RunTicksSync(12);
@@ -2386,7 +2395,11 @@ public sealed class PveStagingTest
                                         deaths.ChangeMobState(drone, MobState.Dead);
                                 }
                                 if (order == "power")
-                                    Assert.That(FindItems("PveDeckLight", sector), Has.Length.EqualTo(9));
+                                {
+                                    var light = server.EntMan.GetComponent<Robust.Server.GameObjects.PointLightComponent>(target);
+                                    Assert.That(light.Enabled, Is.True);
+                                    Assert.That(light.Radius, Is.EqualTo(10f));
+                                }
                                 if (order == "broadcast")
                                 {
                                     Assert.That(goal.Started, Is.Not.Null);

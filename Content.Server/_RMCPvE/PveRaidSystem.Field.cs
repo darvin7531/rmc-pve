@@ -12,6 +12,7 @@ public sealed partial class PveFieldTargetComponent : Component;
 public sealed partial class PveRaidSystem
 {
     [Dependency] private readonly MetaDataSystem _meta = default!;
+    [Dependency] private readonly SharedPointLightSystem _lights = default!;
 
     private void BindFieldTarget(PveRaidMapComponent raid, EntityUid uid, string prototype, Vector2 position)
     {
@@ -72,9 +73,10 @@ public sealed partial class PveRaidSystem
                 QueueDel(used!.Value);
                 break;
             case PveObjectiveKind.Power:
-                // Restore the local emergency circuit, not the whole colony.
-                foreach (var offset in new[] { -4, 0, 4 })
-                    Spawn("PveDeckLight", Transform(uid).Coordinates.Offset(new Vector2(offset, 0)));
+                EnsureComp<Robust.Server.GameObjects.PointLightComponent>(uid);
+                _lights.SetEnabled(uid, true);
+                _lights.SetRadius(uid, 10f);
+                _lights.SetEnergy(uid, 2f);
                 break;
             case PveObjectiveKind.Relay when goal.Started == null:
                 goal.Started = _timing.CurTime;
