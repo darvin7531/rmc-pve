@@ -987,6 +987,23 @@ public sealed class PveStagingTest
             await pair.RunTicksSync(5);
         }
 
+        // LV-624 streams under a shared 4 ms wall-clock budget. Cold simultaneous loads
+        // extend the fall; a fixed number of simulated seconds is not a landing signal.
+        async Task WaitForLanding(params (EntityUid Marine, EntityUid Map)[] flights)
+        {
+            bool Falling(EntityUid marine) => server.EntMan.HasComponent<SkyFallingComponent>(marine) ||
+                                             server.EntMan.HasComponent<ParaDroppingComponent>(marine);
+            for (var seconds = 0; seconds < 15 * flights.Length && flights.Any(f => Falling(f.Marine)); seconds++)
+                await pair.RunSeconds(1);
+            foreach (var (marine, map) in flights)
+            {
+                var flight = server.EntMan.GetComponent<PveRaidMapComponent>(map);
+                Assert.That(flight.Placement, Is.EqualTo(-1), flight.Quest.ID);
+                Assert.That(Falling(marine), Is.False, $"Landing timed out for {marine}");
+                Assert.That(server.EntMan.GetComponent<TransformComponent>(marine).MapUid, Is.EqualTo(map));
+            }
+        }
+
         var kits = FindItems("CMFirstAidKitFilled", hubMap).Length;
         var files = server.ResolveDependency<IResourceManager>().UserData;
         var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
@@ -1519,14 +1536,7 @@ public sealed class PveStagingTest
             {
                 TestContext.Out.WriteLine($"PvE ticks server GC: {System.Runtime.GCSettings.IsServerGC}");
                 await MeasureTicks("overlap", 6);
-                // Streaming shares a wall-clock budget. A cold second map may extend the fall;
-                // check the overlay after landing and its half-second fade, not during loading.
-                for (var i = 0; i < 6 && (server.EntMan.HasComponent<SkyFallingComponent>(team[0]) ||
-                     server.EntMan.HasComponent<SkyFallingComponent>(solo)); i++)
-                    await pair.RunSeconds(1);
-                Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(team[0]), Is.False);
-                Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(solo), Is.False);
-                await pair.RunSeconds(1);
+                await WaitForLanding((team[0], root), (solo, parallel));
                 var overlays = pair.Client.ResolveDependency<Robust.Client.Graphics.IOverlayManager>();
                 await pair.Client.WaitAssertion(() => Assert.That(
                     overlays.HasOverlay<Content.Client._RMCPvE.PveDepartureOverlay>(), Is.False));
@@ -2273,20 +2283,6 @@ public sealed class PveStagingTest
                     BoardAtHub(user);
                 });
 
-                async Task<PveRaidMapComponent> Land(EntityUid map)
-                {
-                    var entities = server.EntMan;
-                    for (var second = 0; second < 15 && (entities.HasComponent<SkyFallingComponent>(user) ||
-                         entities.HasComponent<ParaDroppingComponent>(user)); second++)
-                        await pair.RunSeconds(1);
-                    Assert.That(entities.HasComponent<SkyFallingComponent>(user), Is.False);
-                    Assert.That(entities.HasComponent<ParaDroppingComponent>(user), Is.False);
-                    Assert.That(entities.GetComponent<TransformComponent>(user).MapUid, Is.EqualTo(map));
-                    var flight = entities.GetComponent<PveRaidMapComponent>(map);
-                    Assert.That(flight.Placement, Is.EqualTo(-1), flight.Quest.ID);
-                    return flight;
-                }
-
                 foreach (var finish in new[] { false, true })
                 {
                     EntityUid sector = default;
@@ -2296,7 +2292,8 @@ public sealed class PveStagingTest
                         Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
                         Assert.That(raids.TryDeploy(user, out sector), Is.True);
                     });
-                    var mission = await Land(sector);
+                    await WaitForLanding((user, sector));
+                    var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
                     await server.WaitPost(() =>
                     {
                         var runners = FindItems("RMCPvERunner", sector);
@@ -2354,7 +2351,8 @@ public sealed class PveStagingTest
                         Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
                         Assert.That(raids.TryDeploy(user, out sector), Is.True, order);
                     });
-                    var mission = await Land(sector);
+                    await WaitForLanding((user, sector));
+                    var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
                     var goals = mission.Objectives.Where(g => g.Bonus == 0).ToArray();
                     var issued = goals.First().Tool;
                     await server.WaitAssertion(() =>
