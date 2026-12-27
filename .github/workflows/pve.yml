@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 3
           submodules: recursive
           persist-credentials: false
       - name: Check profile and engine revision
@@ -66,7 +67,7 @@ jobs:
                   if (_place >= places.Length || !Exists(_tourist) || _timing.CurTime < _visit) return;
                   var (x, y) = places[_place++];
                   _transform.SetCoordinates(_tourist, new EntityCoordinates(Transform(_tourist).ParentUid, x + 0.5f, y + 0.5f));
-                  _visit = _timing.CurTime + TimeSpan.FromSeconds(7);
+                  _visit = _timing.CurTime + TimeSpan.FromSeconds(5);
               }
               public override void Update(float frameTime)''').replace('var refresh = _timing.CurTime >= _nextBriefing;', 'Visit(); var refresh = _timing.CurTime >= _nextBriefing;')
           p.write_text(text)
@@ -78,7 +79,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/screens"
           export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
           if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
-          dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=24 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          git show HEAD~2:Resources/Maps/_RMCPvE/waypoint.yml > "$RUNNER_TEMP/old.yml"
+          cp Resources/Maps/_RMCPvE/waypoint.yml "$RUNNER_TEMP/new.yml"
+          for phase in old new; do
+          export phase
+          cp "$RUNNER_TEMP/$phase.yml" Resources/Maps/_RMCPvE/waypoint.yml
+          dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=24 --cvar game.new_to_job_popup_enabled=false > "$RUNNER_TEMP/boot.log" 2>&1 &
           host=$!
           trap 'kill "$host" || true; tail -25 "$RUNNER_TEMP/boot.log"' EXIT
           for i in {1..120}; do
@@ -91,13 +97,17 @@ jobs:
           dotnet RobustToolbox/bin/Client/Robust.Client.dll --connect --connect-address ss14://127.0.0.1:1212 --username Marine${1/./} --cvar display.uiScale=$1 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
             printf '%s\n' "$line"
             if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
-              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}-$1.png"
+              import -window root "$RUNNER_TEMP/screens/$phase-${BASH_REMATCH[1]}-$1.png"
             fi
           done
           SH
           for scale in 1; do
             timeout 160 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
-            test -f "$RUNNER_TEMP/screens/Garden-$scale.png"
+            test -f "$RUNNER_TEMP/screens/$phase-Garden-$scale.png"
+          done
+          kill "$host" || true
+          wait "$host" || true
+          trap - EXIT
           done
       - uses: actions/upload-artifact@v4
         if: always()
