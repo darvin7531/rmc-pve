@@ -26,7 +26,7 @@ public sealed partial class RoadmapUIController : UIController, IOnStateEntered<
 
     public void OnStateEntered(LobbyState state)
     {
-        if (_shown || _window != null)
+        if (_shown || _window != null || UIManager.GetUIController<LobbyUIController>().IsWaypoint)
             return;
 
         if (_infoUIController.RulesPopup != null)
@@ -37,7 +37,7 @@ public sealed partial class RoadmapUIController : UIController, IOnStateEntered<
 
     private void OnAccepted()
     {
-        if (!_shown)
+        if (!_shown && !UIManager.GetUIController<LobbyUIController>().IsWaypoint)
             ToggleRoadmap();
     }
 

@@ -207,9 +207,10 @@ namespace Content.Server.GameTicking
             _db.AddRoundPlayers(RoundId, session.UserId);
 
             var client = session.Channel;
+            // Lobby controllers need the active preset before deciding which windows to open.
+            RaiseNetworkEvent(GetInfoMsg(), client);
             RaiseNetworkEvent(new TickerJoinLobbyEvent(), client);
             RaiseNetworkEvent(GetStatusMsg(session), client);
-            RaiseNetworkEvent(GetInfoMsg(), client);
             RaiseLocalEvent(new PlayerJoinedLobbyEvent(session));
         }
 

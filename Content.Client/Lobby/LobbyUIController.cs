@@ -47,7 +47,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
     [UISystemDependency] private readonly GuidebookSystem _guide = default!;
     [UISystemDependency] private readonly CMArmorSystem _armorSystem = default!;
 
-    internal bool IsWaypoint => UIManager.ActiveScreen is LobbyGui { Waypoint.Visible: true };
+    internal bool IsWaypoint => EntityManager.System<Content.Client.GameTicking.Managers.ClientGameTicker>().IsWaypoint;
     private CharacterSetupGui? _characterSetup;
     private HumanoidProfileEditor? _profileEditor;
     private CharacterSetupGuiSavePanel? _savePanel;
