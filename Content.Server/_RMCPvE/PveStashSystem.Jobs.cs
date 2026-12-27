@@ -5,7 +5,13 @@ namespace Content.Server._RMCPvE;
 
 public sealed partial class PveStashSystem
 {
-    // Job IDs come from the server's ordered story, never from a BUI path.
+    // Read one directory per dialogue refresh rather than stat every edge in the story.
+    internal HashSet<string> JobHistory(Guid owner)
+    {
+        var path = QuestHistory(owner);
+        return Files.IsDir(path) ? new HashSet<string>(Files.DirectoryEntries(path)) : new();
+    }
+
     private static ResPath AcceptedJob(Guid owner, string id) => QuestHistory(owner) / $"{id}.txt";
 
     internal bool Accepted(Guid owner, string id) => Files.Exists(AcceptedJob(owner, id));

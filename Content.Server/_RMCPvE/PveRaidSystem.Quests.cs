@@ -55,15 +55,19 @@ public sealed partial class PveRaidSystem
                 return;
             if (!path.Add(quest.ID))
                 throw new InvalidOperationException($"Cyclic PvE prerequisite at {quest.ID}");
-            if (quest.ID.Length == 0 || !quest.ID.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            if (quest.ID.Length == 0 || quest.ID.StartsWith("personal-", StringComparison.OrdinalIgnoreCase) ||
+                !quest.ID.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
                 throw new InvalidOperationException($"Invalid PvE quest ID: {quest.ID}");
-            if (quest.QuickStart && (quest.Scenario == PveScenario.Ambush || !quest.Repeatable || quest.Requires.Count != 0))
+            if (quest.DispatchOnly && quest.Scenario != PveScenario.Colony)
+                throw new InvalidOperationException($"Invalid PvE dispatch: {quest.ID}");
+            if (quest.QuickStart && (quest.Scenario == PveScenario.Ambush || !quest.Repeatable || quest.DispatchOnly ||
+                quest.Requires.Count != 0 || quest.RequiresAny.Count != 0))
                 throw new InvalidOperationException($"Invalid quick start: {quest.ID}");
             if (quest.Objectives.Count == 0 ? quest.Scenario != PveScenario.Training || quest.Reward != 0 : quest.Reward <= 0)
                 throw new InvalidOperationException($"Invalid objectives or payment for {quest.ID}");
             if (!Loc.TryGetString(quest.Name, out _) || !Loc.TryGetString(quest.Title, out _) || !Loc.TryGetString(quest.Briefing, out _))
                 throw new InvalidOperationException($"Missing PvE quest text: {quest.ID}");
-            foreach (var prerequisite in quest.Requires)
+            foreach (var prerequisite in quest.Requires.Concat(quest.RequiresAny))
             {
                 var previous = _catalog.Index(prerequisite);
                 if (previous.Scenario != quest.Scenario || previous.Objectives.Count == 0)
@@ -120,6 +124,9 @@ public sealed partial class PveRaidSystem
             var owner = Comp<ActorComponent>(member).PlayerSession.UserId.UserId;
             if (!quest.Repeatable && _stash.Completed(owner, quest.ID))
                 return Loc.GetString("pve-quest-completed");
+            if (quest.RequiresAny.Count > 0 && !quest.RequiresAny.Any(p => _stash.Completed(owner, p.Id)))
+                return Loc.GetString("pve-quest-required", ("quest", string.Join(" / ",
+                    quest.RequiresAny.Select(p => Loc.GetString(_catalog.Index(p).Name)))));
             foreach (var prerequisite in quest.Requires)
             {
                 if (!_stash.Completed(owner, prerequisite.Id))
@@ -130,10 +137,10 @@ public sealed partial class PveRaidSystem
     }
 
     private bool CanAccept(PveQuestPrototype quest, IEnumerable<EntityUid> members) =>
-        (TrainingEnabled || quest.Scenario == PveScenario.Colony) && Locked(quest, members) == null;
+        (TrainingEnabled || quest.Scenario == PveScenario.Colony) && Published(quest) && Locked(quest, members) == null;
 
     private PveQuestOffer[] Offers(IEnumerable<EntityUid> members) => _quests
-        .Where(q => q.Scenario == PveScenario.Colony)
+        .Where(q => q.Scenario == PveScenario.Colony && Published(q))
         .Select(q => new PveQuestOffer(q.ID, Loc.GetString(q.Name), Loc.GetString(q.Title),
             Loc.GetString(q.Briefing), q.Reward, Locked(q, members), Loc.GetString(q.Category), Loc.GetString(q.Risk),
             BonusText(q))).ToArray();

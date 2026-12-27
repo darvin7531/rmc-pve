@@ -818,7 +818,7 @@ public sealed partial class PveStashSystem : EntitySystem
     private bool LooseItem(EntityUid item)
     {
         var proto = MetaData(item).EntityPrototype?.ID;
-        if (proto != null && PveRaidSystem.SalvagePrices.ContainsKey(proto))
+        if (proto != null && _prototypes.HasIndex<PveSalvagePrototype>(proto))
             return ItemChildren(item) == 0 && !EntityManager.IsQueuedForDeletion(item);
         switch (proto)
         {

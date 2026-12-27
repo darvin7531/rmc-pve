@@ -360,6 +360,34 @@
   reward: 400
   bonuses: {EngineerLog: 150, DronePair: 200}
 
+# The dispatcher can open either operation at the tactical table during a round.
+- type: pveQuest
+  id: blackout
+  dispatchOnly: true
+  order: 140
+  category: pve-category-dispatch
+  risk: pve-risk-high
+  name: pve-blackout-name
+  title: pve-blackout-title
+  briefing: pve-blackout-brief
+  objectives: [Grid, RunnerPatrol]
+  reward: 950
+  bonuses: {EngineerLog: 200, Acid: 150}
+
+- type: pveQuest
+  id: lifeline
+  dispatchOnly: true
+  order: 150
+  category: pve-category-dispatch
+  risk: pve-risk-high
+  name: pve-lifeline-name
+  title: pve-lifeline-title
+  briefing: pve-lifeline-brief
+  requiresAny: [blackout, power]
+  objectives: [Air, ArchiveLog]
+  reward: 1300
+  bonuses: {DronePair: 200, Acid: 150}
+
 # The integration range is never offered at the briefing table.
 - type: pveObjective
   id: TrainingLog

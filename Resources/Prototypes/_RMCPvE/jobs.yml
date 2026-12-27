@@ -1,0 +1,78 @@
+# Stable IDs: personal-<id> is the account's existing receipt.
+- type: pveJob
+  id: tape
+  giver: Liaison
+  item: PveSalvageTape
+  reward: 300
+
+- type: pveJob
+  id: chip
+  giver: Liaison
+  requires: [tape]
+  choice: evidence
+  item: PveSalvageChip
+  reward: 400
+
+- type: pveJob
+  id: copy
+  giver: Liaison
+  requires: [tape]
+  choice: evidence
+  item: PveSalvageCopy
+  reward: 350
+
+- type: pveJob
+  id: sample
+  giver: Liaison
+  requires: [chip]
+  item: PveSalvageSample
+  reward: 500
+
+- type: pveJob
+  id: witness
+  giver: Liaison
+  requires: [copy]
+  item: PveSalvageRelay
+  reward: 550
+
+- type: pveJob
+  id: ledger
+  giver: Liaison
+  requiresAny: [sample, witness]
+  item: PveSalvageLedger
+  reward: 650
+
+- type: pveJob
+  id: relay
+  giver: Dispatcher
+  item: PveSalvageRelay
+  reward: 250
+
+- type: pveJob
+  id: filter
+  giver: Dispatcher
+  requires: [relay]
+  item: PveSalvageFilter
+  reward: 350
+
+- type: pveJob
+  id: valve
+  giver: Dispatcher
+  requires: [filter]
+  item: PveSalvageValve
+  reward: 400
+
+- type: pveJob
+  id: cell
+  giver: Dispatcher
+  requires: [valve]
+  item: PveSalvageCell
+  reward: 550
+
+- type: pveJob
+  id: beacon
+  giver: Dispatcher
+  requires: [ledger, cell]
+  operation: relay
+  item: PveSalvageChip
+  reward: 900

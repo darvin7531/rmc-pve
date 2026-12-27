@@ -314,6 +314,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         if (panel.Service is PveService.Liaison or PveService.Dispatcher)
         {
             SetWidth = 640;
+            SetHeight = 420;
             var dialogue = Column();
             dialogue.AddChild(_result);
             dialogue.AddChild(Summary(panel.Service, false));
@@ -551,9 +552,16 @@ public sealed class PveTerminalWindow : DefaultWindow
         var main = new BoxContainer { SeparationOverride = 6 };
         foreach (var row in rows.Where(r => r.Length == 3 && r[1] is not ("member" or "passenger" or "objective" or "goal" or "gear" or "invite" or "join" or "invited" or "ineligible")))
         {
+            if (row[1] == "lead")
+            {
+                var lead = new RichTextLabel { HorizontalExpand = true, Margin = new Thickness(8, 5) };
+                lead.SetMessage(row[0], Color.FromHex("#D4E1EA"));
+                _actions.AddChild(lead);
+                continue;
+            }
             var button = Order(row, row[0]);
             button.HorizontalExpand = true;
-            if (row[1] is "contract" or "launch" or "flight" or "ready" or "put" or "heal" or "submit")
+            if (row[1] is "contract" or "launch" or "flight" or "ready" or "put" or "heal" or "submit" or "job")
                 button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
             if (row[1] == "sell")
             {

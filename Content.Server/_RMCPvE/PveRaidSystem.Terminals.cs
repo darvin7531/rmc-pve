@@ -182,8 +182,8 @@ public sealed partial class PveRaidSystem
         if (TryComp(item, out StackComponent? bills) && bills.StackTypeId == "Dollar")
             return bills.Count;
         var id = MetaData(item).EntityPrototype?.ID;
-        if (id != null && SalvagePrices.TryGetValue(id, out var salvage))
-            return salvage;
+        if (id != null && _catalog.TryIndex<PveSalvagePrototype>(id, out var salvage))
+            return salvage.Price;
         var value = id == null ? 0 : Prices.GetValueOrDefault(id) / 2;
         if (id == "CMFoldingBarricade")
             value *= _stacks.GetCount(item);
@@ -288,8 +288,8 @@ public sealed partial class PveRaidSystem
     {
         if (!_stash.Supported(item) || MetaData(item).EntityPrototype is not { } proto)
             return 0;
-        if (SalvagePrices.TryGetValue(proto.ID, out var cash))
-            return service == PveService.Arms ? cash : 0;
+        if (_catalog.TryIndex<PveSalvagePrototype>(proto.ID, out var salvage))
+            return service == PveService.Arms ? salvage.Price : 0;
         return Stock(service).Any(s => s.Id == proto.ID) ? ResaleValue(item) : 0;
     }
 
@@ -515,7 +515,7 @@ public sealed partial class PveRaidSystem
                 if (_hands.GetActiveItem(user) is { } offered && Quote(offered, service) is > 0 and var worth)
                 {
                     var id = MetaData(offered).EntityPrototype!.ID;
-                    var label = SalvagePrices.ContainsKey(id) ? Name(offered) : Loc.GetString($"pve-stock-{id}");
+                    var label = _catalog.HasIndex<PveSalvagePrototype>(id) ? Name(offered) : Loc.GetString($"pve-stock-{id}");
                     Add($"Продать: {label} за ${worth}", "sell", SaleToken(offered, worth));
                 }
                 foreach (var (category, id, price) in Stock(service))

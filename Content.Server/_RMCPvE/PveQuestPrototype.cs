@@ -39,6 +39,8 @@ public sealed partial class PveQuestPrototype : IPrototype
     [DataField] public bool QuickStart;
     [DataField] public bool Repeatable = true;
     [DataField] public List<ProtoId<PveQuestPrototype>> Requires = new();
+    [DataField] public List<ProtoId<PveQuestPrototype>> RequiresAny = new();
+    [DataField] public bool DispatchOnly;
     [DataField(required: true)] public List<ProtoId<PveObjectivePrototype>> Objectives = new();
     [DataField(required: true)] public int Reward;
 }

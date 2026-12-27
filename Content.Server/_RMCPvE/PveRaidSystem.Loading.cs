@@ -56,6 +56,7 @@ public sealed partial class PveRaidSystem
         }
         _terrain["entities"] = new SequenceDataNode(groups[0]);
         LoadQuests();
+        LoadJobs();
 
         // Pay first-use costs (component readers, physics, YAML writers) before anyone joins.
         if (!_loader.TryLoadMap(new ResPath("/Maps/_RMCPvE/raid.yml"), out var map, out _))

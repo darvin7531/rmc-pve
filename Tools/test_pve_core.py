@@ -121,6 +121,14 @@ for contract in operations.values():
     assert len(contract['bonuses']) == 2 and contract['category'] and contract['risk'], contract['id']
     assert set(contract['objectives']).isdisjoint(contract['bonuses']), contract['id']
     assert all(value > 0 for value in contract['bonuses'].values()), contract['id']
+# The legacy orders are stored by ID, including jobs in progress on older accounts.
+prototypes = resources / 'Prototypes/_RMCPvE'
+story = {p['id']: p for p in yaml.safe_load((prototypes / 'jobs.yml').read_text()) if p['type'] == 'pveJob'}
+assert {'tape', 'chip', 'sample', 'ledger', 'relay', 'filter', 'valve', 'cell'} <= story.keys()
+loot = {p['id'] for p in yaml.safe_load((prototypes / 'salvage.yml').read_text()) if p['type'] == 'pveSalvage'}
+for key, job in story.items():
+    assert job['item'] in loot and job['reward'] > 0, key
+    assert 'operation' not in job or job['operation'] in operations, key
 station = hub['stations']['Waypoint']
 assert 'type: BecomesStation\n      id: Waypoint' in world and '- proto: CMSpawnPointRifleman\n' in world
 assert 'BaseStationJobsSpawning' in index['entity', station['stationProto']]['parent']
@@ -132,7 +140,8 @@ squad, = yaml.safe_load((roles / 'Jobs/Departments/marine_department.yml').read_
 parents = {p['id']: p for p in yaml.safe_load((roles / 'cm_jobs_base.yml').read_text())}
 assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(squad['roles'])
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
-ids = [line.split(' = ', 1)[0] for line in ftl.splitlines() if line and line[0].isalpha() and ' = ' in line]
+ids = [line.split(' = ', 1)[0] for path in (resources / 'Locale/en-US/_RMCPvE').glob('*.ftl')
+       for line in path.read_text().splitlines() if line and line[0].isalpha() and ' = ' in line]
 assert len(ids) == len(set(ids))
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 assert 'rmc-pve-hub-personal-gear = ' in ftl

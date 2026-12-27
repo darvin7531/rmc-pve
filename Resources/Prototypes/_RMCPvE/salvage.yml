@@ -87,3 +87,88 @@
     sprite: Structures/Piping/Atmospherics/pneumaticvalve.rsi
     state: "on"
     scale: 0.65, 0.65
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageCopy
+  name: копия посадочного талона
+  description: Под выцветшим штампом «В посадке отказано» читается номер кресла. На обратной стороне отпечатался список багажа.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/paper.rsi
+    layers:
+    - state: paper
+    - state: paper_words
+
+# Each pool shares its ID with the physical item. Coordinates are tiles, not offsets.
+- type: pveSalvage
+  id: PveSalvageTape
+  price: 90
+  sites:
+  - -54, 17
+  - 63, -53
+  - -33, -29
+
+- type: pveSalvage
+  id: PveSalvageChip
+  price: 140
+  sites:
+  - -48, -51
+  - 28, 25
+  - 41, -54
+
+- type: pveSalvage
+  id: PveSalvageSample
+  price: 180
+  sites:
+  - -54, -6
+  - -25, 15
+  - 20, -6
+
+- type: pveSalvage
+  id: PveSalvageLedger
+  price: 120
+  sites:
+  - -19, -53
+  - 3, -53
+  - 21, -53
+
+- type: pveSalvage
+  id: PveSalvageRelay
+  price: 80
+  sites:
+  - -46, 16
+  - 49, 24
+  - 69, -53
+
+- type: pveSalvage
+  id: PveSalvageFilter
+  price: 100
+  sites:
+  - -46, -31
+  - 95, -5
+  - 99, -29
+
+- type: pveSalvage
+  id: PveSalvageCell
+  price: 160
+  sites:
+  - -53, -31
+  - 48, -54
+  - 94, -29
+
+- type: pveSalvage
+  id: PveSalvageValve
+  price: 120
+  sites:
+  - -34, -7
+  - 94, -53
+  - 99, -6
+
+- type: pveSalvage
+  id: PveSalvageCopy
+  price: 110
+  sites:
+  - -38, 3
+  - 60, -15
+  - 39, -40

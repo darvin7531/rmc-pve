@@ -1126,7 +1126,7 @@ public sealed partial class PveStagingTest
         }
         if (!late)
         {
-            EntityUid tape = default, relay = default, extraTape = default;
+            EntityUid tape = default, relay = default, extraTape = default, copy = default;
             Assert.That(peers.All(p => p.AttachedEntity != null), Is.True);
             if (classes.Length > 0)
             {
@@ -1400,6 +1400,40 @@ public sealed partial class PveStagingTest
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "free");
                 await Reject("pveraid", "cmd-pveraid-failed", "contract", "ambush");
                 operations = await Visit("PveBriefingTable", assault ? 2 : -1);
+                if (!assault)
+                {
+                    Assert.That(host.AvailableCommands.ContainsKey("pveorder"), Is.True);
+                    await Reject("pveraid", "cmd-pveraid-failed", "contract", "blackout");
+                    var admins = server.ResolveDependency<Content.Server.Administration.Managers.IAdminManager>();
+                    await server.WaitPost(() =>
+                    {
+                        if (admins.HasAdminFlag(pair.Player!, Content.Shared.Administration.AdminFlags.Fun))
+                            admins.DeAdmin(pair.Player!);
+                    });
+                    await Reject("pveorder", "pve-order-denied", "open", "blackout");
+                    await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Not.Contain("Срочно")));
+                    await pair.WaitCommand("pveorder open lifeline");
+                    await Reject("pveraid", "cmd-pveraid-failed", "contract", "lifeline");
+                    await pair.WaitCommand("pveorder open blackout");
+                    await pair.RunSeconds(2);
+                    await pair.Client.WaitAssertion(() => Click("Срочно"));
+                    await pair.RunTicksSync(3);
+                    await pair.Client.WaitAssertion(() => Click("Принять: Тёмный сектор"));
+                    await pair.RunTicksSync(12);
+                    await pair.WaitClientCommand("pveraid ready");
+                    await pair.RunSeconds(2);
+                    await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain("Отряд   ·   готовы 1 из 1")));
+                    await pair.WaitCommand("pveorder close lifeline");
+                    await pair.WaitCommand("pveorder close blackout");
+                    await pair.RunSeconds(2);
+                    await pair.Client.WaitAssertion(() =>
+                    {
+                        Assert.That(PanelLabels(), Does.Not.Contain("Срочно"));
+                        Assert.That(PanelLabels(), Does.Contain("Отряд   ·   готовы 0 из 1"));
+                    });
+                    await Reject("pveraid", "cmd-pveraid-failed", "contract", "blackout");
+                    TestContext.Out.WriteLine("PvE order: admin only, live offer accepted, withdrawal cleared readiness");
+                }
                 await pair.Client.WaitAssertion(() =>
                 {
                     var controls = Controls(PanelWindow().Contents).ToArray();
@@ -1810,12 +1844,13 @@ public sealed partial class PveStagingTest
                     }
                     for (var x = 22; x <= 45; x++) Walkable(x, -29);
                     Assert.That(FindItems("RMCWeaponRifleM54CStripped", root), Has.Length.EqualTo(4));
-                    foreach (var cell in PveRaidSystem.SalvageSites)
-                        Assert.That(reachable.Contains(cell), Is.True, $"No path to salvage at {cell}");
-                    foreach (var id in PveRaidSystem.SalvagePrices.Keys)
+                    foreach (var pool in catalog.EnumeratePrototypes<PveSalvagePrototype>())
                     {
+                        foreach (var cell in pool.Sites)
+                            Assert.That(reachable.Contains(cell), Is.True, $"No path to salvage at {cell}");
+                        var id = pool.ID;
                         var finds = FindItems(id, root);
-                        Assert.That(finds, Has.Length.EqualTo(2), id);
+                        Assert.That(finds, Has.Length.EqualTo(pool.Count), id);
                         Assert.That(finds.All(uid => server.System<PveStashSystem>().Supported(uid)), Is.True, id);
                     }
                     Assert.That(manager.GetComponent<PveRaidMapComponent>(root).Quest.ID, Is.EqualTo(contract));
@@ -2059,8 +2094,9 @@ public sealed partial class PveStagingTest
                     tape = tapes[0];
                     extraTape = tapes[1];
                     relay = FindItems("PveSalvageRelay", root).First();
+                    copy = FindItems("PveSalvageCopy", root).First();
                     Assert.That(server.System<InventorySystem>().TryGetSlotEntity(team[0], "back", out var pack), Is.True);
-                    foreach (var find in new[] { tape, extraTape, relay })
+                    foreach (var find in new[] { tape, extraTape, relay, copy })
                     {
                         transform.SetCoordinates(team[0], server.EntMan.GetComponent<TransformComponent>(find).Coordinates);
                         Assert.That(server.System<StorageSystem>().PlayerInsertEntityInWorld(pack!.Value, team[0], find), Is.True);
@@ -2241,7 +2277,7 @@ public sealed partial class PveStagingTest
                 {
                     Assert.That(server.System<InventorySystem>().TryGetSlotEntity(buyer, "back", out var pack), Is.True);
                     var inventory = server.EntMan.GetComponent<StorageComponent>(pack!.Value);
-                    foreach (var find in new[] { tape, extraTape, relay })
+                    foreach (var find in new[] { tape, extraTape, relay, copy })
                         Assert.That(inventory.StoredItems.ContainsKey(find), Is.True);
                     Assert.That(hand.TryPickup(buyer, tape), Is.True);
                 });
@@ -2251,7 +2287,6 @@ public sealed partial class PveStagingTest
                 Assert.That(hand.GetActiveItem(buyer), Is.EqualTo(tape));
                 await pair.Client.WaitAssertion(() => Click(Loc.GetString("pve-job-submit", ("pay", "$300"))));
                 await pair.RunTicksSync(12);
-                await Select(giver, "submit", token);
                 Assert.That(Earnings(), Is.EqualTo(initialCash + 300));
                 Assert.That(server.EntMan.EntityExists(tape), Is.False);
                 Assert.That(journal.Completed(leader.UserId.UserId, "personal-tape"), Is.True);
@@ -2259,9 +2294,11 @@ public sealed partial class PveStagingTest
                 {
                     var offers = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree && !b.Disabled);
                     Assert.That(offers.Count(b => b.Text?.StartsWith("Выбрать:") == true), Is.EqualTo(2), "Вейл предлагает выбор после сдачи кассеты");
-                    Click("Выбрать: Бумажный след · $350");
+                    Click(Loc.GetString("pve-job-choose", ("title", Loc.GetString("pve-job-copy")), ("pay", "$350")));
                 });
                 await pair.RunTicksSync(12);
+                await Select(giver, "submit", token);
+                Assert.That(Earnings(), Is.EqualTo(initialCash + 300));
                 await Select(giver, "job", "chip");
                 Assert.That(journal.Accepted(leader.UserId.UserId, "personal-copy"), Is.True);
                 Assert.That(journal.Accepted(leader.UserId.UserId, "personal-chip"), Is.False);
@@ -2287,6 +2324,22 @@ public sealed partial class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(extraTape), Is.False);
                 Assert.That(server.EntMan.EntityExists(relay), Is.True);
                 TestContext.Out.WriteLine("PvE salvage: two tapes from one bag, $300 order + $90 sale, replay denied");
+                await server.WaitAssertion(() =>
+                {
+                    foreach (var held in hand.EnumerateHeld(buyer).ToArray())
+                        Assert.That(hand.TryDrop(buyer, held), Is.True);
+                    Assert.That(hand.TryPickup(buyer, copy), Is.True);
+                });
+                giver = await Visit("PveLiaison", -2);
+                await Select(giver, "submit", $"copy:{server.EntMan.GetNetEntity(copy)}");
+                Assert.That(Earnings(), Is.EqualTo(350));
+                await Select(giver, "job", "chip");
+                await Select(giver, "job", "sample");
+                await Select(giver, "job", "witness");
+                Assert.That(journal.Accepted(leader.UserId.UserId, "personal-chip"), Is.False);
+                Assert.That(journal.Accepted(leader.UserId.UserId, "personal-sample"), Is.False);
+                Assert.That(journal.Accepted(leader.UserId.UserId, "personal-witness"), Is.True);
+                TestContext.Out.WriteLine("PvE branch: copy chosen and paid, chip and sample locked, witness active");
                 await pair.Client.WaitPost(() => PanelWindow().Close());
                 await pair.RunTicksSync(5);
             }
@@ -2587,9 +2640,12 @@ public sealed partial class PveStagingTest
                          {
                              ("tags", 500), ("recorder", 550), ("hunt", 450), ("armor", 750), ("power", 500),
                              ("relay", 1100), ("flora", 450), ("tissue", 650), ("supply", 400), ("broadcast", 1150),
+                             ("lifeline", 1650), ("blackout", 950),
                          })
                 {
                     TestContext.Out.WriteLine($"PvE deploying: {order}");
+                    if (order is "blackout" or "lifeline")
+                        await pair.WaitCommand($"pveorder open {order}");
                     EntityUid sector = default;
                     await server.WaitAssertion(() =>
                     {
@@ -2600,6 +2656,8 @@ public sealed partial class PveStagingTest
                     });
                     await WaitForLanding((user, sector));
                     var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
+                    if (order is "blackout" or "lifeline")
+                        await pair.WaitCommand($"pveorder close {order}");
                     var goals = mission.Objectives.Where(g => g.Bonus == 0).ToArray();
                     var issued = goals.First().Tool;
                     await server.WaitAssertion(() =>
@@ -2614,7 +2672,7 @@ public sealed partial class PveStagingTest
                             var def = goal.Definition;
                             if (def.Kind == PveObjectiveKind.Extract)
                             {
-                                Assert.That(goal.Items.Select(At).Distinct().Count(), Is.EqualTo(3));
+                                Assert.That(goal.Items.Select(At).Distinct().Count(), Is.EqualTo(order == "tags" ? 3 : 1));
                                 continue;
                             }
                             Assert.That(goal.Targets.Count, Is.GreaterThanOrEqualTo(def.Count), order);
@@ -2679,7 +2737,7 @@ public sealed partial class PveStagingTest
                                     Assert.That(light.Enabled, Is.True);
                                     Assert.That(light.Radius, Is.EqualTo(10f));
                                 }
-                                if (order == "broadcast")
+                                if (def.Kind == PveObjectiveKind.Defend)
                                 {
                                     Assert.That(goal.Started, Is.Not.Null);
                                     transform.SetCoordinates(user, new EntityCoordinates(sector, 7.5f, 7.5f));
@@ -2687,7 +2745,7 @@ public sealed partial class PveStagingTest
                             }
                             if (def.Product != null)
                                 Assert.That(goal.Items.Count, Is.EqualTo(def.Count), order);
-                            else if (order != "broadcast")
+                            else if (def.Kind != PveObjectiveKind.Defend)
                                 Assert.That(goal.Count, Is.EqualTo(def.Count), order);
                         }
                         foreach (var held in hands.EnumerateHeld(user).ToArray())
@@ -2696,10 +2754,10 @@ public sealed partial class PveStagingTest
                                 Assert.That(hands.TryDrop(user, held), Is.True);
                         }
                     });
-                    if (order == "broadcast")
+                    if (order is "broadcast" or "lifeline")
                     {
                         await pair.RunSeconds(2);
-                        var air = goals.Single();
+                        var air = goals.Single(g => g.Definition.Kind == PveObjectiveKind.Defend);
                         await server.WaitAssertion(() =>
                         {
                             Assert.That(air.Started, Is.Null, "Walking away must break transmission");
@@ -2709,7 +2767,7 @@ public sealed partial class PveStagingTest
                             Assert.That(air.Started, Is.Not.Null);
                             Assert.That(air.Definition.Seconds, Is.EqualTo(120));
                         });
-                        // Clearing the initial patrol also earns the $150 spitter bonus.
+                        // Clearing the initial patrol also earns the published combat bonuses.
                         await server.WaitPost(() =>
                         {
                             foreach (var patrol in mission.Patrols)
@@ -2839,8 +2897,10 @@ public sealed partial class PveStagingTest
                 Assert.That(saved.Accepted(owner, "personal-tape"), Is.False);
                 Assert.That(saved.Accepted(owner, "personal-relay"), Is.True);
                 var jobHistory = new ResPath($"/pve-quests/{owner:N}");
-                Assert.That(saved.Accepted(owner, "personal-copy"), Is.True);
-                files.Delete(jobHistory / "personal-copy.txt");
+                Assert.That(saved.Completed(owner, "personal-copy"), Is.True);
+                Assert.That(saved.Accepted(owner, "personal-witness"), Is.True);
+                files.Delete(jobHistory / "personal-copy.dat");
+                files.Delete(jobHistory / "personal-witness.txt");
                 files.Delete(jobHistory / "personal-tape.dat");
                 files.Delete(jobHistory / "personal-relay.txt");
             }

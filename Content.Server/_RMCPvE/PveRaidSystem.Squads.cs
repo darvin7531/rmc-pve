@@ -123,7 +123,7 @@ public sealed partial class PveRaidSystem
             return;
 
         squad.Deployed = false;
-        squad.Quest = raid.Payout > 0 && !raid.Quest.Repeatable ? QuickQuest : raid.Quest;
+        squad.Quest = !Published(raid.Quest) || raid.Payout > 0 && !raid.Quest.Repeatable ? QuickQuest : raid.Quest;
 
         var outcome = raid.Objectives.Count == 0 ? Loc.GetString("cmd-pveraid-free") :
             raid.Payout > 0 ? Loc.GetString("pve-quest-paid", ("quest", Loc.GetString(raid.Quest.Name)), ("pay", $"${raid.Payout}")) :
@@ -139,7 +139,11 @@ public sealed partial class PveRaidSystem
             if (HasComp<PveHubMapComponent>(Transform(ev.Mob).MapUid))
                 _chat.DispatchServerMessage(ev.Player, Loc.GetString("rmc-pve-waypoint"));
         });
-        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _squads.Clear());
+        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ =>
+        {
+            _squads.Clear();
+            _dispatches.Clear();
+        });
         SubscribeLocalEvent<PlayerDetachedEvent>(ev => Leave(ev.Entity));
         SubscribeLocalEvent<PveClassComponent, MobStateChangedEvent>(OnMarineState);
         SubscribeLocalEvent<PveClassComponent, EntityTerminatingEvent>(OnMarineTerminating);
