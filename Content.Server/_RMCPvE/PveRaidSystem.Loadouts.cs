@@ -176,10 +176,11 @@ public sealed partial class PveRaidSystem
                 continue;
             foreach (var container in _containers.GetAllContainers(item, manager))
             {
-                if (!container.ID.StartsWith("rmc-aslot-", StringComparison.Ordinal) || container.ContainedEntities is not [var mod])
+                var slotId = container.ID;
+                if (!slotId.StartsWith("rmc-aslot-", StringComparison.Ordinal) || container.ContainedEntities is not [var mod])
                     continue;
                 var defaults = holder.StartingAttachments;
-                if (!defaults.TryGetValue(container.ID, out var original) || original.Id != MetaData(mod).EntityPrototype?.ID)
+                if (!defaults.TryGetValue(slotId, out var original) || original.Id != MetaData(mod).EntityPrototype?.ID)
                     pending.Enqueue(mod);
             }
         }
