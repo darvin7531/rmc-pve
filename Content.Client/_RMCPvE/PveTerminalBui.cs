@@ -214,7 +214,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         _objective.SetMessage(offer.Title, Color.FromHex("#FFCA68"));
         _risk.Text = $"Риск: {offer.Risk}   ·   ${offer.Reward} каждому";
         _orders.SetMessage(offer.Briefing);
-        _bonuses.SetMessage($"Дополнительно при успехе\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
+        _bonuses.SetMessage($"Доплата при выполнении контракта\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
         var active = _panel!.Contract == offer.Id;
         _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
         _accept.Text = offer.Locked ?? (active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :

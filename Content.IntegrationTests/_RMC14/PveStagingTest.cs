@@ -1474,21 +1474,21 @@ public sealed partial class PveStagingTest
                 {
                     var controls = Controls(PanelWindow().Contents).ToArray();
                     Assert.That(controls.OfType<Label>().Any(l => l.Text is "Эвакуация" or "Высадка"), Is.False);
-                    Assert.That(PanelLabels(), Does.Contain("Диск   ·   $350"));
+                    Assert.That(PanelLabels(), Does.Contain("Журнал полётов   ·   $350"));
                     Assert.That(PanelLabels(), Does.Contain("Карта доступна"));
                     foreach (var (category, caption) in new[]
                              {
-                                 ("Инженерия", "Потеря связи   ·   $650"), ("Наука", "Чужая биология   ·   $650"),
-                                 ("Снабжение", "Тайник снабжения   ·   $400"), ("Штурм", "Бронебойщики   ·   $750"),
+                                 ("Инженерия", "Проверка связи   ·   $650"), ("Наука", "Образцы тканей   ·   $650"),
+                                 ("Снабжение", "Груз для медиков   ·   $400"), ("Штурм", "Два защитника   ·   $750"),
                              })
                     {
                         Click(category);
                         Click(caption);
-                        Assert.That(PanelLabels(), Does.Not.Contain("Диск   ·   $350"));
+                        Assert.That(PanelLabels(), Does.Not.Contain("Журнал полётов   ·   $350"));
                     }
                     Assert.That(PanelLabels(), Does.Contain("Зачистка   ·   $950"));
                     Click("Зачистка   ·   $950");
-                    Assert.That(PanelLabels(), Does.Contain("Сначала: Диск"));
+                    Assert.That(PanelLabels(), Does.Contain("Сначала: Журнал полётов"));
                     Click("Улей   ·   $700");
                 });
                 await pair.RunTicksSync(3);
@@ -1591,9 +1591,9 @@ public sealed partial class PveStagingTest
                     await server.WaitAssertion(() => Assert.That(raids.SquadOrder(team[1], ["contract", "lv624"]), Is.False));
                     await pair.Client.WaitAssertion(() => Click("Разведка"));
                     await pair.RunTicksSync(3);
-                    await pair.Client.WaitAssertion(() => Click("Диск   ·   $350"));
+                    await pair.Client.WaitAssertion(() => Click("Журнал полётов   ·   $350"));
                     await pair.RunTicksSync(3);
-                    await pair.Client.WaitAssertion(() => Click("Принять: Диск"));
+                    await pair.Client.WaitAssertion(() => Click("Принять: Журнал полётов"));
                     await pair.RunTicksSync(12);
                     await pair.Client.WaitAssertion(() => Assert.That(Controls(PanelWindow().Contents).OfType<Label>()
                         .Any(l => l.VisibleInTree && l.Text == "Отряд   ·   готовы 0 из 4"), Is.True));
@@ -2229,7 +2229,7 @@ public sealed partial class PveStagingTest
                     Assert.That(labels, Does.Contain("В проходе 4 из 4"));
                     Assert.That(labels, Does.Contain(assault ? "Ядро уничтожено" : "Диск на борту"));
                     Assert.That(labels, Does.Contain(assault ? "$700 каждому" : "$350 каждому"));
-                    Assert.That(labels, Does.Contain("+$150 · Журнал не на борту"), "The other raid's original must not pay");
+                    Assert.That(labels, Does.Contain("+$150 · Журнал инженера не на борту"), "The other raid's original must not pay");
                     if (assault)
                         Assert.That(labels, Does.Contain("+$200 · Убито дронов · 1/2"));
                     Click("Вернуться на Waypoint");

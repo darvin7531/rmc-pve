@@ -11,7 +11,7 @@
   parent: PveSalvageBase
   id: PveSalvageTape
   name: кассета диспетчерской
-  description: На наклейке «Учения». Под ней проступает старая надпись «Эвакуация LV-624». Язычки защиты от записи выломаны.
+  description: На коробке от руки написано «Учения. И. Вейл». На самой кассете наклейка диспетчерской LV-624.
   components:
   - type: Sprite
     sprite: _RMC14/Objects/Devices/cassette_player.rsi
@@ -21,7 +21,7 @@
   parent: PveSalvageBase
   id: PveSalvageChip
   name: чип навигации
-  description: В памяти остались маршруты челноков Ве-Я. Последний рейс с LV-624 в расписании не значится.
+  description: Над разъёмом выгравирован бортовой номер челнока. На чипе хранятся схемы посадки и журнал рейсов.
   components:
   - type: Sprite
     sprite: Objects/Devices/cartridge.rsi
@@ -31,7 +31,7 @@
   parent: PveSalvageBase
   id: PveSalvageSample
   name: герметичная проба
-  description: Ампула с водой из колониальной сети. Под пломбой Ве-Я видна тонкая нить синего осадка.
+  description: Ампула с водой из колониального водопровода. На синей пломбе Ве-Я выбит номер партии.
   components:
   - type: Sprite
     sprite: Objects/Misc/sample_tubes.rsi
@@ -41,7 +41,7 @@
   parent: PveSalvageBase
   id: PveSalvageLedger
   name: журнал смены
-  description: У фамилий ночной смены карандашом проставлены номера мест в челноке. Лист с подписью начальника вырван.
+  description: Вместо закладки между страницами зажат короткий карандаш. Последняя графа на развороте отведена под сверхурочные.
   components:
   - type: Sprite
     sprite: _RMC14/Objects/Misc/Books/Other/WEYA.rsi
@@ -51,7 +51,7 @@
   parent: PveSalvageBase
   id: PveSalvageRelay
   name: реле радиомаяка
-  description: На корпусе выбита частота аварийного сигнала с LV-624. Диспетчер на Waypoint искал реле именно этой серии.
+  description: На крышке схема подключения к аварийному маяку. Кто-то карандашом дорисовал второй вариант, для обычной рации.
   components:
   - type: Sprite
     sprite: _RMC14/Objects/Misc/stock_parts.rsi
@@ -61,7 +61,7 @@
   parent: PveSalvageBase
   id: PveSalvageFilter
   name: фильтр воздухоочистителя
-  description: Запасной картридж с угольной сеткой. Заводская лента на воздухозаборнике ещё цела.
+  description: Угольный фильтр для жилых отсеков. Упаковка цела, даже уголки не замялись.
   components:
   - type: Sprite
     sprite: _RMC14/Structures/Machines/shuttle_console.rsi
@@ -71,7 +71,7 @@
   parent: PveSalvageBase
   id: PveSalvageCell
   name: силовая ячейка
-  description: Резервный источник питания радиомаяка. На контактах свежие царапины, словно ячейку выдрали отвёрткой.
+  description: На корпусе выцвела надпись «Только для аварийной связи». Индикатор горит зелёным.
   components:
   - type: Sprite
     sprite: _RMC14/Objects/Power/cells.rsi
@@ -81,7 +81,7 @@
   parent: PveSalvageBase
   id: PveSalvageValve
   name: пневматический клапан
-  description: Клапан аварийного сброса давления. На клейме ремонтной бригады ещё не высохла краска.
+  description: Латунный клапан стыковочного рукава. На резьбе ещё держится полоска белой уплотнительной ленты.
   components:
   - type: Sprite
     sprite: Structures/Piping/Atmospherics/pneumaticvalve.rsi
@@ -92,7 +92,7 @@
   parent: PveSalvageBase
   id: PveSalvageCopy
   name: копия посадочного талона
-  description: Под выцветшим штампом «В посадке отказано» читается номер кресла. На обратной стороне отпечатался список багажа.
+  description: Копирка испачкала пальцы. Сквозь штамп «В посадке отказано» виден номер кресла, на обороте несколько цифр через точку.
   components:
   - type: Sprite
     sprite: _RMC14/Objects/Misc/paper.rsi
