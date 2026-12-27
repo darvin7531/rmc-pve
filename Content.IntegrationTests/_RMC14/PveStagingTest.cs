@@ -221,6 +221,27 @@ public sealed class PveStagingTest
                 foreach (var id in new[] { "CMCartridgePistol9mm", "CMCartridgeRifle10x24mmAP", "CMCartridge10x20mm", "CMShellShotgunBuckshot1" })
                     server.EntMan.DeleteEntity(Withdraw(server.EntMan.SpawnEntity(id, coords)));
 
+                foreach (var (carrier, contentsId) in new[]
+                {
+                    ("RMCPouchMagazineLarge", "CMMagazineRifleM54C"),
+                    ("RMCPouchMagazinePistolLarge", "CMMagazinePistolM1984"),
+                    ("RMCPouchShotgunLarge", "CMShellShotgunBuckshot"),
+                    ("RMCPouchMedical", "CMGauze10"),
+                    ("RMCPouchGeneralLarge", "CMGauze10"),
+                    ("CMBeltMedical", "CMTraumaKit10"),
+                    ("CMSatchelMarineIntel", "CMGauze10"),
+                    ("CMBeltMarine", "CMMagazineRifleM54C"),
+                })
+                {
+                    var carrierItem = server.EntMan.SpawnEntity(carrier, coords);
+                    var packedItem = server.EntMan.SpawnEntity(contentsId, coords);
+                    Assert.That(server.System<StorageSystem>().Insert(carrierItem, packedItem, out _, out _), Is.True, carrier);
+                    var returnedBag = Withdraw(carrierItem);
+                    var restoredItem = server.EntMan.GetComponent<StorageComponent>(returnedBag).StoredItems.Keys.Single();
+                    Assert.That(server.EntMan.GetComponent<MetaDataComponent>(restoredItem).EntityPrototype!.ID, Is.EqualTo(contentsId));
+                    server.EntMan.DeleteEntity(returnedBag);
+                }
+
                 var boxes = server.System<BulletBoxSystem>();
                 foreach (var (id, left) in new[] { ("RMCBoxBulletsRifleAP", 37), ("RMCBoxBulletsSMG", 0), ("RMCBoxBulletsPistolEmpty", 13) })
                 {
@@ -622,6 +643,29 @@ public sealed class PveStagingTest
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
         });
+        if (contract == "lv624")
+        {
+            const string russianName = "Семён Ёлкин-Соловьёв";
+            await pair.Client.WaitPost(() =>
+            {
+                var preferences = pair.Client.ResolveDependency<Content.Client.Lobby.IClientPreferencesManager>();
+                var selected = preferences.Preferences!.SelectedCharacterIndex;
+                var current = (HumanoidCharacterProfile) preferences.Preferences.Characters[selected];
+                preferences.UpdateCharacter(current.WithName(russianName + "<>"), selected);
+                Assert.That(preferences.Preferences.Characters[selected].Name, Is.EqualTo(russianName));
+            });
+            await pair.RunTicksSync(10);
+            var savedProfile = server.ResolveDependency<Content.Server.Preferences.Managers.IServerPreferencesManager>()
+                .GetPreferences(pair.Client.User!.Value).SelectedCharacter!;
+            Assert.That(savedProfile.Name, Is.EqualTo(russianName));
+            // Test clients are guests. Exercise persistent character slots with a separate account.
+            var characterDb = server.ResolveDependency<IServerDbManager>();
+            var profileOwner = new Robust.Shared.Network.NetUserId(Guid.NewGuid());
+            await characterDb.InitPrefsAsync(profileOwner, ((HumanoidCharacterProfile) savedProfile).WithName("John Smith"), default);
+            await characterDb.SaveCharacterSlotAsync(profileOwner, savedProfile, 0);
+            var reloaded = await characterDb.GetPlayerPreferencesAsync(profileOwner, default);
+            Assert.That(reloaded!.SelectedCharacter!.Name, Is.EqualTo(russianName));
+        }
         var lobby = pair.Client.System<ClientGameTicker>();
         await pair.WaitClientCommand("toggleready True");
         Assert.That(lobby.AreWeReady, Is.True);
@@ -1134,6 +1178,27 @@ public sealed class PveStagingTest
                     Assert.That(Cash(), Is.Zero);
                     Assert.That(deckHands.TryPickupAnyHand(user, notes), Is.True);
                     Assert.That(Cash(), Is.EqualTo(350));
+                    server.EntMan.DeleteEntity(Held("RMCAttachmentS5RedDotSight"));
+                });
+                var gearShop = await Visit("PveGear");
+                await pair.Client.WaitAssertion(() => Click("Подсумки"));
+                await pair.RunTicksSync(3);
+                await pair.Client.WaitAssertion(() =>
+                {
+                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(5));
+                    search.SetText("дробовик", invokeEvent: true);
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(1));
+                    search.SetText("", invokeEvent: true);
+                });
+                await Select(gearShop, "issue", "RMCPouchMagazineLarge");
+                await server.WaitAssertion(() =>
+                {
+                    var bought = Held("RMCPouchMagazineLarge");
+                    Assert.That(Cash(), Is.EqualTo(260));
+                    Assert.That(server.EntMan.GetComponent<StorageComponent>(bought).StoredItems, Is.Empty);
+                    server.EntMan.DeleteEntity(bought);
                     foreach (var item in deckHands.EnumerateHeld(user).ToArray())
                         server.EntMan.DeleteEntity(item);
                 });
