@@ -1,6 +1,6 @@
 using Content.Client._RMC14.LinkAccount;
 using Content.Client._RMC14.Lobby;
-using Content.Shared._RMC14.CCVar;
+using Content.Shared.GameTicking;
 using Content.Client.Audio;
 using Content.Client.GameTicking.Managers;
 using Content.Client.LateJoin;
@@ -69,10 +69,8 @@ namespace Content.Client.Lobby
                 ? Loc.GetString("ui-lobby-title", ("serverName", serverName))
                 : lobbyNameCvar;
 
-            Lobby.Waypoint.Visible = lobbyNameCvar == "RMC PvE  /  WAYPOINT";
-            Lobby.LinkBanner.Visible = !Lobby.Waypoint.Visible;
-            var width = _cfg.GetCVar(CCVars.ServerLobbyRightPanelWidth);
-            Lobby.RightSide.SetWidth = width;
+
+            Lobby.RightSide.SetWidth = _cfg.GetCVar(CCVars.ServerLobbyRightPanelWidth);
 
             UpdateLobbyUi();
 
@@ -84,6 +82,7 @@ namespace Content.Client.Lobby
             _gameTicker.InfoBlobUpdated += UpdateLobbyUi;
             _gameTicker.LobbyStatusUpdated += LobbyStatusUpdated;
             _gameTicker.LobbyLateJoinStatusUpdated += LobbyLateJoinStatusUpdated;
+            _gameTicker.LobbyJobsAvailableUpdated += OnJobsUpdated;
 
             // RMC14
             Lobby.JoinFaxResponderButton.OnPressed += _ =>
@@ -101,6 +100,7 @@ namespace Content.Client.Lobby
             _gameTicker.InfoBlobUpdated -= UpdateLobbyUi;
             _gameTicker.LobbyStatusUpdated -= LobbyStatusUpdated;
             _gameTicker.LobbyLateJoinStatusUpdated -= LobbyLateJoinStatusUpdated;
+            _gameTicker.LobbyJobsAvailableUpdated -= OnJobsUpdated;
             _contentAudioSystem.LobbySoundtrackChanged -= UpdateLobbySoundtrackInfo;
             _cfg.UnsubValueChanged(RMCCVars.RMCFaxRespondersEnabled, OnFaxRespondersEnabledChanged); // RMC14
 
@@ -138,6 +138,13 @@ namespace Content.Client.Lobby
                 return;
             }
 
+            if (_gameTicker.IsWaypoint)
+            {
+                if (!_gameTicker.DisallowedLateJoin && WaypointStation() is { } station)
+                    _consoleHost.ExecuteCommand($"joingame {SharedGameTicker.FallbackOverflowJob.Id} {station}");
+                return;
+            }
+
             new LateJoinGui().OpenCentered();
         }
 
@@ -152,20 +159,20 @@ namespace Content.Client.Lobby
             {
                 Lobby!.StartTime.Text = string.Empty;
                 var roundTime = _gameTiming.CurTime.Subtract(_gameTicker.RoundStartTimeSpan);
-                Lobby!.StationTime.Text = Loc.GetString("lobby-state-player-status-round-time", ("hours", roundTime.Hours), ("minutes", roundTime.Minutes));
+                Lobby!.StationTime.Text = Loc.GetString(_gameTicker.IsWaypoint ? "rmc-pve-round-time" : "lobby-state-player-status-round-time", ("hours", roundTime.Hours), ("minutes", roundTime.Minutes));
                 return;
             }
 
-            Lobby!.StationTime.Text = Loc.GetString("lobby-state-player-status-round-not-started");
+            Lobby!.StationTime.Text = Loc.GetString(_gameTicker.IsWaypoint ? "rmc-pve-waiting" : "lobby-state-player-status-round-not-started");
             string text;
 
             if (_gameTicker.Paused)
             {
-                text = Loc.GetString("lobby-state-paused");
+                text = Loc.GetString(_gameTicker.IsWaypoint ? "rmc-pve-pause" : "lobby-state-paused");
             }
             else if (_gameTicker.StartTime < _gameTiming.CurTime)
             {
-                Lobby!.StartTime.Text = Loc.GetString("lobby-state-soon");
+                Lobby!.StartTime.Text = Loc.GetString(_gameTicker.IsWaypoint ? "rmc-pve-soon" : "lobby-state-soon");
                 return;
             }
             else
@@ -186,7 +193,7 @@ namespace Content.Client.Lobby
                 }
             }
 
-            Lobby!.StartTime.Text = Loc.GetString("lobby-state-round-start-countdown-text", ("timeLeft", text));
+            Lobby!.StartTime.Text = Loc.GetString(_gameTicker.IsWaypoint ? "rmc-pve-countdown" : "lobby-state-round-start-countdown-text", ("timeLeft", text));
         }
 
         private void LobbyStatusUpdated()
@@ -201,36 +208,72 @@ namespace Content.Client.Lobby
             if (Lobby == null)
                 return;
 
-            Lobby.JoinFaxResponderButton.Visible = enabled && _gameTicker.IsGameStarted;
+            Lobby.JoinFaxResponderButton.Visible = !_gameTicker.IsWaypoint && enabled && _gameTicker.IsGameStarted;
+        }
+
+        private NetEntity? WaypointStation()
+        {
+            foreach (var (station, jobs) in _gameTicker.JobsAvailable)
+            {
+                if (jobs.TryGetValue(SharedGameTicker.FallbackOverflowJob, out var slots) && slots != 0)
+                    return station;
+            }
+            return null;
+        }
+
+        private void OnJobsUpdated(object _)
+        {
+            if (_gameTicker.IsWaypoint && _gameTicker.IsGameStarted)
+                LobbyLateJoinStatusUpdated();
         }
 
         private void LobbyLateJoinStatusUpdated()
         {
-            Lobby!.ReadyButton.Disabled = _gameTicker.DisallowedLateJoin;
+            var blocked = _gameTicker.DisallowedLateJoin;
+            if (_gameTicker.IsWaypoint)
+            {
+                if (!_gameTicker.IsGameStarted)
+                    return;
+                blocked |= WaypointStation() == null;
+                Lobby!.ReadyButton.Text = Loc.GetString(blocked ? "rmc-pve-unavailable" : "rmc-pve-join");
+            }
+            Lobby!.ReadyButton.Disabled = blocked;
         }
 
         private void UpdateLobbyUi()
         {
-            Lobby!.CharacterPreview.PatronPerks.Visible = !Lobby.Waypoint.Visible && _linkAccount.CanViewPatronPerks();
+            var waypoint = _gameTicker.IsWaypoint;
+            if (Lobby!.Waypoint.Visible != waypoint)
+            {
+                Lobby.SetWaypoint(waypoint);
+                Lobby.RightSide.SetWidth = waypoint ? 480 : _cfg.GetCVar(CCVars.ServerLobbyRightPanelWidth);
+                _userInterfaceManager.GetUIController<LobbyUIController>().RefreshLobbyPreview();
+            }
+            Lobby.CharacterPreview.PatronPerks.Visible = !waypoint && _linkAccount.CanViewPatronPerks();
 
             if (_gameTicker.IsGameStarted)
             {
-                Lobby!.ReadyButton.Text = Loc.GetString(Lobby.Waypoint.Visible ? "rmc-pve-join" : "lobby-state-ready-button-join-state");
+                if (waypoint)
+                    LobbyLateJoinStatusUpdated();
+                else
+                    Lobby.ReadyButton.Text = Loc.GetString("lobby-state-ready-button-join-state");
                 Lobby!.ReadyButton.ToggleMode = false;
                 Lobby!.ReadyButton.Pressed = false;
                 Lobby!.ObserveButton.Disabled = false;
 
-                Lobby.JoinXenoButton.Visible = _cfg.GetCVar(RMCCVars.RMCXenoJoinEnabled);
+                Lobby.JoinXenoButton.Visible = !waypoint && _cfg.GetCVar(RMCCVars.RMCXenoJoinEnabled);
                 if (Lobby.JoinXenoButton.Visible)
                     Lobby.ReadyButton.AddStyleClass("OpenLeft");
                 else
                     Lobby.ReadyButton.RemoveStyleClass("OpenLeft");
-                Lobby.JoinFaxResponderButton.Visible = _cfg.GetCVar(RMCCVars.RMCFaxRespondersEnabled);
+                Lobby.JoinFaxResponderButton.Visible = !waypoint && _cfg.GetCVar(RMCCVars.RMCFaxRespondersEnabled);
             }
             else
             {
                 Lobby!.StartTime.Text = string.Empty;
-                Lobby!.ReadyButton.Text = Loc.GetString(Lobby!.ReadyButton.Pressed ? "lobby-state-player-status-ready": "lobby-state-player-status-not-ready");
+                Lobby.ReadyButton.Text = waypoint
+                    ? Loc.GetString(_gameTicker.AreWeReady ? "rmc-pve-unready" : "rmc-pve-ready")
+                    : Loc.GetString(_gameTicker.AreWeReady ? "lobby-state-player-status-ready" : "lobby-state-player-status-not-ready");
                 Lobby!.ReadyButton.ToggleMode = true;
                 Lobby!.ReadyButton.Disabled = false;
                 Lobby!.ReadyButton.Pressed = _gameTicker.AreWeReady;

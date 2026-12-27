@@ -122,6 +122,17 @@ public sealed partial class SingleMarkingPicker : BoxContainer
 
     private int PointsUsed => _markings?.Count ?? 0;
 
+    private bool _waypoint;
+
+    public void UseWaypointLabels()
+    {
+        _waypoint = true;
+        CategoryName.Text = Loc.GetString($"rmc-pve-mark-{Category}");
+        AddButton.Text = Loc.GetString("rmc-pve-add");
+        RemoveButton.Text = Loc.GetString("rmc-pve-remove");
+        Search.PlaceHolder = Loc.GetString("rmc-pve-search");
+    }
+
     public SingleMarkingPicker()
     {
         RobustXamlLoader.Load(this);
@@ -288,7 +299,7 @@ public sealed partial class SingleMarkingPicker : BoxContainer
 
         for (var i = 0; i < PointsUsed; i++)
         {
-            SlotSelector.AddItem(Loc.GetString("marking-slot", ("number", $"{i + 1}")), i);
+            SlotSelector.AddItem(Loc.GetString(_waypoint ? "rmc-pve-slot" : "marking-slot", ("number", $"{i + 1}")), i);
 
             if (i == _slot)
             {

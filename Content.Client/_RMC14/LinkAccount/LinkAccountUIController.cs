@@ -50,7 +50,7 @@ public sealed partial class LinkAccountUIController : UIController, IOnSystemCha
         if (UIManager.ActiveScreen is not LobbyGui gui)
             return;
 
-        gui.CharacterPreview.PatronPerks.Visible = _linkAccount.CanViewPatronPerks();
+        gui.CharacterPreview.PatronPerks.Visible = !gui.Waypoint.Visible && _linkAccount.CanViewPatronPerks();
     }
 
     private void OnLobbyMessageReceived(SharedRMCDisplayLobbyMessageEvent message)
@@ -60,7 +60,8 @@ public sealed partial class LinkAccountUIController : UIController, IOnSystemCha
 
         var user = FormattedMessage.EscapeText(message.User);
         var msg = FormattedMessage.EscapeText(message.Message);
-        gui.LobbyMessageLabel.SetMarkupPermissive($"[font size=20]Lobby message by: {user}\n{msg}[/font]");
+        var heading = gui.Waypoint.Visible ? Loc.GetString("rmc-pve-message") : "Lobby message by";
+        gui.LobbyMessageLabel.SetMarkupPermissive($"[font size=20]{heading}: {user}\n{msg}[/font]");
     }
 
     public void ToggleWindow()

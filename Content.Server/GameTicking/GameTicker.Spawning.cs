@@ -94,6 +94,12 @@ namespace Content.Server.GameTicking
             }
 
             var spawnableStations = GetSpawnableStations();
+            // Assign the only Waypoint job without changing saved character preferences.
+            if (IsWaypoint)
+            {
+                foreach (var player in readyPlayers)
+                    profiles[player.UserId] = profiles[player.UserId].WithJobPriorities([new(FallbackOverflowJob, JobPriority.High)]);
+            }
             var assignedJobs = _stationJobs.AssignJobs(profiles, spawnableStations);
 
             _stationJobs.AssignOverflowJobs(ref assignedJobs, playerNetIds, profiles, spawnableStations);

@@ -22,6 +22,13 @@ public sealed partial class LobbyCharacterPreviewPanel : Control
         IoCManager.InjectDependencies(this);
     }
 
+    public void SetWaypoint(bool active)
+    {
+        Header.Text = Loc.GetString(active ? "rmc-pve-character" : "lobby-character-preview-panel-header");
+        CharacterSetup.Text = Loc.GetString(active ? "rmc-pve-customize" : "lobby-character-preview-panel-character-setup-button");
+        Unloaded.Text = Loc.GetString(active ? "rmc-pve-loading" : "lobby-character-preview-panel-unloaded-preferences-label");
+    }
+
     public void SetLoaded(bool value)
     {
         Loaded.Visible = value;

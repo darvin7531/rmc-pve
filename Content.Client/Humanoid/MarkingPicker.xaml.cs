@@ -148,6 +148,22 @@ public sealed partial class MarkingPicker : Control
         CMarkingSearch.OnTextChanged += args => Populate(args.Text);
     }
 
+    private bool _waypoint;
+
+    public void UseWaypointLabels()
+    {
+        _waypoint = true;
+        UnusedTitle.Text = Loc.GetString("rmc-pve-unused");
+        UsedTitle.Text = Loc.GetString("rmc-pve-used");
+        CMarkingAdd.Text = Loc.GetString("rmc-pve-add");
+        CMarkingRemove.Text = Loc.GetString("rmc-pve-remove");
+        CMarkingRankUp.Text = Loc.GetString("rmc-pve-up");
+        CMarkingRankDown.Text = Loc.GetString("rmc-pve-down");
+        CMarkingSearch.PlaceHolder = Loc.GetString("rmc-pve-search");
+        CMarkingsUnused.MinWidth = CMarkingsUsed.MinWidth = 160;
+        SetupCategoryButtons();
+    }
+
     private void SetupCategoryButtons()
     {
         CMarkingCategoryButton.Clear();
@@ -164,7 +180,7 @@ public sealed partial class MarkingPicker : Control
             }
 
             validCategories.Add(category);
-            CMarkingCategoryButton.AddItem(Loc.GetString($"markings-category-{category.ToString()}"), i);
+            CMarkingCategoryButton.AddItem(Loc.GetString(_waypoint ? $"rmc-pve-mark-{category}" : $"markings-category-{category}"), i);
         }
 
         if (validCategories.Contains(_selectedMarkingCategory))
@@ -376,7 +392,7 @@ public sealed partial class MarkingPicker : Control
         var count = _currentMarkings.PointsLeft(_selectedMarkingCategory);
         if (count > -1)
         {
-            CMarkingPoints.Text = Loc.GetString("marking-points-remaining", ("points", count));
+            CMarkingPoints.Text = Loc.GetString(_waypoint ? "rmc-pve-points" : "marking-points-remaining", ("points", count));
         }
     }
 

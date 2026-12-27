@@ -29,6 +29,7 @@ namespace Content.Client.Lobby.UI
         [Dependency] private IConfigurationManager _cfg = default!;
 
         private readonly Button _createNewCharacterButton;
+        private readonly bool _waypoint;
 
         public event Action<int>? SelectCharacter;
         public event Action<int>? DeleteCharacter;
@@ -48,9 +49,22 @@ namespace Content.Client.Lobby.UI
 
             BackgroundPanel.PanelOverride = back;
 
+            _waypoint = UserInterfaceManager.GetUIController<LobbyUIController>().IsWaypoint;
+            if (_waypoint)
+            {
+                EditorTitle.Text = Loc.GetString("rmc-pve-character");
+                EditorTitle.HorizontalExpand = true;
+                CommendationsReceivedButton.Visible = CommendationsGivenButton.Visible = StatsButton.Visible = false;
+                AdminRemarksButton.Text = Loc.GetString("rmc-pve-remarks");
+                CloseButton.Text = Loc.GetString("rmc-pve-back");
+                RulesButton.Text = Loc.GetString("rmc-pve-rules");
+                SlotList.MinWidth = 205;
+                SlotList.MaxWidth = 240;
+            }
+
             _createNewCharacterButton = new Button
             {
-                Text = Loc.GetString("character-setup-gui-create-new-character-button"),
+                Text = Loc.GetString(_waypoint ? "rmc-pve-new" : "character-setup-gui-create-new-character-button"),
             };
 
             _createNewCharacterButton.OnPressed += args =>
@@ -90,7 +104,7 @@ namespace Content.Client.Lobby.UI
             }
 
             _createNewCharacterButton.ToolTip =
-                Loc.GetString("character-setup-gui-create-new-character-button-tooltip",
+                Loc.GetString(_waypoint ? "rmc-pve-slots" : "character-setup-gui-create-new-character-button-tooltip",
                     ("maxCharacters", _preferencesManager.Settings!.MaxCharacterSlots));
 
             var selectedSlot = _preferencesManager.Preferences?.SelectedCharacterIndex;
@@ -102,7 +116,7 @@ namespace Content.Client.Lobby.UI
                     _protomanager,
                     characterButtonsGroup,
                     character,
-                    slot == selectedSlot);
+                    slot == selectedSlot, _waypoint);
 
                 Characters.AddChild(characterPickerButton);
 

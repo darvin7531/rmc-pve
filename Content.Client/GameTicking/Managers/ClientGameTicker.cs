@@ -30,6 +30,7 @@ namespace Content.Client.GameTicking.Managers
         [ViewVariables] public ResolvedSoundSpecifier? RestartSound { get; private set; }
         [ViewVariables] public string? LobbyBackground { get; private set; }
         [ViewVariables] public bool DisallowedLateJoin { get; private set; }
+        public bool IsWaypoint { get; private set; }
         [ViewVariables] public string? ServerInfoBlob { get; private set; }
         [ViewVariables] public TimeSpan StartTime { get; private set; }
         [ViewVariables] public new bool Paused { get; private set; }
@@ -130,6 +131,7 @@ namespace Content.Client.GameTicking.Managers
 
         private void LobbyInfo(TickerLobbyInfoEvent message)
         {
+            IsWaypoint = message.IsWaypoint;
             ServerInfoBlob = message.TextBlob;
 
             InfoBlobUpdated?.Invoke();

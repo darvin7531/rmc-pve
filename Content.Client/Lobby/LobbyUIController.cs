@@ -47,6 +47,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
     [UISystemDependency] private readonly GuidebookSystem _guide = default!;
     [UISystemDependency] private readonly CMArmorSystem _armorSystem = default!;
 
+    internal bool IsWaypoint => UIManager.ActiveScreen is LobbyGui { Waypoint.Visible: true };
     private CharacterSetupGui? _characterSetup;
     private HumanoidProfileEditor? _profileEditor;
     private CharacterSetupGuiSavePanel? _savePanel;
@@ -142,13 +143,16 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         if (_stateManager.CurrentState is not LobbyState)
             return;
 
-        ReloadCharacterSetup();
+        if (_characterSetup == null)
+            RefreshLobbyPreview();
+        else
+            ReloadCharacterSetup();
     }
 
     public void OnStateEntered(LobbyState state)
     {
         PreviewPanel?.SetLoaded(_preferencesManager.ServerDataLoaded);
-        ReloadCharacterSetup();
+        RefreshLobbyPreview();
     }
 
     public void OnStateExited(LobbyState state)
@@ -177,7 +181,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
     /// <summary>
     /// Refreshes the character preview in the lobby chat.
     /// </summary>
-    private void RefreshLobbyPreview()
+    internal void RefreshLobbyPreview()
     {
         if (PreviewPanel == null)
             return;
@@ -194,7 +198,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
 
         var dummy = LoadProfileEntity(humanoid, null, true);
         PreviewPanel.SetSprite(dummy);
-        PreviewPanel.SetSummaryText(humanoid.Summary);
+        PreviewPanel.SetSummaryText(IsWaypoint ? humanoid.Name : humanoid.Summary);
     }
 
     private void RefreshProfileEditor()
@@ -241,6 +245,13 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
             return;
 
         _savePanel = new CharacterSetupGuiSavePanel();
+        if (IsWaypoint)
+        {
+            _savePanel.Title = Loc.GetString("rmc-pve-unsaved");
+            _savePanel.SaveButton.Text = Loc.GetString("rmc-pve-save");
+            _savePanel.NoSaveButton.Text = Loc.GetString("rmc-pve-discard");
+            _savePanel.CancelButton.Text = Loc.GetString("rmc-pve-cancel");
+        }
 
         _savePanel.SaveButton.OnPressed += _ =>
         {
@@ -354,6 +365,9 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
     /// </summary>
     public JobPrototype GetPreferredJob(HumanoidCharacterProfile profile)
     {
+        if (IsWaypoint)
+            return _prototypeManager.Index(SharedGameTicker.FallbackOverflowJob);
+
         var highPriorityJob = profile.JobPriorities.FirstOrDefault(p => p.Value == JobPriority.High).Key;
         // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract (what is resharper smoking?)
         return _prototypeManager.Index<JobPrototype>(highPriorityJob.Id ?? SharedGameTicker.FallbackOverflowJob);

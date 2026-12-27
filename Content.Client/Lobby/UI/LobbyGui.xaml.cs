@@ -12,6 +12,8 @@ namespace Content.Client.Lobby.UI
     {
         [Dependency] private IClientConsoleHost _consoleHost = default!;
 
+        private readonly string? _chatHint;
+
         public LobbyGui()
         {
             RobustXamlLoader.Load(this);
@@ -19,6 +21,7 @@ namespace Content.Client.Lobby.UI
             SetAnchorPreset(MainContainer, LayoutPreset.Wide);
             SetAnchorPreset(Background, LayoutPreset.Wide);
 
+            _chatHint = Chat.ChatInput.Input.PlaceHolder;
             LobbySong.SetMarkup(Loc.GetString("lobby-state-song-no-song-text"));
 
             LeaveButton.OnPressed += _ => _consoleHost.ExecuteCommand("disconnect");
@@ -26,6 +29,20 @@ namespace Content.Client.Lobby.UI
 
             CollapseButton.OnPressed += _ => TogglePanel(false);
             ExpandButton.OnPressed += _ => TogglePanel(true);
+        }
+
+        public void SetWaypoint(bool active)
+        {
+            Waypoint.Visible = active;
+            LinkBanner.Visible = ObserveButton.Visible = CallVoteButton.Visible = LobbyFooter.Visible = !active;
+            ReadyButton.HorizontalExpand = active;
+            ReadyButton.MinWidth = active ? 210 : 137;
+            AHelpButton.Text = Loc.GetString(active ? "rmc-pve-help" : "ui-lobby-ahelp-button");
+            OptionsButton.Text = Loc.GetString(active ? "rmc-pve-options" : "ui-lobby-options-button");
+            LeaveButton.Text = Loc.GetString(active ? "rmc-pve-leave" : "ui-lobby-leave-button");
+            InfoHeading.Text = Loc.GetString(active ? "rmc-pve-hub" : "ui-lobby-server-info-block");
+            Chat.ChatInput.Input.PlaceHolder = active ? Loc.GetString("rmc-pve-chat") : _chatHint;
+            CharacterPreview.SetWaypoint(active);
         }
 
         public void SwitchState(LobbyGuiState state)
@@ -45,7 +62,7 @@ namespace Content.Client.Lobby.UI
                     var actualWidth = (float) UserInterfaceManager.RootControl.PixelWidth;
                     var setupWidth = (float) LeftSide.PixelWidth;
 
-                    if (1 - (setupWidth / actualWidth) > 0.30)
+                    if (Waypoint.Visible || 1 - (setupWidth / actualWidth) > 0.30)
                     {
                         RightSide.Visible = false;
                     }

@@ -62,6 +62,7 @@ namespace Content.Client.Lobby.UI
 
         // CCvar.
         private int _maxNameLength;
+        private readonly bool _waypoint;
         private bool _allowFlavorText;
 
         private FlavorText.FlavorText? _flavorText;
@@ -150,7 +151,8 @@ namespace Content.Client.Lobby.UI
             _sprite = _entManager.System<SpriteSystem>();
 
             _maxNameLength = _cfgManager.GetCVar(CCVars.MaxNameLength);
-            _allowFlavorText = _cfgManager.GetCVar(CCVars.FlavorText);
+            _waypoint = _controller.IsWaypoint;
+            _allowFlavorText = !_waypoint && _cfgManager.GetCVar(CCVars.FlavorText);
             _lowestRankSelectable = _cfgManager.GetCVar(RMCCVars.RMCLoadoutLowestRankSelectable);
 
             ImportButton.OnPressed += args =>
@@ -191,13 +193,41 @@ namespace Content.Client.Lobby.UI
             NameEdit.IsValid = args => args.Length <= _maxNameLength;
             NameRandomize.OnPressed += args => RandomizeName();
             RandomizeEverythingButton.OnPressed += args => { RandomizeEverything(); };
-            WarningLabel.SetMarkup($"[color=red]{Loc.GetString("humanoid-profile-editor-naming-rules-warning")}[/color]");
+            if (_waypoint)
+            {
+                Identity.HorizontalExpand = NameEdit.HorizontalExpand = true;
+                NameEdit.MinWidth = 115;
+                WarningLabel.MaxWidth = 280;
+                SpriteView.Scale = new(4, 4);
+                ImportButton.Visible = ExportButton.Visible = ExportImageButton.Visible = OpenImagesButton.Visible = false;
+                SquadRow.Visible = ArmorRow.Visible = PerksRow.Visible = PriorityRow.Visible = RoleDivider.Visible = false;
+                TabContainer.SetTabVisible(1, false);
+                TabContainer.SetTabVisible(3, false);
+                NameLabel.Text = Loc.GetString("rmc-pve-name");
+                NameRandomize.Text = Loc.GetString("rmc-pve-random-name");
+                RandomizeEverythingButton.Text = Loc.GetString("rmc-pve-random");
+                WarningLabel.SetMarkup(Loc.GetString("rmc-pve-naming"));
+                AgeLabel.Text = Loc.GetString("rmc-pve-age");
+                SexLabel.Text = Loc.GetString("rmc-pve-sex");
+                PronounsLabel.Text = Loc.GetString("rmc-pve-pronouns");
+                SkinLabel.Text = Loc.GetString("rmc-pve-skin");
+                EyesLabel.Text = Loc.GetString("rmc-pve-eyes");
+                ClothingLabel.Text = Loc.GetString("rmc-pve-uniform");
+                ShowClothes.Text = Loc.GetString("rmc-pve-show");
+                SaveButton.Text = Loc.GetString("rmc-pve-save");
+                ResetButton.Text = Loc.GetString("rmc-pve-reset");
+                HairStylePicker.UseWaypointLabels();
+                FacialHairPicker.UseWaypointLabels();
+                Markings.UseWaypointLabels();
+            }
+            else
+                WarningLabel.SetMarkup($"[color=red]{Loc.GetString("humanoid-profile-editor-naming-rules-warning")}[/color]");
 
             #endregion Name
 
             #region Appearance
 
-            TabContainer.SetTabTitle(0, Loc.GetString("humanoid-profile-editor-appearance-tab"));
+            TabContainer.SetTabTitle(0, Loc.GetString(_waypoint ? "rmc-pve-appearance" : "humanoid-profile-editor-appearance-tab"));
 
             #region Sex
 
@@ -223,10 +253,10 @@ namespace Content.Client.Lobby.UI
 
             #region Gender
 
-            PronounsButton.AddItem(Loc.GetString("humanoid-profile-editor-pronouns-male-text"), (int) Gender.Male);
-            PronounsButton.AddItem(Loc.GetString("humanoid-profile-editor-pronouns-female-text"), (int) Gender.Female);
-            PronounsButton.AddItem(Loc.GetString("humanoid-profile-editor-pronouns-epicene-text"), (int) Gender.Epicene);
-            PronounsButton.AddItem(Loc.GetString("humanoid-profile-editor-pronouns-neuter-text"), (int) Gender.Neuter);
+            PronounsButton.AddItem(Loc.GetString(_waypoint ? "rmc-pve-male" : "humanoid-profile-editor-pronouns-male-text"), (int) Gender.Male);
+            PronounsButton.AddItem(Loc.GetString(_waypoint ? "rmc-pve-female" : "humanoid-profile-editor-pronouns-female-text"), (int) Gender.Female);
+            PronounsButton.AddItem(Loc.GetString(_waypoint ? "rmc-pve-epicene" : "humanoid-profile-editor-pronouns-epicene-text"), (int) Gender.Epicene);
+            PronounsButton.AddItem(Loc.GetString(_waypoint ? "rmc-pve-neuter" : "humanoid-profile-editor-pronouns-neuter-text"), (int) Gender.Neuter);
 
             PronounsButton.OnItemSelected += args =>
             {
@@ -507,7 +537,7 @@ namespace Content.Client.Lobby.UI
 
             #region Markings
 
-            TabContainer.SetTabTitle(4, Loc.GetString("humanoid-profile-editor-markings-tab"));
+            TabContainer.SetTabTitle(4, Loc.GetString(_waypoint ? "rmc-pve-markings" : "humanoid-profile-editor-markings-tab"));
 
             Markings.OnMarkingAdded += OnMarkingChange;
             Markings.OnMarkingRemoved += OnMarkingChange;
@@ -558,7 +588,7 @@ namespace Content.Client.Lobby.UI
 
             var namedItems = UserInterfaceManager.GetUIController<NamedItemsUIController>();
             TabContainer.SetTabTitle(5, Loc.GetString("rmc-ui-named-items"));
-            TabContainer.SetTabVisible(5, namedItems.Available);
+            TabContainer.SetTabVisible(5, !_waypoint && namedItems.Available);
             NamedItems.PrimaryGun.OnTextChanged += args => SetItemName(RMCNamedItemType.PrimaryGun, args.Text);
             NamedItems.Sidearm.OnTextChanged += args => SetItemName(RMCNamedItemType.Sidearm, args.Text);
             NamedItems.Helmet.OnTextChanged += args => SetItemName(RMCNamedItemType.Helmet, args.Text);
@@ -605,6 +635,9 @@ namespace Content.Client.Lobby.UI
         /// </summary>
         public void RefreshTraits()
         {
+            if (_waypoint)
+                return;
+
             TraitsList.RemoveAllChildren();
 
             var traits = _prototypeManager.EnumeratePrototypes<TraitPrototype>().OrderBy(t => Loc.GetString(t.Name)).ToList();
@@ -765,7 +798,7 @@ namespace Content.Client.Lobby.UI
             _species.Clear();
 
             var humansOnly = _cfgManager.GetCVar(CCVars.ICHumansOnly);
-            SpeciesRow.Visible = !humansOnly;
+            SpeciesRow.Visible = !_waypoint && !humansOnly;
             _species.AddRange(_prototypeManager.EnumeratePrototypes<SpeciesPrototype>()
                 .Where(o => o.RoundStart && (!humansOnly || o.ID == SharedHumanoidAppearanceSystem.DefaultSpecies)));
             var speciesIds = _species.Select(o => o.ID).ToList();
@@ -793,6 +826,9 @@ namespace Content.Client.Lobby.UI
 
         public void RefreshAntags()
         {
+            if (_waypoint)
+                return;
+
             AntagList.RemoveAllChildren();
             var items = new[]
             {
@@ -876,7 +912,7 @@ namespace Content.Client.Lobby.UI
 
         public void RefreshRMC(SharedRMCPatronTier? tier)
         {
-            TabContainer.SetTabVisible(5, tier is { NamedItems: true });
+            TabContainer.SetTabVisible(5, !_waypoint && tier is { NamedItems: true });
         }
 
         /// <summary>
@@ -939,7 +975,7 @@ namespace Content.Client.Lobby.UI
             UpdateCMarkingsFacialHair();
             UpdateNamedItems();
             UpdatePlaytimePerks();
-            XenoPrefixRow.Visible = XenoPostfixRow.Visible = _cfgManager.GetCVar(RMCCVars.RMCXenoJoinEnabled);
+            XenoPrefixRow.Visible = XenoPostfixRow.Visible = !_waypoint && _cfgManager.GetCVar(RMCCVars.RMCXenoJoinEnabled);
             UpdateXenoPrefix();
             UpdateXenoPostfix();
 
@@ -998,6 +1034,9 @@ namespace Content.Client.Lobby.UI
         /// </summary>
         public void RefreshJobs()
         {
+            if (_waypoint)
+                return;
+
             JobList.RemoveAllChildren();
             _jobCategories.Clear();
             _jobPriorities.Clear();
@@ -1591,7 +1630,8 @@ namespace Content.Client.Lobby.UI
             // add button for each sex
             foreach (var sex in sexes)
             {
-                SexButton.AddItem(Loc.GetString($"humanoid-profile-editor-sex-{sex.ToString().ToLower()}-text"), (int) sex);
+                var key = sex.ToString().ToLowerInvariant();
+                SexButton.AddItem(Loc.GetString(_waypoint ? $"rmc-pve-sex-{key}" : $"humanoid-profile-editor-sex-{key}-text"), (int) sex);
             }
 
             if (sexes.Contains(Profile.Sex))
@@ -1915,8 +1955,8 @@ namespace Content.Client.Lobby.UI
 
         private void RandomizeEverything()
         {
-            Profile = HumanoidCharacterProfile.Random();
-            SetProfile(Profile, CharacterSlot);
+            var random = HumanoidCharacterProfile.Random();
+            SetProfile(_waypoint && Profile != null ? random.WithJobPriorities(Profile.JobPriorities) : random, CharacterSlot);
             SetDirty();
         }
 
