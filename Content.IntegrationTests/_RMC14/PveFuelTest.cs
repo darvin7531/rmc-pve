@@ -19,6 +19,7 @@ using Content.Shared.Wieldable.Components;
 using Robust.Shared.Containers;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Map;
 using Robust.Shared.Utility;
 using Robust.UnitTesting;
 
@@ -66,7 +67,7 @@ public sealed class PveFuelTest : InteractionTest
             solutions.SplitSolution(fuel!.Value, FixedPoint2.New(20));
             InteractSys.UserInteraction(SPlayer, SEntMan.GetCoordinates(TargetCoords), can);
             Assert.That(Ammo(mini), Is.EqualTo(20), "Do not mix napalm with welding fuel");
-            solutions.SplitSolution(fuel.Value, FixedPoint2.New(20));
+            solutions.SplitSolution(fuel!.Value, FixedPoint2.New(20));
             InteractSys.UserInteraction(SPlayer, SEntMan.GetCoordinates(TargetCoords), can);
             Assert.That(Ammo(mini), Is.EqualTo(40));
             Assert.That(shop.ResaleValue(can), Is.EqualTo(4));
@@ -119,6 +120,8 @@ public sealed class PveFuelTest : InteractionTest
                 Assert.That(stash.Cash(SPlayer).Sum(c => c.Comp.Count), Is.EqualTo(400));
                 var flamer = HandSys.EnumerateHeld(SPlayer).Single(item => item != money);
                 Assert.That(HandSys.TryDrop(SPlayer, money), Is.True);
+                Assert.That(HandSys.TryDrop(SPlayer, flamer), Is.True);
+                Assert.That(HandSys.TryPickup(SPlayer, flamer), Is.True);
                 Assert.That(Ammo(flamer), Is.EqualTo(100));
                 Assert.That(shop.ResaleValue(flamer), Is.EqualTo(300));
                 var grip = SEntMan.GetComponent<WieldableComponent>(flamer);
