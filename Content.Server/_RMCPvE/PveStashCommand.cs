@@ -8,6 +8,7 @@ using Robust.Shared.Serialization.Markdown.Value;
 using System.Linq;
 using Content.Server._RMC14.Trigger;
 using Content.Server.Power.Components;
+using Content.Shared._RMC14.Barricade;
 using Content.Shared._RMC14.Weapons.Ranged.Ammo.BulletBox;
 using Content.Shared.GameTicking;
 using Content.Shared.Explosion.Components;
@@ -840,7 +841,9 @@ public sealed partial class PveStashSystem : EntitySystem
                 return SafeRound(item);
             case "CMFoldingBarricade":
                 return ItemChildren(item) == 0 && TryComp(item, out StackComponent? walls) &&
-                    walls.StackTypeId == "CMFoldingBarricade" && walls.Count is > 0 and <= 3 && !walls.Unlimited;
+                    walls.StackTypeId == "CMFoldingBarricade" && walls.Count is > 0 and <= 3 && !walls.Unlimited &&
+                    TryComp(item, out RMCFoldingBarricadeStackComponent? folded) && folded.StoredDamage.Count == walls.Count &&
+                    folded.StoredDamage.All(damage => damage >= 0 && damage <= folded.MaxDamage);
             case "RMCWelderIndustrialHighCapacity":
                 return !Comp<ItemToggleComponent>(item).Activated && ValidFuel(item, "Welder", "WeldingFuel", 80);
             case "RMCWeldingGogglesSuperior":
@@ -1003,7 +1006,7 @@ public sealed partial class PveStashSystem : EntitySystem
                     continue;
                 foreach (var action in actions.ContainedEntities)
                 {
-                    if (!TryComp(action, out ActionComponent? toggle) || toggle.AttachedEntity is not { } performer)
+                    if (!TryComp(action, out ActionComponent? toggle) || toggle.AttachedEntity is not { } performer || performer == module)
                         continue;
                     toggles.Add((performer, module, action));
                     _actions.RemoveAction(action);
