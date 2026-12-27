@@ -111,19 +111,23 @@ public sealed class PveTerminalWindow : DefaultWindow
         var chart = Column();
         chart.HorizontalExpand = false;
         chart.SetWidth = 398;
-        chart.AddChild(new TextureRect
+        var overview = new BoxContainer { SeparationOverride = 10 };
+        overview.AddChild(new TextureRect
         {
             Texture = IoCManager.Resolve<IResourceCache>().GetTexture("/Textures/_RMCPvE/lv624-briefing.png"),
             Stretch = TextureRect.StretchMode.KeepAspectCentered,
             SetHeight = 112,
-            HorizontalExpand = true,
+            SetWidth = 120,
         });
+        _bonuses.HorizontalExpand = true;
+        _bonuses.VerticalAlignment = VAlignment.Center;
+        overview.AddChild(_bonuses);
+        chart.AddChild(overview);
         var details = Column();
         details.SeparationOverride = 2;
         details.AddChild(_objective);
         details.AddChild(_risk);
         details.AddChild(_orders);
-        details.AddChild(_bonuses);
         _details.AddChild(details);
         chart.AddChild(_details);
         _accept.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
@@ -160,7 +164,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         {
             _quests.RemoveAllChildren();
             _preview = null;
-            _details.Visible = _accept.Visible = false;
+            _details.Visible = _bonuses.Visible = _accept.Visible = false;
             return;
         }
 
@@ -216,7 +220,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         _risk.Text = $"Риск: {offer.Risk}   ·   Ваша выплата: ${offer.Reward}";
         _orders.SetMessage(offer.Briefing);
         _bonuses.Visible = offer.Bonuses.Length > 0;
-        _bonuses.SetMessage($"Доплата при выполнении контракта\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
+        _bonuses.SetMessage($"Доплаты при успехе\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
         var active = _panel!.Contract == offer.Id;
         _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
         _accept.Text = offer.Locked ?? (active ? "Задание принято" : !_panel.CanPlan ? "Выбирает лидер отряда" :

@@ -31,17 +31,18 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path('Content.IntegrationTests/_RMC14/PveStagingTest.cs')
-          text = p.read_text().replace('var offers = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree && !b.Disabled);', '''var offers = Controls(PanelWindow().Contents).OfType<Button>().Where(b => b.VisibleInTree && !b.Disabled);
-                      var window = PanelWindow();
-                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
-                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                      if (sample.Service is PveService.Arms or PveService.Liaison or PveService.Dispatcher)
-                          File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, sample.Service + ".panel"),
-                              string.Join(((char)30).ToString(), new[] { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Balance.ToString() }.Concat(sample.Rows.Select(row => string.Join(((char)31).ToString(), row)))));''', 1)
+          text = p.read_text()
+          server = Path('Content.Server/_RMCPvE/PveRaidSystem.Terminals.cs')
+          anchor = '        _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,'
+          assert anchor in server.read_text()
+          server.write_text(server.read_text().replace(anchor, """        if (service == PveService.Liaison && action == "submit" && rows.Any(row => row[1] == "lead") && result.Length > 0)
+                      System.IO.File.WriteAllText(System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Liaison.panel"),
+                          string.Join(((char)30).ToString(), new[] { Name(ent.Owner), heading, brief, result, balance.ToString() }.Concat(rows.Select(row => string.Join(((char)31).ToString(), row)))));
+          """ + anchor, 1))
           text = text.replace('var window = PanelWindow();', '''var window = PanelWindow();
                           var live = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
                               .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                          if (live.Service == PveService.Ops)
+                          if (live.Service == PveService.Ops && live.Contract == null && live.CanPlan && !File.Exists(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Board.panel")))
                               File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Board.panel"),
                                   string.Join(((char)30).ToString(), new[] { live.Title, live.Heading, live.Briefing, live.Result,
                                       string.Join(((char)29).ToString(), live.Offers.Select(o => string.Join(((char)31).ToString(), new[] { o.Id, o.Name, o.Title, o.Briefing, o.Reward.ToString(), o.Locked ?? "", o.Category, o.Risk, o.Bonuses })))
@@ -52,6 +53,8 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          window = Path('Content.Client/_RMCPvE/PveTerminalBui.cs')
+          window.write_text(window.read_text().replace('private void ShowOffers(PvePanel panel)', 'public void SelectForReview(PveQuestOffer card) { _preview = card.Id; ShowOffers(_panel!); }\n    private void ShowOffers(PvePanel panel)'))
           p = Path('Content.Client/Entry/EntryPoint.cs')
           text = 'using Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
           text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
@@ -60,7 +63,7 @@ jobs:
                   private void CapturePanel()
                   {
                       if (!_resourceManager.ContentFileExists(new ResPath("/Liaison.panel"))) return;
-                      string[] names = ["Liaison", "Board", "Assault", "Science"];
+                      string[] names = ["Liaison", "Board", "Assault", "Science", "Radio"];
                       var frame = _frame++;
                       if (frame == 10) _baseClient.StartSinglePlayer();
                       if (frame < 30) return;
@@ -78,7 +81,8 @@ jobs:
                           if (name != "Liaison")
                           {
                               var cards = data[4].Split((char)29).Select(o => o.Split((char)31)).Select(o => new PveQuestOffer(o[0], o[1], o[2], o[3], int.Parse(o[4]), o[5] == "" ? null : o[5], o[6], o[7], o[8])).ToArray();
-                              _sample.Display(new PvePanel(PveService.Ops, data[0], data[1], data[2], data[3], data.Skip(5).Select(row => row.Split((char)31)).ToArray(), name == "Assault" ? "armor" : name == "Science" ? "tissue" : "lv624", true, 0, cards));
+                              _sample.Display(new PvePanel(PveService.Ops, data[0], data[1], data[2], data[3], data.Skip(5).Select(row => row.Split((char)31)).ToArray(), null, true, 0, cards));
+                              _sample.SelectForReview(cards.Single(o => o.Id == (name == "Assault" ? "armor" : name == "Science" ? "tissue" : name == "Radio" ? "broadcast" : "lv624")));
                               return;
                           }
                           var service = System.Enum.Parse<PveService>(name);
