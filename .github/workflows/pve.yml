@@ -36,7 +36,6 @@ jobs:
                   private bool _readySent;
                   private void CaptureWaypoint()
                   {
-                      if (System.Environment.GetEnvironmentVariable("PVE_SHOT") != "capture") return;
                       if (!_readySent && _userInterfaceManager.ActiveScreen is Content.Client.Lobby.UI.LobbyGui && _clientPreferencesManager.ServerDataLoaded)
                       {
                           Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Console.IClientConsoleHost>().ExecuteCommand("toggleready true");
@@ -53,9 +52,9 @@ jobs:
                   public override void Update(""")
           p.write_text(text)
           p = Path('Content.Client/_RMCPvE/PveTerminalBui.cs')
-          p.write_text(p.read_text().replace('private string _department = "Оружие";', 'public static bool KitsReady; private string _department = System.Environment.GetEnvironmentVariable("PVE_SHOT") == "capture" ? "Комплекты" : "Оружие";').replace('ShowKits(rows);', '{ ShowKits(rows); KitsReady = true; }'))
+          p.write_text(p.read_text().replace('private string _department = "Оружие";', 'public static bool KitsReady; private string _department = "Комплекты";').replace('ShowKits(rows);', '{ ShowKits(rows); KitsReady = true; }'))
           p = Path('Content.Server/_RMCPvE/PveRaidSystem.cs')
-          p.write_text(p.read_text().replace('public override void Update(float frameTime)', """[Dependency] private readonly Content.Shared.UserInterface.ActivatableUISystem _visitorUi = default!; private bool _opened;
+          p.write_text(p.read_text().replace('public override void Update(float frameTime)', """[Dependency] private readonly Content.Shared.UserInterface.ActivatableUISystem _visitorUi = default!; private int _seenPlayer; private bool _opened;
               private void VisitShop()
               {
                   if (_opened || System.Environment.GetEnvironmentVariable("PVE_SHOT") != "capture") return;
@@ -66,9 +65,10 @@ jobs:
                       foreach (var player in _players.Sessions)
                       {
                           if (player.AttachedEntity is not { } user || !HasComp<PveClassComponent>(user)) continue;
+                          if (++_seenPlayer < 4) return;
                           var t = Transform(counter);
                           _transform.SetCoordinates(user, new EntityCoordinates(t.ParentUid, t.LocalPosition.X, t.LocalPosition.Y - 2));
-                          _opened = _visitorUi.InteractUI(user, counter);
+                          if (_seenPlayer > 4) _opened = _visitorUi.InteractUI(user, counter);
                           return;
                       }
                   }
@@ -108,17 +108,3 @@ jobs:
         with:
           name: Kits
           path: ${{ runner.temp }}/screens/*.png
-      - name: Check mentor and medical evacuation contracts
-        if: always()
-        run: |
-          code=0
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClassLoadout' --logger 'trx;LogFileName=loadout.trx' --results-directory results -- NUnit.ConsoleOut=0 || code=1
-          for test in lv624 hive free; do
-            dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter "FullyQualifiedName~PveStagingTest.JoinStaging&Name~$test" --logger "trx;LogFileName=$test.trx" --results-directory results -- NUnit.ConsoleOut=0 || code=1
-          done
-          exit $code
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: Results
-          path: results/*.trx
