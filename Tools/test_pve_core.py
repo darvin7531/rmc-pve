@@ -75,6 +75,20 @@ for (x, y), cell in cells.items():
         assert faces[cell[name]] == ((1, 0) if x < 24 else (-1, 0)), (name, x, y)
     if any(n.startswith('RMCProp') and 'Computer' in n for n in cell):
         assert any(n.startswith('CMTable') for n in cell), (x, y, cell)
+# Measure each room separately: a lamp across a wall cannot light its floor.
+# In the west mess and main passage even the furthest tile is within seven metres.
+for left, right, bottom, top in ((48, 56, 18, 30), (58, 68, 18, 30), (70, 78, 18, 30),
+                                 (48, 78, 12, 16), (48, 61, 1, 10), (63, 78, 1, 10)):
+    sources = []
+    for (x, y), cell in cells.items():
+        if 'PveWaypointWallLight' not in cell:
+            continue
+        dx, dy = faces[cell['PveWaypointWallLight']]
+        if left <= x + dx <= right and bottom <= y + dy <= top:
+            sources.append((x + dx * 0.56, y + dy * 0.56))
+    for x in range(left, right + 1):
+        for y in range(bottom, top + 1):
+            assert any((x - u)**2 + (y - v)**2 <= 7**2 for u, v in sources), ('dark Waypoint tile', x, y)
 # Colony props are streamed by position. Keep the entire footprint clear, not just the anchor.
 colony = yaml.load((resources / 'Maps/_RMCPvE/lv624.yml').read_text(), Loader=yaml.BaseLoader)
 ids = [e['uid'] for group in colony['entities'] for e in group['entities']]
