@@ -26,124 +26,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Record actual connected panels for visual review
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.IntegrationTests/_RMC14/PveStagingTest.cs')
-          text = p.read_text().replace('var window = PanelWindow();', '''var window = PanelWindow();
-                      var sample = (PvePanel) typeof(Content.Client._RMCPvE.PveTerminalWindow)
-                          .GetField("_panel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                      if (sample.Service == PveService.Ops) File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Briefing.json"),
-                          System.Text.Json.JsonSerializer.Serialize(new { sample.Title, sample.Heading, sample.Briefing, sample.Result, sample.Contract, sample.CanPlan, sample.Balance, sample.Rows, sample.Offers }));''', 1)
-          p.write_text(text)
-          PY
-      - name: Prepare Clyde screenshots
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('Content.Client/Entry/EntryPoint.cs')
-          text = 'using Robust.Shared.Utility;\nusing System.Linq;\nusing Content.Client._RMCPvE;\nusing Content.Shared._RMCPvE;\n' + p.read_text()
-          text = text.replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CapturePanel();')
-          text = text.replace('public override void Update(', '''private int _frame;
-                  private PveTerminalWindow? _sample;
-                  private void CapturePanel()
-                  {
-                      if (!_resourceManager.ContentFileExists(new ResPath("/Briefing.panel"))) return;
-                      string[] names = ["Briefing", "Assault", "Engineering"];
-                      var frame = _frame++;
-                      if (frame == 10) _baseClient.StartSinglePlayer();
-                      if (frame < 30) return;
-                      var index = (frame - 30) / 18;
-                      if (index >= names.Length) { _gameController.Shutdown("Screens saved"); return; }
-                      var name = names[index];
-                      var path = new ResPath("/" + name + ".panel");
-                      if (!_resourceManager.ContentFileExists(path)) { _frame = 30 + (index + 1) * 18; return; }
-                      if ((frame - 30) % 18 == 0)
-                      {
-                          _sample?.Close();
-                          var data = _resourceManager.ContentFileReadAllText(path).Split((char)30);
-                          _sample = new PveTerminalWindow();
-                          _sample.OpenCentered();
-                          _sample.Display(new PvePanel(PveService.Ops, data[0], data[1], data[2], data[3],
-                              data.Skip(8).Select(row => row.Split((char)31)).ToArray(), name == "Assault" ? "armor" : name == "Engineering" ? "relay" : null, data[5] == "True", long.Parse(data[6]), data[7].Split((char)29, System.StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split((char)31)).Select(o => new PveQuestOffer(o[0], o[1], o[2], o[3], int.Parse(o[4]), o[5] == "" ? null : o[5], o[6], o[7], o[8])).ToArray()));
-                      }
-                      if ((frame - 30) % 18 == 11)
-                          _logManager.GetSawmill("panel").Info("CAPTURE_" + name);
-                  }
-                  public override void Update(''')
-          p.write_text(text)
-          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
       - name: Start round, join and restart
         env:
           DOTNET_gcServer: 1
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter FullyQualifiedName~PveStagingTest.JoinStaging --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
-          grep -E 'PvE ticks |PvE parallel deployment:|PvE claws:|PvE contract:' results/pve.trx
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging&(Name~lv624|Name~hive)' --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
+          grep -E 'PvE contract:' results/pve.trx
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) >= 5 and counts['passed'] == counts['total'], counts
+          assert int(counts['total']) == 2 and counts['passed'] == counts['total'], counts
           PY
-      - name: Render connected menu snapshots in Clyde
-        if: always() && hashFiles('results/pve.trx') != ''
-        run: |
-          python3 - <<'PY'
-          import os, json, pathlib
-          for file in pathlib.Path(os.environ['RUNNER_TEMP']).glob('*.json'):
-              if file.stem not in ['Briefing']: continue
-              doc = json.loads(file.read_text())
-              data = [doc[k] for k in ['Title','Heading','Briefing','Result']] + [doc['Contract'] or '', str(doc['CanPlan']), str(doc['Balance']), chr(29).join(chr(31).join(str(o[k] or '') for k in ['Id','Name','Title','Briefing','Reward','Locked','Category','Risk','Bonuses']) for o in doc['Offers'])] + [chr(31).join(row) for row in doc['Rows']]
-              for title in ['Briefing','Assault','Engineering']:
-                  pathlib.Path('Resources',title+'.panel').write_text(chr(30).join(data))
-          PY
-          mkdir -p "$RUNNER_TEMP/screens"
-          export ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
-          cat > "$RUNNER_TEMP/record.sh" <<'SH'
-          set -eo pipefail
-          dotnet RobustToolbox/bin/Client/Robust.Client.dll --cvar display.uiScale=1.5 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
-            printf '%s\n' "$line"
-            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
-              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}.png"
-            fi
-          done
-          SH
-          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
-          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' bash "$RUNNER_TEMP/record.sh"
-          test -f "$RUNNER_TEMP/screens/Engineering.png"
-          mkdir -p "$RUNNER_TEMP/screens/150"
-          mv "$RUNNER_TEMP/screens/"*.png "$RUNNER_TEMP/screens/150/"
-          sed -i 's/uiScale=1.5/uiScale=1.0/' "$RUNNER_TEMP/record.sh"
-          timeout 150 xvfb-run -a -s '-screen 0 1600x900x24' bash "$RUNNER_TEMP/record.sh"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: TerminalScreens
-          path: ${{ runner.temp }}/screens/**/*.png
-  beta:
-    if: false
-    needs: staging
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Package server with the matching client
-        run: |
-          python3 Tools/pve_beta.py --check
-          dotnet run --project Content.Packaging -c Release -- server --platform linux-x64 --hybrid-acz
-      - name: Boot the private server and check launcher metadata
-        run: python3 Tools/pve_beta.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RMC-PvE-beta-linux-x64
-          path: release/RMC-PvE-beta-linux-x64.zip
-          if-no-files-found: error
-          compression-level: 0

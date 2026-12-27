@@ -1869,6 +1869,13 @@ public sealed class PveStagingTest
                     Assert.That(raids.TryCall(team[1]), Is.True);
             });
             var operation = server.EntMan.GetComponent<PveRaidMapComponent>(root);
+            if (assault)
+            {
+                await server.WaitPost(() => server.System<MobStateSystem>().ChangeMobState(
+                    FindItems("RMCPvEDrone", root).First(), MobState.Dead));
+                await pair.RunSeconds(1);
+            }
+            // Fallen hunters leave the active patrol; their bodies remain on LV-624 for sampling.
             var enemies = operation.Patrols.Select(p => p.Mob).ToArray();
             if (colony)
                 await Select(await OpenPanel(FindItems("PveCall", root).Single()), "flight");
@@ -1912,8 +1919,6 @@ public sealed class PveStagingTest
                 {
                     transform.SetCoordinates(team[3], targets[3]);
                     transform.SetCoordinates(foreignJournal, bay);
-                    if (assault)
-                        server.System<MobStateSystem>().ChangeMobState(FindItems("RMCPvEDrone", root).First(), MobState.Dead);
                     if (!assault)
                     {
                         var disk = operation.Objectives.Single(g => g.Bonus == 0).Items.Single();
@@ -2430,11 +2435,30 @@ public sealed class PveStagingTest
                             Assert.That(air.Started, Is.Not.Null);
                             Assert.That(air.Definition.Seconds, Is.EqualTo(120));
                         });
+                        // Clear the patrol, then fight each wave before advancing the transmission clock.
+                        await server.WaitPost(() =>
+                        {
+                            foreach (var patrol in mission.Patrols)
+                                deaths.ChangeMobState(patrol.Mob, MobState.Dead);
+                        });
                         var clock = server.ResolveDependency<Robust.Shared.Timing.IGameTiming>();
                         foreach (var elapsed in new[] { 10, 50, 90, 117, 120 })
                         {
-                            await server.WaitPost(() => air.Started = clock.CurTime - TimeSpan.FromSeconds(elapsed));
-                            await pair.RunSeconds(2);
+                            await server.WaitAssertion(() =>
+                            {
+                                Assert.That(air.Started, Is.Not.Null, $"Lost radio before {elapsed}s at {At(user)}");
+                                air.Started = clock.CurTime - TimeSpan.FromSeconds(elapsed);
+                            });
+                            await pair.RunSeconds(1);
+                            await pair.RunTicksSync(3);
+                            await server.WaitAssertion(() =>
+                            {
+                                var attackers = mission.Patrols.Where(p => deaths.IsAlive(p.Mob)).ToArray();
+                                Assert.That(attackers, Has.Length.EqualTo(elapsed < 100 ? 2 : 0), $"Wave at {elapsed}s");
+                                foreach (var attacker in attackers)
+                                    deaths.ChangeMobState(attacker.Mob, MobState.Dead);
+                            });
+                            await pair.RunTicksSync(6);
                             Assert.That(air.Count, Is.EqualTo(elapsed == 120 ? 1 : 0));
                         }
                         Assert.That(air.Waves, Is.EqualTo(3));
