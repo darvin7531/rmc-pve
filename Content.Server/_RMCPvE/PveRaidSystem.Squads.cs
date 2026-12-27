@@ -188,6 +188,8 @@ public sealed partial class PveRaidSystem
     {
         var names = squad.Members.Select(uid => squad.Ready.Contains(uid) ? $"✓ {Username(uid)}" : Username(uid));
         var plan = Loc.GetString(squad.Quest.Title);
+        if (squad.Quest.MentorReward > 0 && Locked(squad.Quest, squad.Members) is { } reason)
+            plan += $" · {reason}";
         Notify(squad.Members, Loc.GetString("cmd-pveraid-roster", ("members", string.Join(", ", names)), ("plan", plan)));
     }
 

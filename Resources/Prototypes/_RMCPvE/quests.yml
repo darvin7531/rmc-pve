@@ -239,7 +239,7 @@
   risk: pve-risk-high
   name: pve-sweep-name
   title: pve-sweep-title
-  briefing: pve-sweep-briefing
+  briefing: pve-mentor-sweep-briefing
   requires: [lv624]
   repeatable: false
   mentorReward: 250

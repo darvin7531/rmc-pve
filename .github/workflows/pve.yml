@@ -88,4 +88,13 @@ jobs:
       - name: Check mentor and medical evacuation contracts
         if: always()
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging' --logger 'trx;LogFileName=crew.trx' --results-directory results -- NUnit.ConsoleOut=0
+          code=0
+          for test in lv624 hive free; do
+            dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter "FullyQualifiedName~PveStagingTest.JoinStaging&Name~$test" --logger "trx;LogFileName=$test.trx" --results-directory results -- NUnit.ConsoleOut=0 || code=1
+          done
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Results
+          path: results/*.trx

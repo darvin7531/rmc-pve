@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Content.Client.UserInterface.Systems.Chat;
 using Content.Server._RMCPvE;
+using Robust.Client.UserInterface;
 using Robust.Shared.ContentPack;
+using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
 using Robust.Shared.Player;
 using Robust.Shared.Utility;
 using Robust.UnitTesting;
@@ -27,28 +32,28 @@ public sealed partial class PveStagingTest
         Assert.That(raids.SquadOrder(mentor, ["leave"]), Is.True);
 
         Assert.That(raids.SquadOrder(novice, ["contract", "sweep"]), Is.True);
+        Assert.That(raids.SquadOrder(novice, ["invite", veteran.Name]), Is.True);
         var log = new ResPath($"/pve-quests/{veteran.UserId.UserId:N}/lv624.dat");
         var receipt = files.ReadAllText(log);
         files.Delete(log);
         try
         {
             Assert.That(raids.SquadOrder(novice, ["invite", veteran.Name]), Is.False, "Mentors still need the log");
+            Assert.That(raids.SquadOrder(mentor, ["join", recruit.Name]), Is.False, "Recheck on join");
         }
         finally
         {
             files.WriteAllText(log, receipt);
         }
-        Assert.That(raids.SquadOrder(novice, ["invite", veteran.Name]), Is.True);
-        Assert.That(raids.SquadOrder(mentor, ["join", recruit.Name]), Is.True);
     }
 
-    private static void CheckMentorSweep(Pair.TestPair pair, ICommonSession recruit, IWritableDirProvider files,
+    private static async Task CheckMentorSweep(Pair.TestPair pair, ICommonSession recruit, IWritableDirProvider files,
         PveRaidMapComponent mission, Guid firstSweep, bool finish)
     {
         var raids = pair.Server.System<PveRaidSystem>();
         var stash = pair.Server.System<PveStashSystem>();
         var veteran = pair.Player!;
-        foreach (var player in new[] { veteran, recruit })
+        void CheckPayment(ICommonSession player)
         {
             var user = player.AttachedEntity!.Value;
             var payments = new Dictionary<Guid, string>();
@@ -65,8 +70,20 @@ public sealed partial class PveStagingTest
             if (files.Exists(receipt))
                 Assert.That(files.ReadAllText(receipt), Is.EqualTo((player == veteran ? firstSweep : mission.ReserveId).ToString("N")));
         }
-        Assert.That(raids.SquadOrder(recruit.AttachedEntity!.Value, ["contract", "sweep"]), Is.EqualTo(!finish));
-        if (finish)
-            Assert.That(raids.SquadOrder(veteran.AttachedEntity!.Value, ["leave"]), Is.True);
+        await pair.Server.WaitAssertion(() =>
+        {
+            CheckPayment(veteran);
+            CheckPayment(recruit);
+            Assert.That(raids.SquadOrder(recruit.AttachedEntity!.Value, ["contract", "sweep"]), Is.EqualTo(!finish));
+            if (finish)
+                Assert.That(raids.SquadOrder(veteran.AttachedEntity!.Value, ["leave"]), Is.True);
+        });
+        var ui = pair.Client.ResolveDependency<IUserInterfaceManager>();
+        await pair.Client.WaitAssertion(() =>
+        {
+            var chat = ui.GetUIController<ChatUIController>();
+            var paid = Loc.GetString("pve-mentor-paid", ("quest", Loc.GetString("pve-sweep-name")), ("pay", "$250"));
+            Assert.That(chat.History.Any(h => h.Msg.Message.Contains(paid)), Is.EqualTo(finish));
+        });
     }
 }

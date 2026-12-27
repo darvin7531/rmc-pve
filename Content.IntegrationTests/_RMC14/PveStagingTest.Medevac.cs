@@ -31,6 +31,7 @@ public sealed partial class PveStagingTest
         else
             Assert.That(server.System<SharedBuckleSystem>().TryBuckle(patient, patient, carrier, popup: false), Is.True);
         Assert.That(em.GetComponent<TransformComponent>(patient).ParentUid, Is.EqualTo(carrier));
+        server.System<MobStateSystem>().ChangeMobState(patient, MobState.Critical);
         Assert.That(raids.TryReturn(team[0]), Is.False, "Move the occupied carrier onto the cross first");
         transform.SetCoordinates(carrier, new EntityCoordinates(ship, 1.5f, -2.5f));
         Assert.That(raids.TryReturn(patient), Is.False, "A patient cannot pilot the ship");

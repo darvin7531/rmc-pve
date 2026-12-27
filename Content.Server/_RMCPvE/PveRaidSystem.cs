@@ -168,7 +168,12 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
         Notify(members, Loc.GetString(quest.Briefing));
         if (quest.Bonuses.Count > 0)
-            Notify(members, Loc.GetString("pve-field-orders", ("orders", BonusText(quest))));
+        {
+            var orders = Loc.GetString("pve-field-orders", ("orders", BonusText(quest)));
+            foreach (var (member, account) in state.Accounts)
+                Notify([member], state.Mentors.Contains(account.UserId)
+                    ? Loc.GetString("pve-mentor-terms", ("pay", $"${quest.MentorReward}")) : orders);
+        }
 
         state.Home = state.Homes[marine];
         squad ??= _squads[marine] = new Squad(marine, quest);

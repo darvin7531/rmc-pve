@@ -4,6 +4,7 @@ using System.IO;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using System.Linq;
+using System.Numerics;
 using Content.Client.GameTicking.Managers;
 using Content.Client.Lobby.UI;
 using Content.Server._RMC14.Rules.DistressSignal;
@@ -2332,6 +2333,7 @@ public sealed partial class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(dropship), Is.False);
                 if (colony)
                 {
+                    Assert.That(server.System<MobStateSystem>().IsAlive(team[3]), Is.True);
                     var landed = server.EntMan.GetComponent<TransformComponent>(team[3]);
                     Assert.That(Vector2.Distance(landed.LocalPosition, new Vector2(40.5f, 19.5f)), Is.LessThan(1.5f));
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(medicalCarrier).MapUid, Is.EqualTo(hubMap));
@@ -2693,6 +2695,8 @@ public sealed partial class PveStagingTest
                     {
                         await server.WaitAssertion(() => PrepareMentorSweep(pair, recruit, files));
                         await Visit("PveBriefingTable");
+                        await pair.Client.WaitAssertion(() => Click("Вступить"));
+                        await pair.RunTicksSync(12);
                         await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain("Зачистка   ·   $250")));
                         await ClosePanels();
                     }
@@ -2703,7 +2707,8 @@ public sealed partial class PveStagingTest
                         BoardAtHub(user);
                         if (mentoring)
                         {
-                            BoardAtHub(novice);
+                            var deck = server.EntMan.GetComponent<TransformComponent>(user).ParentUid;
+                            transform.SetCoordinates(novice, new EntityCoordinates(deck, 24.5f, 23.5f));
                             Assert.That(raids.SquadOrder(novice, ["ready"]), Is.True);
                         }
                         else
@@ -2737,7 +2742,7 @@ public sealed partial class PveStagingTest
                         var cabin = new EntityCoordinates(mission.Alamo!.Value, 0.5f, -2.5f);
                         transform.SetCoordinates(user, cabin);
                         if (mentoring)
-                            transform.SetCoordinates(novice, new EntityCoordinates(mission.Alamo.Value, 1.5f, -3.5f));
+                            transform.SetCoordinates(novice, new EntityCoordinates(cabin.EntityId, 1.5f, -3.5f));
                         transform.SetCoordinates(FindItems("PveFieldJournal", sector).Single(), cabin);
                     });
                     await OpenPanel(FindItems("PveReturn", sector).Single());
@@ -2749,14 +2754,14 @@ public sealed partial class PveStagingTest
                         Click("Вернуться на Waypoint");
                     });
                     await pair.RunSeconds(7);
+                    Assert.That(mission.Payout, Is.EqualTo(finish ? 1150 : 0));
+                    if (mentoring)
+                    {
+                        await CheckMentorSweep(pair, recruit, files, mission, firstSweep, finish);
+                        continue;
+                    }
                     await server.WaitAssertion(() =>
                     {
-                        Assert.That(mission.Payout, Is.EqualTo(finish ? 1150 : 0));
-                        if (mentoring)
-                        {
-                            CheckMentorSweep(pair, recruit, files, mission, firstSweep, finish);
-                            return;
-                        }
                         if (finish)
                             firstSweep = mission.ReserveId;
                         Assert.That(files.DirectoryEntries(directory).Count(), Is.EqualTo(finish ? 1 : 0));

@@ -157,7 +157,7 @@ public sealed partial class PveRaidSystem
                     return Loc.GetString("pve-quest-required", ("quest", Loc.GetString(_catalog.Index(prerequisite).Name)));
             }
         }
-        return firstRun ? null : Loc.GetString("pve-mentor-required", ("quest", Loc.GetString(quest.Name)));
+        return firstRun ? null : Loc.GetString("pve-mentor-required");
     }
 
     private bool CanAccept(PveQuestPrototype quest, IEnumerable<EntityUid> members) =>
@@ -182,16 +182,11 @@ public sealed partial class PveRaidSystem
                 brief = Loc.GetString(mentor ? "pve-mentor-terms" : "pve-mentor-first", ("pay", $"${q.MentorReward}")) + "\n" + brief;
             return new PveQuestOffer(q.ID, Loc.GetString(q.Name), Loc.GetString(q.Title), brief,
                 mentor ? q.MentorReward : q.Reward, Locked(q, members), Loc.GetString(q.Category), Loc.GetString(q.Risk),
-                mentor ? "" : BonusText(q, false));
+                mentor ? "" : BonusText(q));
         }).ToArray();
 
-    private string BonusText(PveQuestPrototype quest, bool forSquad = true)
-    {
-        var goals = string.Join("\n", quest.Bonuses.Select(b => $"+${b.Value} · {Loc.GetString(_catalog.Index(b.Key).Task!.Value)}"));
-        return forSquad && quest.MentorReward > 0
-            ? Loc.GetString("pve-mentor-bonuses", ("pay", $"${quest.MentorReward}")) + "\n" + goals
-            : goals;
-    }
+    private string BonusText(PveQuestPrototype quest) => string.Join("\n", quest.Bonuses.Select(b =>
+        $"+${b.Value} · {Loc.GetString(_catalog.Index(b.Key).Task!.Value)}"));
 
     private bool StartQuest(EntityUid root, PveRaidMapComponent raid, PveQuestPrototype quest)
     {
@@ -280,11 +275,12 @@ public sealed partial class PveRaidSystem
             if (goal.Definition.Kind == PveObjectiveKind.Sample || goal.Count >= goal.Definition.Count || !goal.Targets.Remove(uid))
                 continue;
             goal.Count++;
-            Notify(raid.Accounts.Keys, ProgressText(goal, goal.Count == goal.Definition.Count, goal.Count));
+            foreach (var (member, account) in raid.Accounts)
+                Notify([member], ProgressText(goal, goal.Count == goal.Definition.Count, goal.Count, raid.Mentors.Contains(account.UserId)));
         }
     }
 
-    private string ProgressText(PveObjectiveProgress goal, bool complete, int count, bool mentor = false)
+    private string ProgressText(PveObjectiveProgress goal, bool complete, int count, bool mentor)
     {
         var label = Loc.GetString(complete ? goal.Definition.Done : goal.Definition.Pending);
         if (goal.Bonus > 0 && !mentor)

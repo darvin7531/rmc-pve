@@ -233,7 +233,7 @@ public sealed partial class PveStashSystem : EntitySystem
             foreach (var owner in survivors)
             {
                 var pay = PveRaidSystem.PayoutFor(raid, owner, raid.Payout);
-                if (pay == 0)
+                if (pay <= 0)
                     continue;
                 var cash = _stacks.Spawn(pay, "Dollar", new EntityCoordinates(transit, 0, 0));
                 try
