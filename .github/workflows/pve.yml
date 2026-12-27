@@ -32,10 +32,8 @@ jobs:
         env:
           DOTNET_gcServer: 1
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging&(Name~lv624|Name~hive)' --logger 'trx;LogFileName=pve.trx' --results-directory results -- NUnit.ConsoleOut=0
-          grep -E 'PvE contract:' results/pve.trx
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          counts = ET.parse('results/pve.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) == 2 and counts['passed'] == counts['total'], counts
-          PY
+          for contract in lv624 hive; do
+            dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter "FullyQualifiedName~PveStagingTest.JoinStaging&Name~$contract" --logger "trx;LogFileName=$contract.trx" --results-directory results -- NUnit.ConsoleOut=1
+            grep -q 'passed="1"' "results/$contract.trx"
+          done
+          grep 'PvE contract:' results/lv624.trx

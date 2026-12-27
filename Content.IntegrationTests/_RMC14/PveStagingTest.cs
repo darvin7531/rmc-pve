@@ -2323,6 +2323,7 @@ public sealed class PveStagingTest
                              ("relay", 1100), ("broadcast", 1000), ("flora", 450), ("tissue", 650), ("supply", 400),
                          })
                 {
+                    TestContext.Progress.WriteLine($"PvE deploying: {order}");
                     EntityUid sector = default;
                     await server.WaitAssertion(() =>
                     {
