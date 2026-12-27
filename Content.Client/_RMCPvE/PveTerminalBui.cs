@@ -190,7 +190,10 @@ public sealed class PveTerminalWindow : DefaultWindow
             return;
         }
         if (panel.Service == PveService.Gear)
-            SetWidth = 690;
+        {
+            SetWidth = Math.Clamp((Parent?.Width ?? 710f) - 20, 450, 690);
+            MaxHeight = Math.Clamp((Parent?.Height ?? 460f) - 20, 320, 540);
+        }
         var locker = panel.Service == PveService.Locker;
         var shop = panel.Rows.Any(r => r.Length == 6);
         var accent = panel.Service switch
@@ -288,7 +291,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         else if (first && panel.Rows.Any(r => r.Length == 6))
         {
             MinHeight = 320;
-            SetHeight = panel.Rows.Length <= 2 ? 320 : 432;
+            SetHeight = panel.Service == PveService.Gear ? MaxHeight : panel.Rows.Length <= 2 ? 320 : 432;
         }
         else if (panel.Service is PveService.Launch or PveService.Return)
             SetHeight = Math.Min(438, 215 + 40 * panel.Rows.Length);
@@ -535,11 +538,14 @@ public sealed class PveTerminalWindow : DefaultWindow
             });
         }
         var name = new RichTextLabel { HorizontalExpand = true, VerticalAlignment = Control.VAlignment.Center };
-        name.SetMessage(text);
         if (details == null)
+        {
+            name.SetMessage(text);
             item.AddChild(name);
+        }
         else
         {
+            name.SetMessage(text, Color.FromHex("#F4F7FA"));
             var description = new RichTextLabel { HorizontalExpand = true };
             description.SetMessage(details, Color.FromHex("#AEC4D4"));
             var info = Column();

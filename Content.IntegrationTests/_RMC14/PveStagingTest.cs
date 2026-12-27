@@ -647,9 +647,13 @@ public sealed class PveStagingTest
         });
         if (contract == "lv624")
         {
+            // The pool connected before loading pve.toml. Broadcast its actual value to this client.
+            await server.WaitPost(() => cfg.SetCVar(CCVars.AllowRussianNames, cfg.GetCVar(CCVars.AllowRussianNames)));
+            await pair.RunTicksSync(10);
             const string russianName = "Семён Ёлкин-Соловьёв";
             await pair.Client.WaitPost(() =>
             {
+                Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.AllowRussianNames), Is.True);
                 var preferences = pair.Client.ResolveDependency<Content.Client.Lobby.IClientPreferencesManager>();
                 var selected = preferences.Preferences!.SelectedCharacterIndex;
                 var current = (HumanoidCharacterProfile) preferences.Preferences.Characters[selected];
