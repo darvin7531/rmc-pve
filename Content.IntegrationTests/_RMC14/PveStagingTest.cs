@@ -5,6 +5,7 @@ using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using System.Linq;
 using Content.Client.GameTicking.Managers;
+using Content.Client.Lobby.UI;
 using Content.Server._RMC14.Rules.DistressSignal;
 using Content.Server._RMCPvE;
 using Content.Server.Database;
@@ -637,7 +638,9 @@ public sealed class PveStagingTest
             });
         }
 
-        await pair.SetJobPriority(Rifleman, JobPriority.High);
+        var windows = pair.Client.ResolveDependency<IUserInterfaceManager>();
+        LobbyGui LobbyScreen() => (LobbyGui) windows.ActiveScreen!;
+        await pair.SetJobPriority(Rifleman, JobPriority.Never);
         await server.WaitPost(() =>
         {
             server.System<PveRaidSystem>().TrainingEnabled = contract is not ("lv624" or "hive");
@@ -673,13 +676,42 @@ public sealed class PveStagingTest
             Assert.That(reloaded!.SelectedCharacter!.Name, Is.EqualTo(russianName));
         }
         var lobby = pair.Client.System<ClientGameTicker>();
-        await pair.WaitClientCommand("toggleready True");
+        await pair.RunTicksSync(10);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var screen = LobbyScreen();
+            Assert.That(screen.ObserveButton.VisibleInTree || screen.JoinXenoButton.VisibleInTree ||
+                        screen.JoinFaxResponderButton.VisibleInTree, Is.False, "Waypoint has no alternate role picker");
+            Assert.That(screen.ReadyButton.Text, Is.EqualTo("Я готов"));
+            Assert.That(screen.OptionsButton.Text, Is.EqualTo("Настройки"));
+            Assert.That(screen.LeaveButton.Text, Is.EqualTo("Выйти"));
+            Assert.That(lobby.ServerInfoBlob, Does.Not.Contain("Rifleman"));
+            Press(screen.CharacterPreview.CharacterSetupButton);
+        });
+        await pair.RunTicksSync(4);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var setup = Controls(LobbyScreen()).OfType<CharacterSetupGui>().Single();
+            Assert.That(setup.VisibleInTree, Is.True);
+            var tabs = Controls(setup).OfType<HumanoidProfileEditor>().Single();
+            Assert.That(Controls(tabs).OfType<TabContainer>().First().GetTabVisible(1), Is.False);
+            Assert.That(Controls(tabs).OfType<Button>().Any(b => b.VisibleInTree && b.Text == "Сохранить"), Is.True);
+            Press(setup.CloseButton);
+        });
+        await pair.RunTicksSync(5);
+        await pair.Client.WaitAssertion(() => Press(LobbyScreen().ReadyButton));
+        await pair.RunTicksSync(10);
         Assert.That(lobby.AreWeReady, Is.True);
         if (late)
         {
             await Reject("toggleready", "shell-argument-must-be-boolean", "invalid");
             Assert.That(lobby.AreWeReady, Is.True);
-            await pair.WaitClientCommand("toggleready False");
+            await pair.Client.WaitAssertion(() =>
+            {
+                Assert.That(LobbyScreen().ReadyButton.Text, Is.EqualTo("Отменить готовность"));
+                Press(LobbyScreen().ReadyButton);
+            });
+            await pair.RunTicksSync(10);
             Assert.That(lobby.AreWeReady, Is.False);
         }
         // The pool starts the default lobby before pve.toml disables voting.
@@ -695,7 +727,7 @@ public sealed class PveStagingTest
         {
             await pair.RunTicksSync(5);
             foreach (var peer in peers)
-                await pair.SetJobPriority(Rifleman, JobPriority.High, peer.UserId);
+                await pair.SetJobPriority(Rifleman, JobPriority.Never, peer.UserId);
             await server.WaitPost(() => ticker.ToggleReadyAll(true));
         }
         await pair.WaitCommand("startround");
@@ -728,7 +760,14 @@ public sealed class PveStagingTest
             await Reject("joingame", "cmd-addrole-role-not-found", "UnknownJob", station.ToString());
             await pair.WaitClientCommand($"joingame CMDoctor {station}");
             await server.WaitAssertion(() => Assert.That(pair.Player!.AttachedEntity, Is.Null));
-            await pair.WaitClientCommand($"joingame {Rifleman.Id} {station}");
+            await pair.Client.WaitAssertion(() =>
+            {
+                Assert.That(LobbyScreen().ReadyButton.Text, Is.EqualTo("Войти в хаб"));
+                Press(LobbyScreen().ReadyButton);
+            });
+            await pair.RunTicksSync(12);
+            await pair.Client.WaitAssertion(() => Assert.That(windows.WindowRoot.Children
+                .OfType<Content.Client.LateJoin.LateJoinGui>().Any(w => w.IsOpen), Is.False));
         }
         await server.WaitAssertion(() =>
         {
@@ -886,7 +925,6 @@ public sealed class PveStagingTest
             var floor = server.EntMan.GetComponent<TransformComponent>(member).ParentUid;
             server.System<SharedTransformSystem>().SetCoordinates(member, new EntityCoordinates(floor, 24.5f, 24.5f));
         }
-        var windows = pair.Client.ResolveDependency<IUserInterfaceManager>();
         static System.Collections.Generic.IEnumerable<Control> Controls(Control parent)
         {
             foreach (var child in parent.Children)
@@ -905,7 +943,12 @@ public sealed class PveStagingTest
         void Click(string text)
         {
             var button = Controls(PanelWindow().Contents).OfType<Button>().Single(b => b.VisibleInTree && b.Text == text);
-            Assert.That(button.Disabled, Is.False, text);
+            Press(button);
+        }
+
+        static void Press(Button button)
+        {
+            Assert.That(button.VisibleInTree && !button.Disabled, Is.True, button.Text);
             var center = button.GlobalPixelPosition + button.PixelSize / 2;
             foreach (var state in new[] { BoundKeyState.Down, BoundKeyState.Up })
             {
