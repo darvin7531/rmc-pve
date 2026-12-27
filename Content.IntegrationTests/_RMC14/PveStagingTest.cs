@@ -686,6 +686,12 @@ public sealed class PveStagingTest
             Assert.That(screen.OptionsButton.Text, Is.EqualTo("Настройки"));
             Assert.That(screen.LeaveButton.Text, Is.EqualTo("Выйти"));
             Assert.That(lobby.ServerInfoBlob, Does.Not.Contain("Rifleman"));
+            if (late)
+            {
+                var prefs = pair.Client.ResolveDependency<Content.Client.Lobby.IClientPreferencesManager>();
+                var current = (HumanoidCharacterProfile) prefs.Preferences!.SelectedCharacter!;
+                prefs.UpdateCharacter(current.WithJobPriority(Rifleman, JobPriority.Never), prefs.Preferences.SelectedCharacterIndex);
+            }
             Press(screen.CharacterPreview.CharacterSetupButton);
         });
         await pair.RunTicksSync(4);
@@ -695,7 +701,15 @@ public sealed class PveStagingTest
             Assert.That(setup.VisibleInTree, Is.True);
             var tabs = Controls(setup).OfType<HumanoidProfileEditor>().Single();
             Assert.That(Controls(tabs).OfType<TabContainer>().First().GetTabVisible(1), Is.False);
-            Assert.That(Controls(tabs).OfType<Button>().Any(b => b.VisibleInTree && b.Text == "Сохранить"), Is.True);
+            var save = Controls(tabs).OfType<Button>().Single(b => b.VisibleInTree && b.Text == "Сохранить");
+            Assert.That(save.Disabled, Is.True, "Opening the editor must not change the character");
+            if (late)
+            {
+                Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Случайный персонаж"));
+                Assert.That(tabs.Profile!.JobPriorities.GetValueOrDefault(Rifleman), Is.EqualTo(JobPriority.Never));
+                Press(save);
+                Assert.That(save.Disabled, Is.True);
+            }
             Press(setup.CloseButton);
         });
         await pair.RunTicksSync(5);

@@ -197,7 +197,8 @@ public sealed partial class MarkingPicker : Control
         }
     }
 
-    private string GetMarkingName(MarkingPrototype marking) => Loc.GetString($"marking-{marking.ID}");
+    private string GetMarkingName(MarkingPrototype marking) =>
+        Loc.GetString(_waypoint ? $"rmc-pve-style-{marking.ID}" : $"marking-{marking.ID}");
 
     private List<string> GetMarkingStateNames(MarkingPrototype marking)
     {
@@ -235,7 +236,7 @@ public sealed partial class MarkingPicker : Control
         var sortedMarkings = GetMarkings(_selectedMarkingCategory).Values.Where(m =>
             m.ID.ToLower().Contains(filter.ToLower()) ||
             GetMarkingName(m).ToLower().Contains(filter.ToLower())
-        ).OrderBy(p => Loc.GetString(GetMarkingName(p)));
+        ).OrderBy(GetMarkingName);
 
         foreach (var marking in sortedMarkings)
         {
@@ -272,7 +273,8 @@ public sealed partial class MarkingPicker : Control
                 continue;
             }
 
-            var text = Loc.GetString(marking.Forced ? "marking-used-forced" : "marking-used", ("marking-name", $"{GetMarkingName(newMarking)}"),
+            var forced = _waypoint ? "rmc-pve-forced" : "marking-used-forced";
+            var text = Loc.GetString(marking.Forced ? forced : "marking-used", ("marking-name", GetMarkingName(newMarking)),
                 ("marking-category", Loc.GetString($"markings-category-{newMarking.MarkingCategory}")));
 
             var _item = new ItemList.Item(CMarkingsUsed)
@@ -418,7 +420,7 @@ public sealed partial class MarkingPicker : Control
             return;
         }
 
-        var stateNames = GetMarkingStateNames(prototype);
+        var stateNames = _waypoint ? null : GetMarkingStateNames(prototype);
         _currentMarkingColors.Clear();
         CMarkingColors.RemoveAllChildren();
         List<ColorSelectorSliders> colorSliders = new();
@@ -435,7 +437,8 @@ public sealed partial class MarkingPicker : Control
             colorSelector.SelectorType = ColorSelectorSliders.ColorSelectorType.Hsv; // defaults color selector to HSV
             colorSliders.Add(colorSelector);
 
-            colorContainer.AddChild(new Label { Text = $"{stateNames[i]} color:" });
+            var label = stateNames == null ? Loc.GetString("rmc-pve-layer-color", ("number", i + 1)) : $"{stateNames[i]} color:";
+            colorContainer.AddChild(new Label { Text = label });
             colorContainer.AddChild(colorSelector);
 
             var listing = _currentMarkings.Markings[_selectedMarkingCategory];

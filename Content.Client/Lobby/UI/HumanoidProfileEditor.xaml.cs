@@ -196,6 +196,7 @@ namespace Content.Client.Lobby.UI
             if (_waypoint)
             {
                 Identity.HorizontalExpand = NameEdit.HorizontalExpand = true;
+                ProfileActions.HorizontalExpand = false;
                 NameEdit.MinWidth = 115;
                 WarningLabel.MaxWidth = 280;
                 SpriteView.Scale = new(4, 4);
@@ -1657,7 +1658,7 @@ namespace Content.Client.Lobby.UI
                         RgbSkinColorContainer.Visible = false;
                     }
 
-                    Skin.Value = SkinColor.HumanSkinToneFromColor(Profile.Appearance.SkinColor);
+                    Skin.SetValueWithoutEvent(SkinColor.HumanSkinToneFromColor(Profile.Appearance.SkinColor));
 
                     break;
                 }
@@ -1955,8 +1956,13 @@ namespace Content.Client.Lobby.UI
 
         private void RandomizeEverything()
         {
-            var random = HumanoidCharacterProfile.Random();
-            SetProfile(_waypoint && Profile != null ? random.WithJobPriorities(Profile.JobPriorities) : random, CharacterSlot);
+            var random = _waypoint ? HumanoidCharacterProfile.RandomWithSpecies() : HumanoidCharacterProfile.Random();
+            if (_waypoint && Profile != null)
+            {
+                random = Profile.WithName(random.Name).WithAge(random.Age).WithSex(random.Sex)
+                    .WithGender(random.Gender).WithCharacterAppearance(random.Appearance);
+            }
+            SetProfile(random, CharacterSlot);
             SetDirty();
         }
 
