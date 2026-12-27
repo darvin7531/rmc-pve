@@ -1104,7 +1104,7 @@ public sealed partial class PveStagingTest
         var files = server.ResolveDependency<IResourceManager>().UserData;
         var directory = new ResPath($"/pve-stash/{pair.Player!.UserId.UserId:N}");
         Assert.That(files.IsDir(directory), Is.False);
-        async Task<BoundUserInterface> Visit(string prototype, int offset = -1)
+        async Task ClosePanels()
         {
             // Drain the previous counter's network messages before teleporting out of UI range.
             await pair.Client.WaitPost(() =>
@@ -1113,6 +1113,11 @@ public sealed partial class PveStagingTest
                     window.Close();
             });
             await pair.RunTicksSync(5);
+        }
+
+        async Task<BoundUserInterface> Visit(string prototype, int offset = -1)
+        {
+            await ClosePanels();
             var terminal = FindItems(prototype, hubMap).First();
             var xf = server.EntMan.GetComponent<TransformComponent>(terminal);
             await server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(pair.Player!.AttachedEntity!.Value,
@@ -1544,6 +1549,7 @@ public sealed partial class PveStagingTest
             }
             if (colony)
             {
+                await ClosePanels();
                 var console = FindItems("PveLaunch", hubMap).First();
                 var overlays = pair.Client.ResolveDependency<Robust.Client.Graphics.IOverlayManager>();
                 var deck = server.EntMan.GetComponent<TransformComponent>(console).ParentUid;
@@ -2478,14 +2484,7 @@ public sealed partial class PveStagingTest
                 await pair.RunTicksSync(5);
                 if (contract is "lv624" or "hive")
                 {
-                    var arms = FindItems("PveArms", hubMap).First();
-                    await server.WaitPost(() =>
-                    {
-                        var position = server.EntMan.GetComponent<TransformComponent>(arms);
-                        server.System<SharedTransformSystem>().SetCoordinates(player,
-                            new EntityCoordinates(position.ParentUid, position.LocalPosition.X, position.LocalPosition.Y - 2));
-                    });
-                    var shop = await OpenPanel(arms);
+                    var shop = await Visit("PveArms", -2);
                     var bills = server.System<PveStashSystem>().Cash(player).Single();
                     var smgs = FindItems("WeaponSMGM63", hubMap).Length;
                     await server.WaitPost(() => Assert.That(hands.TryDrop(player, bills.Owner), Is.True));
@@ -2505,6 +2504,7 @@ public sealed partial class PveStagingTest
                         Assert.That(hands.EnumerateHeld(player).Any(item =>
                             server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID == "WeaponSMGM63"), Is.True);
                     });
+                    await ClosePanels();
                 }
             }
             if (contract == "lv624")
