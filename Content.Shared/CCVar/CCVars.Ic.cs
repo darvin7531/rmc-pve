@@ -11,6 +11,12 @@ public sealed partial class CCVars
         CVarDef.Create("ic.restricted_names", true, CVar.SERVER | CVar.REPLICATED);
 
     /// <summary>
+    ///     Also allow Russian letters when character name restrictions are enabled.
+    /// </summary>
+    public static readonly CVarDef<bool> AllowRussianNames =
+        CVarDef.Create("ic.allow_russian_names", false, CVar.SERVER | CVar.REPLICATED);
+
+    /// <summary>
     ///     Sets the maximum IC name length.
     /// </summary>
     public static readonly CVarDef<int> MaxNameLength =

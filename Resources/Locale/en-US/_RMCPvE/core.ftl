@@ -1,9 +1,9 @@
 rmc-pve-title = RMC PvE
 rmc-pve-hub-personal-gear = Only the wearer can change their gear in the hub.
 rmc-pve-description = Выберите Rifleman. От казарм идите на запад за оружием, на восток за медикаментами. В центре выберите задание и соберите отряд. На севере войдите в «Аламо» и подтвердите готовность. Для эвакуации найдите маяк, затем пульт в салоне. Сохраните добычу в личном шкафу.
-cmd-pvestash-desc = Store M1984 pistols, M54C rifles, M63 SMGs, M42A1 and M42A2 shotguns, compatible magazines, loose rounds, ammunition boxes, medical supplies, cash, first-aid kits and marine bags in your personal hub stash.
+cmd-pvestash-desc = Store M1984 pistols, M54C rifles, M63 SMGs, M42A1 and M42A2 shotguns, compatible magazines, loose rounds, ammunition boxes, medical supplies, cash, first-aid kits, pouches, belts and marine bags in your personal hub stash.
 cmd-pvestash-help = pvestash put | pvestash list | pvestash take <id>
-cmd-pvestash-failed = Use the stash in the hub. Hold an M1984, M54C, M63, M42A1 or M42A2 with supported attachments, a compatible magazine, loose rounds, an ammunition box, gauze, ointment, standard burn or trauma kits, an HF2 analyzer, an EZ first-aid or inaprovaline injector, or cash, a first-aid kit or marine bag containing only these items. To retrieve an item, free your active hand and use an ID from pvestash list.
+cmd-pvestash-failed = Use the stash in the hub. Hold an M1984, M54C, M63, M42A1 or M42A2 with supported attachments, a compatible magazine, loose rounds, an ammunition box, gauze, ointment, standard burn or trauma kits, an HF2 analyzer, an EZ first-aid or inaprovaline injector, or cash, a first-aid kit, pouch, belt or marine bag containing only these items. To retrieve an item, free your active hand and use an ID from pvestash list.
 cmd-pvestash-stored = Stored. To retrieve: pvestash take { $id }
 cmd-pvestash-empty = Your stash is empty.
 cmd-pvestash-recovered = Raid interrupted. Your pre-drop item is back in your stash: { $id }.

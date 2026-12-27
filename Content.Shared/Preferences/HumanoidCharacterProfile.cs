@@ -30,6 +30,7 @@ namespace Content.Shared.Preferences
     public sealed partial class HumanoidCharacterProfile : ICharacterProfile
     {
         private static readonly Regex RestrictedNameRegex = new(@"[^A-Za-z0-9 '\-]");
+        private static readonly Regex RussianNameRegex = new(@"[^A-Za-zА-Яа-яЁё0-9 '\-]");
         private static readonly Regex ICNameCaseRegex = new(@"^(?<word>\w)|\b(?<word>\w)(?=\w*$)");
 
         /// <summary>
@@ -636,7 +637,8 @@ namespace Content.Shared.Preferences
 
             if (configManager.GetCVar(CCVars.RestrictedNames))
             {
-                name = RestrictedNameRegex.Replace(name, string.Empty);
+                var invalidChars = configManager.GetCVar(CCVars.AllowRussianNames) ? RussianNameRegex : RestrictedNameRegex;
+                name = invalidChars.Replace(name, string.Empty).Trim();
             }
 
             if (configManager.GetCVar(CCVars.ICNameCase))

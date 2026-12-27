@@ -74,7 +74,7 @@ public sealed class PveTerminalWindow : DefaultWindow
     };
     private readonly BoxContainer _choices = Column();
     private readonly BoxContainer _actions = Column();
-    private readonly List<(string[] Row, string Name, Control Line)> _items = [];
+    private readonly List<(string[] Row, string SearchText, Control Line)> _items = [];
 
     private static BoxContainer Column() => new()
     {
@@ -189,6 +189,8 @@ public sealed class PveTerminalWindow : DefaultWindow
             BuildBriefing();
             return;
         }
+        if (panel.Service == PveService.Gear)
+            SetWidth = 690;
         var locker = panel.Service == PveService.Locker;
         var shop = panel.Rows.Any(r => r.Length == 6);
         var accent = panel.Service switch
@@ -460,8 +462,9 @@ public sealed class PveTerminalWindow : DefaultWindow
                 stack.AddChild(Status($"Не хватает ${price - _panel.Balance}", false));
                 offer = stack;
             }
-            var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134);
-            _items.Add((row, name, line));
+            var details = _panel.Service == PveService.Gear ? Loc.GetString($"pve-stock-{row[3]}.details") : null;
+            var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134, details);
+            _items.Add((row, details == null ? name : $"{name} {details}", line));
             _choices.AddChild(line);
         }
         _available.Visible = rows.Any(r => r.Length == 6 && r[4] != "0");
@@ -485,11 +488,11 @@ public sealed class PveTerminalWindow : DefaultWindow
         _clear.Visible = _search.Text.Length > 0 || _available.Pressed;
         _tabs.Visible = _tabs.ChildCount > 1 && query.Length == 0;
         var count = 0;
-        foreach (var (row, name, line) in _items)
+        foreach (var (row, searchText, line) in _items)
         {
             line.Visible = (!_available.Pressed || row[1].Length > 0) && (query.Length == 0
                 ? row.Length == 4 || row[5] == _category
-                : name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                : searchText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row[0].Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row.Length == 6 && row[5].Contains(query, StringComparison.OrdinalIgnoreCase));
             if (line.Visible)
@@ -512,7 +515,7 @@ public sealed class PveTerminalWindow : DefaultWindow
         return label;
     }
 
-    private static PanelContainer Line(string text, Control action, string? prototype = null, int actionWidth = 134)
+    private static PanelContainer Line(string text, Control action, string? prototype = null, int actionWidth = 134, string? details = null)
     {
         action.SetWidth = actionWidth;
         action.HorizontalAlignment = Control.HAlignment.Right;
@@ -533,7 +536,18 @@ public sealed class PveTerminalWindow : DefaultWindow
         }
         var name = new RichTextLabel { HorizontalExpand = true, VerticalAlignment = Control.VAlignment.Center };
         name.SetMessage(text);
-        item.AddChild(name);
+        if (details == null)
+            item.AddChild(name);
+        else
+        {
+            var description = new RichTextLabel { HorizontalExpand = true };
+            description.SetMessage(details, Color.FromHex("#AEC4D4"));
+            var info = Column();
+            info.SeparationOverride = 0;
+            info.AddChild(name);
+            info.AddChild(description);
+            item.AddChild(info);
+        }
         return new PanelContainer
         {
             StyleClasses = { StyleNano.StyleClassBackgroundBaseDark },

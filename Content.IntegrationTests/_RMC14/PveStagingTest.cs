@@ -231,6 +231,8 @@ public sealed class PveStagingTest
                     ("CMBeltMedical", "CMTraumaKit10"),
                     ("CMSatchelMarineIntel", "CMGauze10"),
                     ("CMBeltMarine", "CMMagazineRifleM54C"),
+                    ("RMCPouchMagazine", "CMMagazinePistolM1984"),
+                    ("RMCM276ShotgunShellLoadingRig", "CMShellShotgunSlugs"),
                 })
                 {
                     var carrierItem = server.EntMan.SpawnEntity(carrier, coords);
@@ -1180,19 +1182,20 @@ public sealed class PveStagingTest
                     Assert.That(Cash(), Is.EqualTo(350));
                     server.EntMan.DeleteEntity(Held("RMCAttachmentS5RedDotSight"));
                 });
-                var gearShop = await Visit("PveGear");
+                await Visit("PveGear", 2);
                 await pair.Client.WaitAssertion(() => Click("Подсумки"));
                 await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() =>
                 {
                     var controls = Controls(PanelWindow().Contents).ToArray();
                     var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
-                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(5));
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(6));
                     search.SetText("дробовик", invokeEvent: true);
-                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(1));
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(2));
                     search.SetText("", invokeEvent: true);
                 });
-                await Select(gearShop, "issue", "RMCPouchMagazineLarge");
+                await pair.Client.WaitAssertion(() => Click("Купить  $90"));
+                await pair.RunTicksSync(12);
                 await server.WaitAssertion(() =>
                 {
                     var bought = Held("RMCPouchMagazineLarge");

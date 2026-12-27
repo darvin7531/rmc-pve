@@ -818,7 +818,10 @@ public sealed partial class PveStashSystem : EntitySystem
             "RMCBoxShotgunIncendiaryBuckshot" => "RMCShellShotgunIncendiaryBuckshot",
             _ => null,
         };
-        if (shell == null && proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine"))
+        if (shell == null && proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine" or "CMSatchelMarineIntel"
+            or "CMBeltMarine" or "CMBeltMedical" or "RMCM276ShotgunShellLoadingRig"
+            or "RMCPouchMagazine" or "RMCPouchMagazineLarge" or "RMCPouchMagazinePistolLarge"
+            or "RMCPouchShotgunLarge" or "RMCPouchMedical" or "RMCPouchGeneralLarge"))
             return LooseItem(item);
 
         if (!TryComp(item, out StorageComponent? bag) ||

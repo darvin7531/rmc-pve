@@ -25,6 +25,7 @@ map_rotation = false
 
 [ic]
 humans_only = true
+allow_russian_names = true
 
 [rmc]
 planet_map_vote = false
