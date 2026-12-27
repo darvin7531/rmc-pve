@@ -5,7 +5,7 @@ meta:
   forkId: ""
   forkVersion: ""
   time: 11/20/2026 08:01:40
-  entityCount: 1121
+  entityCount: 1139
 maps:
 - 1
 grids:
@@ -5055,6 +5055,105 @@ entities:
     components:
     - type: Transform
       pos: 78.5,17.5
+      parent: 2
+  - uid: 1132
+    components:
+    - type: Transform
+      rot: 1.5707963267948966 rad
+      pos: 47.5,20.5
+      parent: 2
+  - uid: 1133
+    components:
+    - type: Transform
+      rot: -1.5707963267948966 rad
+      pos: 57.5,26.5
+      parent: 2
+  - uid: 1134
+    components:
+    - type: Transform
+      rot: 3.141592653589793 rad
+      pos: 59.5,17.5
+      parent: 2
+  - uid: 1135
+    components:
+    - type: Transform
+      rot: 3.141592653589793 rad
+      pos: 67.5,17.5
+      parent: 2
+  - uid: 1136
+    components:
+    - type: Transform
+      pos: 63.5,31.5
+      parent: 2
+  - uid: 1137
+    components:
+    - type: Transform
+      rot: 1.5707963267948966 rad
+      pos: 69.5,26.5
+      parent: 2
+  - uid: 1138
+    components:
+    - type: Transform
+      rot: -1.5707963267948966 rad
+      pos: 79.5,22.5
+      parent: 2
+  - uid: 1139
+    components:
+    - type: Transform
+      rot: 3.141592653589793 rad
+      pos: 72.5,17.5
+      parent: 2
+  - uid: 1140
+    components:
+    - type: Transform
+      pos: 75.5,17.5
+      parent: 2
+  - uid: 1141
+    components:
+    - type: Transform
+      pos: 54.5,17.5
+      parent: 2
+  - uid: 1142
+    components:
+    - type: Transform
+      rot: 3.141592653589793 rad
+      pos: 57.5,11.5
+      parent: 2
+  - uid: 1143
+    components:
+    - type: Transform
+      rot: 3.141592653589793 rad
+      pos: 63.5,11.5
+      parent: 2
+  - uid: 1144
+    components:
+    - type: Transform
+      pos: 68.5,17.5
+      parent: 2
+  - uid: 1145
+    components:
+    - type: Transform
+      pos: 73.5,11.5
+      parent: 2
+  - uid: 1146
+    components:
+    - type: Transform
+      pos: 50.5,11.5
+      parent: 2
+  - uid: 1147
+    components:
+    - type: Transform
+      pos: 56.5,11.5
+      parent: 2
+  - uid: 1148
+    components:
+    - type: Transform
+      pos: 60.5,11.5
+      parent: 2
+  - uid: 1149
+    components:
+    - type: Transform
+      pos: 67.5,11.5
       parent: 2
 - proto: RMCCurtainMedicalOpen
   entities:

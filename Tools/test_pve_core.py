@@ -48,22 +48,26 @@ for group in waypoint['entities']:
 # The tube occupies the facing edge of its support, with the emitter in the next tile.
 faces = {'0': (0, -1), '3.141592653589793 rad': (0, 1),
          '1.5707963267948966 rad': (1, 0), '-1.5707963267948966 rad': (-1, 0)}
+emitters = []
 assert any('PveWaypointWallLight' in cell for cell in cells.values())
 for (x, y), cell in cells.items():
     assert 'PveDeckLight' not in cell, (x, y)
     if 'RMCPlanterAlt' in cell:
         assert (x + 1, y) not in cells, (x, y, 'wide planter overlaps its neighbor')
     if 'PveGarland' in cell:
-        assert len(cell) == 2 and any(n.startswith('CMWall') for n in cell), (x, y, cell)
+        # The strand occupies the middle of the wall, clear of the north/south tube.
+        assert len(cell.keys() - {'PveWaypointWallLight'}) == 2 and any(n.startswith('CMWall') for n in cell), (x, y, cell)
+        assert faces[cell.get('PveWaypointWallLight', '0')][0] == 0, (x, y, cell)
     if 'PveTableTree' in cell:
         assert set(cell) == {'CMTableWooden', 'PveTableTree'}, (x, y, cell)
     if 'PveWinterTree' in cell:
         assert all((u, v) not in cells for u in range(x - 1, x + 2) for v in range(y, y + 3)
                    if (u, v) != (x, y)), (x, y, cell)
     if 'PveWaypointWallLight' in cell:
-        assert len(cell) == 2 and any(n.startswith(('CMWall', 'CMAlamoWall')) for n in cell), (x, y, cell)
+        assert len(cell.keys() - {'PveGarland'}) == 2 and any(n.startswith(('CMWall', 'CMAlamoWall')) for n in cell), (x, y, cell)
         dx, dy = faces[cell['PveWaypointWallLight']]
         front = x + dx, y + dy
+        emitters.append((front, (x + dx * 0.56, y + dy * 0.56)))
         assert front not in cells, (x, y, front, cells.get(front))
     if 'RMCBannerCM' in cell:
         # The visible cloth spans its anchor and the tile to the west.
@@ -79,13 +83,7 @@ for (x, y), cell in cells.items():
 # In the west mess and main passage even the furthest tile is within seven metres.
 for left, right, bottom, top in ((48, 56, 18, 30), (58, 68, 18, 30), (70, 78, 18, 30),
                                  (48, 78, 12, 16), (48, 61, 1, 10), (63, 78, 1, 10)):
-    sources = []
-    for (x, y), cell in cells.items():
-        if 'PveWaypointWallLight' not in cell:
-            continue
-        dx, dy = faces[cell['PveWaypointWallLight']]
-        if left <= x + dx <= right and bottom <= y + dy <= top:
-            sources.append((x + dx * 0.56, y + dy * 0.56))
+    sources = [point for (u, v), point in emitters if left <= u <= right and bottom <= v <= top]
     for x in range(left, right + 1):
         for y in range(bottom, top + 1):
             assert any((x - u)**2 + (y - v)**2 <= 7**2 for u, v in sources), ('dark Waypoint tile', x, y)
