@@ -195,7 +195,11 @@ public sealed partial class PveRaidSystem
         if (id != null && _catalog.TryIndex<PveSalvagePrototype>(id, out var salvage))
             return salvage.Price;
         var value = id == null ? 0 : Prices.GetValueOrDefault(id) / 2;
-        if (id is "RMCKitLoader" or "RMCKitSpotter")
+        if (id != null && (id == "CMFirstAidKitFilled" || PveClassEquipment.CorpsmanStock.Any(row => row.Id == id)))
+            value = CorpsmanValue(item, id, value);
+        else if (id != null && PveClassEquipment.EngineerStock.Any(row => row.Id == id))
+            value = EngineerValue(item, id, value);
+        else if (id is "RMCKitLoader" or "RMCKitSpotter")
             value = 0; // A kit's contents are priced individually; its empty shell is not for resale.
         else if (id == "RMCBeltGrenadeLargeFilled")
             value = Prices["RMCBeltGrenadeLarge"] / 2;

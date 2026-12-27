@@ -535,7 +535,7 @@ public sealed partial class PveStashSystem : EntitySystem
         return count;
     }
 
-    private enum Weapon { M1984, M54C, M63, M42, M54CE2, M96S, M4SPR, M83, M5ATL, M34, M34T }
+    private enum Weapon { M1984, MK80, M54C, M63, M42, M54CE2, M96S, XM43E1, M4SPR, M83, M5ATL, M34, M34T }
 
     private static readonly (string Magazine, string Cartridge, int Capacity, Weapon Model)[] Loads =
     [
@@ -543,6 +543,7 @@ public sealed partial class PveStashSystem : EntitySystem
         ("RMCMagazinePistolM1984AP", "CMCartridgePistolM77AP", 12, Weapon.M1984),
         ("RMCMagazinePistolM1984HP", "RMCCartridgePistol9mmHP", 12, Weapon.M1984),
         ("RMCMagazinePistolM1984Rubber", "RMCCartridgePistol9mmRubber", 12, Weapon.M1984),
+        ("CMMagazinePistolMK80", "RMCCartridgePistol9mmSquashHead", 18, Weapon.MK80),
         ("CMMagazineRifleM54C", "CMCartridgeRifle10x24mm", 40, Weapon.M54C),
         ("CMMagazineRifleM54CAP", "CMCartridgeRifle10x24mmAP", 40, Weapon.M54C),
         ("RMCMagazineRifleM54CIncendiary", "RMCCartridgeRifle10x24mmIncendiary", 40, Weapon.M54C),
@@ -558,26 +559,35 @@ public sealed partial class PveStashSystem : EntitySystem
         ("RMCMagazineSMGM63Incendiary", "RMCCartridge10x20mmIncendiary", 48, Weapon.M63),
         ("CMMagazineRifleM54CE2", "CMCartridgeRifle10x24mm", 300, Weapon.M54CE2),
         ("CMMagazineSniperM96S", "CMCartridgeSniper10x28mm", 15, Weapon.M96S),
+        ("CMMagazineSniperM96SIncendiary", "CMCartridgeSniper10x28mmIncendiary", 15, Weapon.M96S),
+        ("CMMagazineSniperM96SFlak", "CMCartridgeSniper10x28mmFlak", 15, Weapon.M96S),
+        ("RMCMagazineSniperXM43E1AntiMateriel", "RMCCartridgeSniper10x99mmAntiMateriel", 8, Weapon.XM43E1),
         ("RMCMagazineRifleM4SPRA19", "RMCCartridgeRifleM4SPRA19", 18, Weapon.M4SPR),
+        ("RMCMagazineRifleM4SPRA19Impact", "RMCCartridgeRifleM4SPRA19Impact", 18, Weapon.M4SPR),
+        ("RMCMagazineRifleM4SPRA19Incendiary", "RMCCartridgeRifleM4SPRA19Incendiary", 18, Weapon.M4SPR),
     ];
+
+    private static bool FitsWeapon(Weapon model, string? round) =>
+        model == Weapon.MK80 && round is ("CMCartridgePistol9mm" or "RMCCartridgePistol9mmHP") ||
+        Loads.Any(load => load.Model == model && load.Cartridge == round);
 
     private bool Magazine(EntityUid item, string? proto, Weapon? model = null)
     {
-        var (_, cartridge, capacity, _) = Loads.FirstOrDefault(load =>
+        var (_, cartridge, capacity, weapon) = Loads.FirstOrDefault(load =>
             load.Magazine == proto && (model == null || load.Model == model));
-        if (cartridge == null)
-            return false;
-
-        var ammo = new GetAmmoCountEvent();
-        RaiseLocalEvent(item, ref ammo);
-        if (ammo.Capacity != capacity || ammo.Count < 0 || ammo.Count > capacity ||
+        if (cartridge == null || !TryComp(item, out BallisticAmmoProviderComponent? feed) || feed.Proto?.Id != cartridge ||
+            feed.Capacity != capacity || feed.UnspawnedCount < 0 || feed.Count > capacity ||
             !_containers.TryGetContainer(item, "ballistic-ammo", out var rounds) ||
-            rounds.Count > ammo.Count || ItemChildren(item) != rounds.Count)
+            feed.Entities.Count != rounds.Count || ItemChildren(item) != rounds.Count)
             return false;
 
         foreach (var round in rounds.ContainedEntities)
         {
-            if (MetaData(round).EntityPrototype?.ID != cartridge || !SafeRound(round))
+            if (!SafeRound(round))
+                return false;
+            // M96S magazines share one cartridge tag; MK80 also accepts regular 9 mm.
+            var id = MetaData(round).EntityPrototype?.ID;
+            if (weapon is Weapon.M96S or Weapon.MK80 ? !FitsWeapon(weapon, id) : id != cartridge)
                 return false;
         }
         return true;
@@ -610,6 +620,12 @@ public sealed partial class PveStashSystem : EntitySystem
         (!TryComp(round, out ExplosiveComponent? explosive) || !explosive.Exploded) &&
         (!TryComp(round, out CartridgeAmmoComponent? cartridge) || !cartridge.Spent);
 
+    private static bool Rocket(string? id) => id is "RMCRocket84mm" or "RMCRocket84mmAntiArmor" or "RMCRocket84mmWhitePhosphorus";
+
+    private static bool Grenade(string? id) => id is "CMGrenadeSmoke" or "CMGrenadeHighExplosive" or "CMGrenadeFrag" or
+        "RMCGrenadeTraining" or "RMCGrenadeIncendiary" or "RMCGrenadeWhitePhosphorus" or "RMCGrenadeWhitePhosphorusCompound" or
+        "RMC40MMGrenadeM74AGMF" or "RMC40MMGrenadeM74AGMI" or "RMC40MMGrenadeM74AGMS" or "RMCHornetShellM74AGMS" or "RMCStarShellM74AGMS";
+
     private bool LauncherRounds(EntityUid item, BaseContainer rounds, int capacity, string? factoryRound = null)
     {
         if (!TryComp(item, out BallisticAmmoProviderComponent? ammo) || ammo.Capacity != capacity ||
@@ -622,8 +638,7 @@ public sealed partial class PveStashSystem : EntitySystem
             if (!rounds.Contains(round) || !SafeRound(round))
                 return false;
             var id = MetaData(round).EntityPrototype?.ID;
-            if (factoryRound == "RMCRocket84mm" ? id != factoryRound :
-                id is not ("CMGrenadeSmoke" or "CMGrenadeHighExplosive" or "CMGrenadeFrag" or "RMCGrenadeTraining"))
+            if (factoryRound == "RMCRocket84mm" ? !Rocket(id) : !Grenade(id))
                 return false;
         }
         return true;
@@ -675,13 +690,14 @@ public sealed partial class PveStashSystem : EntitySystem
                 case "CMActionToggleAttachable":
                     toggles++;
                     break;
-                case "ActionToggleLight" when module is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip":
+                case "ActionToggleLight" when module is "RMCAttachmentRailFlashlight" or "RMCAttachmentFlashlightGrip" or "RMCAttachmentLaserLightModule":
                     lights++;
                     break;
-                case "CMActionToggleScope" when module is "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope" or "RMCM96SIntegratedScope":
+                case "CMActionToggleScope" when module is "RMCAttachmentS84xTelescopicScope" or "RMCAttachmentS42xTelescopicMiniscope" or
+                    "RMCM96SIntegratedScope" or "RMCXM43E1IntegratedScope":
                     scopes++;
                     break;
-                case "RMCActionCycleZoomLevel" when module == "RMCM96SIntegratedScope":
+                case "RMCActionCycleZoomLevel" when module is "RMCM96SIntegratedScope" or "RMCXM43E1IntegratedScope":
                     zoom++;
                     break;
                 default:
@@ -724,7 +740,7 @@ public sealed partial class PveStashSystem : EntitySystem
         {
             if (slot.Count == 0 || (hasTube && slot.ID == "ballistic-ammo"))
                 continue;
-            if (model == Weapon.M96S && slot.ID == ActionsContainerComponent.ContainerId)
+            if (model is Weapon.M96S or Weapon.XM43E1 && slot.ID == ActionsContainerComponent.ContainerId)
             {
                 var ids = new HashSet<string>();
                 foreach (var action in slot.ContainedEntities)
@@ -747,22 +763,24 @@ public sealed partial class PveStashSystem : EntitySystem
                     (proto == "RMCTankFlamer" || model == Weapon.M34T && proto is ("RMCTankFlamerLarge" or "RMCTankFlamerLargeB" or "RMCTankFlamerLargeX")) && LooseItem(item),
                 "gun_magazine" => Magazine(item, proto, model),
                 // A reload can leave a different round in the chamber.
-                "rmc_gun_chamber" => SafeRound(item) && Loads.Any(load => load.Model == model && load.Cartridge == proto),
+                "rmc_gun_chamber" => SafeRound(item) && FitsWeapon(model, proto),
                 "rmc-aslot-rail" when model == Weapon.M96S => proto == "RMCM96SIntegratedScope",
+                "rmc-aslot-rail" when model == Weapon.XM43E1 => proto == "RMCXM43E1IntegratedScope",
                 "rmc-aslot-rail" when model == Weapon.M83 => proto == "RMCAttachmentMagneticHarness",
                 "rmc-aslot-rail" when model is Weapon.M34 or Weapon.M34T => proto is "RMCAttachmentMagneticHarness" or "RMCAttachmentRailFlashlight",
                 _ when model is Weapon.M5ATL or Weapon.M83 => false,
                 "rmc-aslot-underbarrel" when model == Weapon.M34 => proto == "RMCAttachmentUnderbarrelExtinguisher",
                 "rmc-aslot-underbarrel" when model == Weapon.M34T => proto == "RMCAttachmentUnderbarrelExtinguisherSpec",
-                "rmc-aslot-underbarrel" when model == Weapon.M96S => proto == "RMCAttachmentBipod",
-                _ when model is Weapon.M34 or Weapon.M34T or Weapon.M96S => false,
+                "rmc-aslot-underbarrel" when model is Weapon.M96S or Weapon.XM43E1 => proto == "RMCAttachmentBipod",
+                "rmc-aslot-underbarrel" when model == Weapon.MK80 => proto == "RMCAttachmentLaserLightModule",
+                _ when model is Weapon.M34 or Weapon.M34T or Weapon.M96S or Weapon.XM43E1 => false,
                 "rmc-aslot-rail" => proto switch
                 {
                     "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight" or "RMCAttachmentRailFlashlight" => true,
-                    "RMCAttachmentMagneticHarness" => model != Weapon.M1984,
+                    "RMCAttachmentMagneticHarness" => model is not (Weapon.M1984 or Weapon.MK80),
                     "RMCAttachmentS84xTelescopicScope" => model is Weapon.M54C or Weapon.M4SPR,
                     "RMCAttachmentS42xTelescopicMiniscope" => model is Weapon.M54C or Weapon.M63 or Weapon.M4SPR,
-                    "RMCAttachmentS5MicroRedDotSight" => model is Weapon.M1984 or Weapon.M63,
+                    "RMCAttachmentS5MicroRedDotSight" => model is Weapon.M1984 or Weapon.MK80 or Weapon.M63,
                     _ => false,
                 },
                 "rmc-aslot-barrel" when model == Weapon.M4SPR => proto is "RMCAttachmentExtendedBarrel" or "RMCAttachmentSuppressor" or "RMCM5Bayonet",
@@ -772,7 +790,7 @@ public sealed partial class PveStashSystem : EntitySystem
                     "RMCAttachmentBarrelCharger" => true,
                     "RMCAttachmentSuppressor" => model != Weapon.M42,
                     "RMCAttachmentRecoilCompensator" => model != Weapon.M54C,
-                    "RMCAttachmentSuppressorCompact" => model is Weapon.M1984 or Weapon.M63,
+                    "RMCAttachmentSuppressorCompact" => model is Weapon.M1984 or Weapon.MK80 or Weapon.M63,
                     "RMCAttachmentExtendedCompensator" => model is Weapon.M54C or Weapon.M63 or Weapon.M54CE2,
                     "RMCM5Bayonet" => model is Weapon.M54C or Weapon.M42,
                     "RMCAttachmentShotgunChoke" => model == Weapon.M42,
@@ -824,6 +842,8 @@ public sealed partial class PveStashSystem : EntitySystem
         {
             case "CMWeaponPistolM1984" or "CMWeaponPistolM1984Empty":
                 return Firearm(item, Weapon.M1984);
+            case "RMCMK80":
+                return Firearm(item, Weapon.MK80);
             case "WeaponSMGM63" or "RMCWeaponSMGM63FilledSurvivor" or "RMCWeaponSMGM63ExtendedFilled":
                 return Firearm(item, Weapon.M63);
             case "WeaponShotgunM42A1" or "WeaponShotgunM42A2" or "RMCWeaponShotgunM42A2Filled":
@@ -834,6 +854,8 @@ public sealed partial class PveStashSystem : EntitySystem
                 return Firearm(item, Weapon.M54CE2);
             case "CMM96SSniperRifle":
                 return Firearm(item, Weapon.M96S);
+            case "RMCXM43E1AntiMaterielRifle":
+                return Firearm(item, Weapon.XM43E1);
             case "WeaponRifleM4SPRCustom":
                 return Firearm(item, Weapon.M4SPR);
             case "WeaponLauncherM83":
@@ -856,7 +878,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 return ValidFuel(item, "spray", "Water", proto == "CMFireExtinguisher" ? 50 : 30);
             case "RMCTankFlamerLarge":
                 return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmUT", 250);
-            case "CMGrenadeHighExplosive" or "CMGrenadeFrag":
+            case string grenade when Grenade(grenade):
                 return SafeRound(item);
             case "CMFoldingBarricade":
                 return ItemChildren(item) == 0 && TryComp(item, out StackComponent? walls) &&
@@ -875,9 +897,13 @@ public sealed partial class PveStashSystem : EntitySystem
                 return ItemChildren(item) == 1 && _containers.TryGetContainer(item, "cell_slot", out var slot) &&
                     slot.ContainedEntities is [var cell] && MetaData(cell).EntityPrototype?.ID == "RMCPowerCell" &&
                     ItemChildren(cell) == 0 && ValidBattery(cell) && TryComp(cell, out RiggableComponent? rig) && !rig.IsRigged;
-            case "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft" or "CMHealthAnalyzer":
+            case "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft":
                 return ItemChildren(item) == 0;
         }
+        if (proto != null && PveClassEquipment.CorpsmanStock.Any(row => row.Id == proto))
+            return CorpsmanItem(item, proto);
+        if (proto != null && PveClassEquipment.EngineerStock.Any(row => row.Id == proto))
+            return EngineerItem(item, proto);
         if (proto != null && OutfitIds.Contains(proto))
             return OutfitItem(item, proto);
 
@@ -892,7 +918,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 return false;
             if (ShellType(proto) is { } shell)
                 return TryComp(item, out StackComponent? pile) && pile.StackTypeId == shell && pile.Count is > 0 and <= 5 && !pile.Unlimited;
-            return proto == "RMCRocket84mm" || Loads.Any(load => load.Cartridge == proto);
+            return Rocket(proto) || Loads.Any(load => load.Cartridge == proto);
         }
 
         if (TryComp(item, out StackComponent? bills) && bills.StackTypeId == "Dollar")
@@ -936,7 +962,13 @@ public sealed partial class PveStashSystem : EntitySystem
             "RMCBoxShotgunIncendiaryBuckshot" => "RMCShellShotgunIncendiaryBuckshot",
             _ => null,
         };
-        if (shell == null && proto is not ("CMFirstAidKitFilled" or "CMBackpackMarine" or "CMSatchelMarine" or "CMSatchelMarineIntel"
+        var medical = proto is "CMFirstAidKitFilled" or "CMBackpackMarineMedic" or "CMSatchelMarineMedic" or "CMBeltMedicBag"
+            or "RMCPouchAutoinjector" or "RMCPouchMedkit" or "CMAdvFirstAidKitFilled" or "CMFirstAidKitSurgeryFilled"
+            or "CMBurnAidKitFilled" or "CMFirstAidO2KitFilled" or "CMToxinAidKitFilled" or "RMCRadiationAidKitFilled"
+            or "RMCStandardAidKitFilledPVE" or "RMCBruteAidKitFilledPVE" or "RMCBurnAidKitFilledPVE";
+        if (medical && !SafeMedicalPart(item))
+            return false;
+        if (!medical && shell == null && proto is not ("CMBackpackMarine" or "CMSatchelMarine" or "CMSatchelMarineIntel"
             or "CMBeltMarine" or "CMBeltMedical" or "RMCM276ShotgunShellLoadingRig"
             or "RMCPouchMagazine" or "RMCPouchMagazineLarge" or "RMCPouchMagazinePistolLarge"
             or "RMCPouchShotgunLarge" or "RMCPouchMedical" or "RMCPouchGeneralLarge"))

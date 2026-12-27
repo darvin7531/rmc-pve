@@ -10,7 +10,7 @@ public static partial class PveClassEquipment
 
     static PveClassEquipment()
     {
-        AdditionalStock = [.. OutfitStock];
+        AdditionalStock = [.. OutfitStock, .. OrdnanceStock, .. EngineerStock, .. CorpsmanStock];
         TrainingById = AdditionalStock.ToDictionary(entry => entry.Id, entry => entry.Training);
     }
 
