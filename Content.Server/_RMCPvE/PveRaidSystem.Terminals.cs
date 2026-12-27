@@ -30,7 +30,17 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
 
     // Free goods have no resale value; everything else is bought back at half price.
-    internal static readonly Dictionary<PveService, (string Category, string Id, int Price)[]> Supplies = new()
+    internal static readonly Dictionary<PveService, (string Category, string Id, int Price)[]> Supplies = BuildSupplies();
+
+    private static Dictionary<PveService, (string Category, string Id, int Price)[]> BuildSupplies()
+    {
+        var stock = BaseStock();
+        foreach (var group in PveClassEquipment.AdditionalStock.GroupBy(entry => entry.Service))
+            stock[group.Key] = [.. stock[group.Key], .. group.Select(s => (s.Category, s.Id, s.Price))];
+        return stock;
+    }
+
+    private static Dictionary<PveService, (string Category, string Id, int Price)[]> BaseStock() => new()
     {
         [PveService.Arms] =
         [
@@ -185,7 +195,18 @@ public sealed partial class PveRaidSystem
         if (id != null && _catalog.TryIndex<PveSalvagePrototype>(id, out var salvage))
             return salvage.Price;
         var value = id == null ? 0 : Prices.GetValueOrDefault(id) / 2;
-        if (id == "CMFoldingBarricade")
+        if (id is "RMCKitLoader" or "RMCKitSpotter")
+            value = 0; // A kit's contents are priced individually; its empty shell is not for resale.
+        else if (id == "RMCBackpackBroiler")
+            value -= (Prices["RMCTankFlamerLarge"] + Prices["RMCTankFlamerLargeB"] + Prices["RMCTankFlamerLargeX"]) / 2;
+        else if (id is "CMFireExtinguisher" or "CMFireExtinguisherPortable" or "RMCTankFlamerLargeB" or "RMCTankFlamerLargeX")
+        {
+            var solution = id.StartsWith("CMFireExtinguisher") ? "spray" : "rmc_flamer_tank";
+            if (!_solutions.TryGetSolution(item, solution, out _, out var fluid))
+                return 0;
+            value = (fluid.Volume * value).Int() / fluid.MaxVolume.Int();
+        }
+        else if (id == "CMFoldingBarricade")
             value *= _stacks.GetCount(item);
         else if (id == "RMCWeaponFlamer")
             value -= Prices["RMCTankFlamer"] / 2; // The included tank is valued as a child below.
@@ -252,7 +273,7 @@ public sealed partial class PveRaidSystem
 
     private bool CanBuy(EntityUid user, string prototype) =>
         PveClassEquipment.RequiredTraining(prototype) is not { } required ||
-        TryComp(user, out PveClassComponent? assigned) && assigned.Training == required;
+        TryComp(user, out PveClassComponent? assigned) && PveClassEquipment.Qualifies(assigned.Training, prototype, required);
 
     internal bool Buy(EntityUid user, PveService service, string prototype)
     {

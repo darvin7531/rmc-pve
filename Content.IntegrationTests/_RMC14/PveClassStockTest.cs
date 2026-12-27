@@ -93,7 +93,8 @@ public sealed class PveClassStockTest : InteractionTest
                 foreach (var (_, id, price) in PveRaidSystem.Supplies.Values.SelectMany(list => list))
                 {
                     var required = PveClassEquipment.RequiredTraining(id);
-                    if (required == null && id is not ("RMCWeaponRifleM54CE2" or "CMMagazineRifleM54CE2"))
+                    if (required == null && id is not ("RMCWeaponRifleM54CE2" or "CMMagazineRifleM54CE2") &&
+                        !PveClassEquipment.AdditionalStock.Any(row => row.Id == id))
                         continue;
                     covered.Add(required ?? default);
                     role.Training = required ?? default;
@@ -126,6 +127,13 @@ public sealed class PveClassStockTest : InteractionTest
                             Assert.That(slots.TryInsert(item, "gun_magazine", tank, null), Is.True);
                             Assert.That(shop.ResaleValue(item), Is.EqualTo(full + 50));
                             break;
+                        case "RMCBackpackBroiler":
+                            var blueTank = Child(item, "Tank2");
+                            Assert.That(Id(blueTank), Is.EqualTo("RMCTankFlamerLargeB"));
+                            Assert.That(solutions.TryGetSolution(blueTank, "rmc_flamer_tank", out var blue, out _), Is.True);
+                            solutions.SplitSolution(blue!.Value, FixedPoint2.New(125));
+                            Assert.That(shop.ResaleValue(item), Is.EqualTo(full - 60));
+                            break;
                         case "CMDefibrillator":
                             batteries.SetCharge(Child(item, "cell_slot"), 330);
                             break;
@@ -156,6 +164,10 @@ public sealed class PveClassStockTest : InteractionTest
                             break;
                         case "RMCWeaponFlamerSpec":
                             Assert.That(Ammo(restored), Is.EqualTo(125));
+                            break;
+                        case "RMCBackpackBroiler":
+                            Assert.That(solutions.TryGetSolution(Child(restored, "Tank2"), "rmc_flamer_tank", out _, out var remaining), Is.True);
+                            Assert.That(remaining!.Volume.Int(), Is.EqualTo(125));
                             break;
                         case "CMDefibrillator":
                             Assert.That(SEntMan.GetComponent<BatteryComponent>(Child(restored, "cell_slot")).CurrentCharge, Is.EqualTo(330));

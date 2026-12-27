@@ -3,6 +3,7 @@ using Content.Server.Interaction;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
 using Content.Server.NPC.Systems;
+using Content.Shared._RMC14.Stealth;
 using Content.Shared._RMC14.Xenonids.Leap;
 using Content.Shared._RMC14.Xenonids.Projectile.Spit.Standard;
 using Content.Shared.Actions;
@@ -222,7 +223,9 @@ public sealed partial class PveRaidSystem
                 if (!Exists(marine) || !_mobs.IsAlive(marine) || Transform(marine).ParentUid != root)
                     continue;
                 var d = Vector2.DistanceSquared(here, Transform(marine).LocalPosition);
-                if (d >= distance || !hunter.InTerritory(Transform(marine).LocalPosition) ||
+                // Camouflage breaks visual tracking, not hearing or point-blank detection.
+                if (d >= distance || d > 2 * 2 && TryComp(marine, out EntityActiveInvisibleComponent? cloak) && cloak.Opacity < 0.15f ||
+                    !hunter.InTerritory(Transform(marine).LocalPosition) ||
                     !_interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque))
                     continue;
                 distance = d;

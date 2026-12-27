@@ -1,5 +1,9 @@
 using Content.Shared._RMC14.Weapons.Ranged.Flamer;
 using Content.Shared.Interaction.Events;
+using Content.Shared._RMC14.Marines.Skills.Pamphlets;
+using Content.Shared._RMC14.Rangefinder.Spotting;
+using Content.Shared.Actions.Components;
+using Content.Shared.Actions.Events;
 using Content.Shared.Inventory;
 using Content.Shared.Inventory.Events;
 using Content.Shared.Item.ItemToggle.Components;
@@ -17,6 +21,7 @@ public sealed partial class PveEquipmentSystem : EntitySystem
     public override void Initialize()
     {
         SubscribeLocalEvent<PveClassComponent, UseAttemptEvent>(OnUse);
+        SubscribeLocalEvent<ActionComponent, ActionAttemptEvent>(OnAction);
         SubscribeLocalEvent<PveClassComponent, WieldAttemptEvent>(OnWield);
         SubscribeLocalEvent<PveClassComponent, ShotAttemptedEvent>(OnShoot);
         SubscribeLocalEvent<Content.Shared.Weapons.Ranged.Components.GunComponent, ShotAttemptedEvent>(OnGunShoot);
@@ -31,7 +36,18 @@ public sealed partial class PveEquipmentSystem : EntitySystem
             PveClassEquipment.RequiredTraining(prototype.ID) is not { } required)
             return false;
 
-        if (user.Comp.Training != required)
+        if (user.Comp.Training.Class == PveClass.Rifleman)
+        {
+            if (prototype.ID is "CMArmorM45" or "CMArmorHelmetM45" or "CMBackpackSniper" or "CMGlassesM42ScoutSight" &&
+                HasComp<SpotterWhitelistComponent>(user))
+                return false;
+            if (prototype.ID is "RMCArmorM3TDemo" or "RMCArmorHelmetM3TDemo" or "RMCSatchelDemoSpec" or
+                "RMCRocket84mm" or "RMCRocket84mmAntiArmor" or "RMCRocket84mmWhitePhosphorus" &&
+                TryComp(user, out UsedSkillPamphletComponent? course) && course.JobTitle == "rmc-job-name-loader")
+                return false;
+        }
+
+        if (!PveClassEquipment.Qualifies(user.Comp.Training, prototype.ID, required))
         {
             var name = required.Name;
             _popup.PopupClient(Loc.GetString("rmc-pve-class-required", ("class", name)), user.Owner, user.Owner);
@@ -80,8 +96,15 @@ public sealed partial class PveEquipmentSystem : EntitySystem
 
     private void OnEquip(Entity<PveClassComponent> user, ref IsEquippingTargetAttemptEvent args)
     {
-        if (args.SlotFlags.HasFlag(SlotFlags.EYES) && Denied(user, args.Equipment))
+        if (!args.SlotFlags.HasFlag(SlotFlags.POCKET) && Denied(user, args.Equipment))
             args.Cancel();
+    }
+
+    private void OnAction(Entity<ActionComponent> action, ref ActionAttemptEvent args)
+    {
+        if (TryComp(args.User, out PveClassComponent? role) && Transform(action).ParentUid is { Valid: true } item &&
+            Denied((args.User, role), item))
+            args.Cancelled = true;
     }
 
     private void OnActivate(Entity<ItemToggleComponent> item, ref ItemToggleActivateAttemptEvent args)

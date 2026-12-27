@@ -744,7 +744,7 @@ public sealed partial class PveStashSystem : EntitySystem
             var valid = slot.ID switch
             {
                 "gun_magazine" when model is Weapon.M34 or Weapon.M34T =>
-                    (proto == "RMCTankFlamer" || model == Weapon.M34T && proto == "RMCTankFlamerLarge") && LooseItem(item),
+                    (proto == "RMCTankFlamer" || model == Weapon.M34T && proto is ("RMCTankFlamerLarge" or "RMCTankFlamerLargeB" or "RMCTankFlamerLargeX")) && LooseItem(item),
                 "gun_magazine" => Magazine(item, proto, model),
                 // A reload can leave a different round in the chamber.
                 "rmc_gun_chamber" => SafeRound(item) && Loads.Any(load => load.Model == model && load.Cartridge == proto),
@@ -848,6 +848,12 @@ public sealed partial class PveStashSystem : EntitySystem
                 return ValidFuel(item, "Welder", "WeldingFuel", 80);
             case "RMCWeaponFlamerSpec":
                 return Firearm(item, Weapon.M34T);
+            case "RMCTankFlamerLargeB":
+                return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmB", 250);
+            case "RMCTankFlamerLargeX":
+                return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmX", 250);
+            case "CMFireExtinguisher" or "CMFireExtinguisherPortable":
+                return ValidFuel(item, "spray", "Water", proto == "CMFireExtinguisher" ? 50 : 30);
             case "RMCTankFlamerLarge":
                 return ValidFuel(item, "rmc_flamer_tank", "RMCNapalmUT", 250);
             case "CMGrenadeHighExplosive" or "CMGrenadeFrag":
@@ -872,6 +878,9 @@ public sealed partial class PveStashSystem : EntitySystem
             case "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft" or "CMHealthAnalyzer":
                 return ItemChildren(item) == 0;
         }
+        if (proto != null && OutfitIds.Contains(proto))
+            return OutfitItem(item, proto);
+
         if (proto is "RMCBoxBulletsRifle" or "RMCBoxBulletsRifleEmpty" or "RMCBoxBulletsRifleAP" or "RMCBoxBulletsRifleAPEmpty"
             or "RMCBoxBulletsRifleIncendiary" or "RMCBoxBulletsSMG" or "RMCBoxBulletsSMGEmpty" or "RMCBoxBulletsSMGAP"
             or "RMCBoxBulletsSMGAPEmpty" or "RMCBoxBulletsPistol" or "RMCBoxBulletsPistolEmpty" or "RMCBoxBulletsPistolAP" or "RMCBoxBulletsPistolAPEmpty")
