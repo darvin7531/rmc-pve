@@ -10,6 +10,8 @@ using Content.Shared._RMC14.Tracker.SquadLeader;
 using Content.Shared._RMCPvE;
 using Content.Shared.Actions;
 using Content.Shared.Alert;
+using Content.Shared.Mobs;
+using Content.Shared.Mobs.Systems;
 using Robust.Client.UserInterface;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Prototypes;
@@ -63,7 +65,12 @@ public sealed partial class PveStagingTest
             Assert.That(server.System<SkillsSystem>().GetSkill(member, Leadership), Is.Zero);
         }
 
-        await server.WaitAssertion(() => CheckSquad(pair, team));
+        EntityUid bystander = default;
+        await server.WaitAssertion(() =>
+        {
+            CheckSquad(pair, team);
+            bystander = entities.SpawnEntity("CMMobHuman", entities.GetComponent<TransformComponent>(team[1]).Coordinates);
+        });
         await client.WaitPost(() => client.System<ClientAlertsSystem>().AlertClicked(SquadAlert));
         await pair.RunTicksSync(6);
         await client.WaitAssertion(() =>
@@ -79,6 +86,8 @@ public sealed partial class PveStagingTest
         await server.WaitAssertion(() =>
         {
             Assert.That(entities.GetComponent<FocusOrderComponent>(team[1]).Received, Is.Not.Empty);
+            Assert.That(entities.HasComponent<FocusOrderComponent>(bystander), Is.False);
+            entities.DeleteEntity(bystander);
             var orders = entities.GetComponent<MarineOrdersComponent>(team[0]);
             var actions = server.System<SharedActionsSystem>();
             Assert.That(actions.ValidAction(actions.GetAction(orders.MoveActionEntity)!.Value), Is.False);
@@ -88,10 +97,13 @@ public sealed partial class PveStagingTest
             var successor = team[1];
             Assert.That(entities.GetComponent<PveClassComponent>(successor).Class, Is.EqualTo(PveClass.Engineer));
             Assert.That(server.System<SkillsSystem>().GetSkill(successor, Engineering), Is.EqualTo(3));
-            foreach (var member in team[2..])
-                Assert.That(raids.SquadOrder(member, ["leave"]), Is.True);
+            server.System<MobStateSystem>().ChangeMobState(successor, MobState.Dead);
             CheckSolo(successor);
             Assert.That(server.System<SkillsSystem>().GetSkill(successor, Engineering), Is.EqualTo(3));
+            CheckSquad(pair, team[2..]);
+            Assert.That(raids.SquadOrder(team[3], ["leave"]), Is.True);
+            CheckSolo(team[2]);
+            CheckSolo(team[3]);
         });
         await pair.RunTicksSync(6);
         await client.WaitAssertion(() =>

@@ -16,13 +16,18 @@ public sealed partial class SquadInfoWindow : DefaultWindow
 
     public void ShowParty(FireteamData roster)
     {
-        Title = Loc.GetString("pve-squad-title");
-        MinSize = new(350, 190);
-        SetSize = new(440, 240);
-        ChangeTrackerButton.Visible = false;
-        ObjectivesContainer.Visible = false;
-        SquadLeaderLabel.SetMessage(Loc.GetString("pve-squad-leader", ("leader", roster.SquadLeader ?? "")), Color.FromHex("#FFCA68"));
-        FireteamsLabel.SetMessage(Loc.GetString("pve-squad-members"));
+        if (ChangeTrackerButton.Visible)
+        {
+            Title = Loc.GetString("pve-squad-title");
+            MinSize = new(350, 190);
+            SetSize = new(440, 240);
+            ChangeTrackerButton.Visible = false;
+            ObjectivesContainer.Visible = false;
+            FireteamsLabel.SetMessage(Loc.GetString("pve-squad-members"));
+            RecenterWindow(new(0.5f, 0.5f));
+        }
+        SquadLeaderLabel.SetMessage(Loc.GetString("pve-squad-leader", ("leader", roster.SquadLeader ?? "")),
+            Color.FromHex("#FFCA68"));
         FireteamsContainer.RemoveAllChildren();
         foreach (var member in roster.Unassigned.Values)
         {

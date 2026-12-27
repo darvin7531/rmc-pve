@@ -746,6 +746,10 @@ public sealed partial class PveStashSystem : EntitySystem
                 "rmc-aslot-rail" when model == Weapon.M96S => proto == "RMCM96SIntegratedScope",
                 "rmc-aslot-rail" when model == Weapon.M83 => proto == "RMCAttachmentMagneticHarness",
                 "rmc-aslot-rail" when model == Weapon.M34T => proto is "RMCAttachmentMagneticHarness" or "RMCAttachmentRailFlashlight",
+                _ when model is Weapon.M5ATL or Weapon.M83 => false,
+                "rmc-aslot-underbarrel" when model == Weapon.M34T => proto == "RMCAttachmentUnderbarrelExtinguisherSpec",
+                "rmc-aslot-underbarrel" when model == Weapon.M96S => proto == "RMCAttachmentBipod",
+                _ when model is Weapon.M34T or Weapon.M96S => false,
                 "rmc-aslot-rail" => proto switch
                 {
                     "RMCAttachmentS5RedDotSight" or "RMCAttachmentS6ReflexSight" or "RMCAttachmentRailFlashlight" => true,
@@ -755,14 +759,16 @@ public sealed partial class PveStashSystem : EntitySystem
                     "RMCAttachmentS5MicroRedDotSight" => model is Weapon.M1984 or Weapon.M63,
                     _ => false,
                 },
+                "rmc-aslot-barrel" when model == Weapon.M4SPR => proto is "RMCAttachmentExtendedBarrel" or "RMCAttachmentSuppressor" or "RMCM5Bayonet",
                 "rmc-aslot-barrel" => proto switch
                 {
-                    "RMCAttachmentExtendedBarrel" or "RMCAttachmentBarrelCharger" => true,
+                    "RMCAttachmentExtendedBarrel" => model != Weapon.M54CE2,
+                    "RMCAttachmentBarrelCharger" => true,
                     "RMCAttachmentSuppressor" => model != Weapon.M42,
                     "RMCAttachmentRecoilCompensator" => model != Weapon.M54C,
                     "RMCAttachmentSuppressorCompact" => model is Weapon.M1984 or Weapon.M63,
                     "RMCAttachmentExtendedCompensator" => model is Weapon.M54C or Weapon.M63 or Weapon.M54CE2,
-                    "RMCM5Bayonet" => model is Weapon.M54C or Weapon.M42 or Weapon.M4SPR,
+                    "RMCM5Bayonet" => model is Weapon.M54C or Weapon.M42,
                     "RMCAttachmentShotgunChoke" => model == Weapon.M42,
                     _ => false,
                 },
@@ -771,14 +777,13 @@ public sealed partial class PveStashSystem : EntitySystem
                 "rmc-aslot-stock" when model == Weapon.M63 => proto is "RMCAttachmentM63StockCollapsible" or "RMCAttachmentM63Stock" or "RMCAttachmentM63ArmBrace",
                 "rmc-aslot-stock" when model == Weapon.M42 => proto == (MetaData(gun).EntityPrototype?.ID == "WeaponShotgunM42A1"
                     ? "RMCAttachmentM42A1WoodenStock" : "RMCAttachmentM42A2CollapsibleStock"),
-                "rmc-aslot-underbarrel" when model == Weapon.M34T => proto == "RMCAttachmentUnderbarrelExtinguisherSpec",
-                "rmc-aslot-underbarrel" when model == Weapon.M96S => proto == "RMCAttachmentBipod",
                 "rmc-aslot-underbarrel" => proto switch
                 {
-                    "RMCAttachmentLaserSight" => model != Weapon.M42,
+                    "RMCAttachmentLaserSight" => model is not (Weapon.M42 or Weapon.M54CE2),
                     "RMCAttachmentBurstFireAssembly" => model is Weapon.M1984 or Weapon.M54CE2,
+                    "RMCAttachmentGyroscopicStabilizer" => model is Weapon.M54C or Weapon.M63 or Weapon.M42,
                     "RMCAttachmentVerticalGrip" or "RMCAttachmentAngledGrip" or "RMCAttachmentUnderbarrelExtinguisher"
-                        or "RMCAttachmentGyroscopicStabilizer" or "RMCAttachmentFlashlightGrip" => model != Weapon.M1984,
+                        or "RMCAttachmentFlashlightGrip" => model != Weapon.M1984,
                     "RMCAttachmentU1GrenadeLauncher" or "RMCAttachmentMiniFlamethrower" => model == Weapon.M54C,
                     "RMCAttachmentU7UnderbarrelShotgun" => model is Weapon.M54C or Weapon.M4SPR,
                     "RMCAttachmentBipod" => model is Weapon.M54C or Weapon.M4SPR or Weapon.M54CE2,

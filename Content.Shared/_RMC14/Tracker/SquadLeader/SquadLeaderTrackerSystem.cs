@@ -111,16 +111,21 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
     {
         var leader = members[0];
         var roster = new FireteamData { SquadLeader = Name(leader), SquadLeaderId = GetNetEntity(leader) };
+        var position = _transform.GetMapCoordinates(leader);
         foreach (var member in members)
         {
             var id = GetNetEntity(member);
             roster.Unassigned[id] = new SquadLeaderTrackerMarine(id, null, Name(member), null);
+        }
+
+        foreach (var member in members)
+        {
             var tracker = EnsureComp<SquadLeaderTrackerComponent>(member);
             tracker.Mode = SquadLeaderMode;
             tracker.Target = leader;
             tracker.Fireteams = roster;
             Dirty(member, tracker);
-            UpdateDirection((member, tracker), _transform.GetMapCoordinates(leader));
+            UpdateDirection((member, tracker), position);
         }
     }
 
@@ -153,6 +158,9 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private void OnMapInit(Entity<SquadLeaderTrackerComponent> ent, ref MapInitEvent args)
     {
+        if (HasComp<PveClassComponent>(ent))
+            return;
+
         UpdateDirection(ent);
         if (!_squad.TryGetMemberSquad(ent.Owner, out var squad))
             return;
@@ -180,7 +188,7 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
             return;
 
         Dictionary<SquadObjectiveType, string> objectives = new();
-        if (_squadMemberQuery.TryComp(ent, out var squadMember) &&
+        if (!HasComp<PveClassComponent>(ent) && _squadMemberQuery.TryComp(ent, out var squadMember) &&
             squadMember.Squad != null &&
             TryComp(squadMember.Squad.Value, out SquadTeamComponent? squadTeam))
         {
@@ -397,7 +405,7 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private bool CanChangeFireteamMember(EntityUid user, EntityUid target, bool add)
     {
-        if (!HasComp<SquadLeaderComponent>(user))
+        if (!HasComp<SquadLeaderComponent>(user) || HasComp<PveClassComponent>(user))
             return false;
 
         if (!_squad.AreInSameSquad(user, target))

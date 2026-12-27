@@ -76,9 +76,9 @@ public sealed partial class PveEquipmentSystem : EntitySystem
             args.Cancelled = true;
     }
 
-    private void OnTool(Entity<ToolComponent> item, ref ToolUseAttemptEvent args)
+    private void OnTool(EntityUid item, ToolComponent component, ToolUseAttemptEvent args)
     {
-        if (TryComp(args.User, out PveClassComponent? role) && Denied((args.User, role), item.Owner))
+        if (TryComp(args.User, out PveClassComponent? role) && Denied((args.User, role), item))
             args.Cancel();
     }
 }

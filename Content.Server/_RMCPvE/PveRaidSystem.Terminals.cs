@@ -209,7 +209,7 @@ public sealed partial class PveRaidSystem
         PveClassEquipment.RequiredClass(prototype) is not { } required ||
         TryComp(user, out PveClassComponent? assigned) && assigned.Class == required;
 
-    private bool Buy(EntityUid user, PveService service, string prototype)
+    internal bool Buy(EntityUid user, PveService service, string prototype)
     {
         var offer = Supplies[service].FirstOrDefault(s => s.Id == prototype);
         if (offer.Id == null || !CanBuy(user, offer.Id))

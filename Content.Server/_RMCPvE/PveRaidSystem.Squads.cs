@@ -55,6 +55,9 @@ public sealed partial class PveRaidSystem
                 QueueDel(orders.FocusActionEntity);
             }
         }
+        RemComp<FocusOrderComponent>(member);
+        RemComp<MoveOrderComponent>(member);
+        RemComp<HoldOrderComponent>(member);
         _ui.CloseUi(member, SquadLeaderTrackerUI.Key);
         RemComp<SquadLeaderTrackerComponent>(member);
         RemComp<PvePartyComponent>(member);
@@ -78,9 +81,9 @@ public sealed partial class PveRaidSystem
             party.Leader = leader;
             Dirty(member, party);
         }
-        EnsureComp<SquadLeaderComponent>(leader);
+        if (!EnsureComp<SquadLeaderComponent>(leader, out _))
+            _skills.SetSkill(leader, Leadership, 1);
         EnsureComp<MarineOrdersComponent>(leader);
-        _skills.SetSkill(leader, Leadership, 1);
         _trackers.TrackParty(squad.Members);
     }
 
@@ -161,7 +164,7 @@ public sealed partial class PveRaidSystem
         while (_containers.TryGetContainingContainer(uid, out var container))
             uid = container.Owner;
 
-        if (_squads.TryGetValue(uid, out var squad) && squad.Ready.Remove(uid))
+        if (_squads.TryGetValue(uid, out var squad) && !squad.Deployed && squad.Ready.Remove(uid))
             Status(squad);
     }
 

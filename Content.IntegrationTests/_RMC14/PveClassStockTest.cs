@@ -27,6 +27,34 @@ public sealed class PveClassStockTest : InteractionTest
     protected override string PlayerPrototype => "MobHuman";
 
     [Test]
+    public async Task PurchaseUsesAssignedClassBeforeCharging()
+    {
+        var stash = Server.System<PveStashSystem>();
+        var shop = Server.System<PveRaidSystem>();
+        await Server.WaitAssertion(() =>
+        {
+            const string rifle = "RMCWeaponRifleM54CE2";
+            var cash = SEntMan.SpawnEntity("RMCSpaceCash1000", SEntMan.GetCoordinates(PlayerCoords));
+            Assert.That(HandSys.TryPickup(SPlayer, cash), Is.True);
+            int Balance() => stash.Cash(SPlayer).Sum(c => c.Comp.Count);
+            Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.False);
+            var role = SEntMan.EnsureComponent<PveClassComponent>(SPlayer);
+            role.Class = PveClass.Scout;
+            SEntMan.Dirty(SPlayer, role);
+            Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.False);
+            Assert.That(Balance(), Is.EqualTo(1000));
+            Assert.That(HandSys.EnumerateHeld(SPlayer), Is.EquivalentTo(new[] { cash }));
+            role.Class = PveClass.Rifleman;
+            SEntMan.Dirty(SPlayer, role);
+            Assert.That(shop.Buy(SPlayer, PveService.Ammo, rifle), Is.False);
+            Assert.That(shop.Buy(SPlayer, PveService.Arms, rifle), Is.True);
+            Assert.That(Balance(), Is.EqualTo(100));
+            var issued = HandSys.EnumerateHeld(SPlayer).Single(item => item != cash);
+            Assert.That(SEntMan.GetComponent<MetaDataComponent>(issued).EntityPrototype?.ID, Is.EqualTo(rifle));
+        });
+    }
+
+    [Test]
     public async Task ClassStockSurvivesLockerWithoutRefills()
     {
         var stash = Server.System<PveStashSystem>();

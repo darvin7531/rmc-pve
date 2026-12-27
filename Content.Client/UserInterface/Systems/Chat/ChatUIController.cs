@@ -216,6 +216,7 @@ public sealed partial class ChatUIController : UIController
                _ent.TryGetComponent(headset, out RMCRadioFilterComponent? filter) &&
                filter.DisabledChannels.Contains(SharedChatSystem.PvePartyChannel);
     }
+
     private ChatSelectChannel PreferredChannel { get; set; } = ChatSelectChannel.OOC;
 
     private bool _colorBlindMode;
@@ -237,7 +238,7 @@ public sealed partial class ChatUIController : UIController
         _admin.AdminStatusUpdated += UpdateChannelPermissions;
         _staffHelpUI.MentorStatusUpdated += UpdateChannelPermissions;
         _player.LocalPlayerAttached += OnAttachedChanged;
-        _player.LocalPlayerDetached += OnAttachedChanged;
+        _player.LocalPlayerDetached += OnDetached;
         _state.OnStateChanged += StateChanged;
         _net.RegisterNetMessage<MsgChatMessage>(OnChatMessage);
         _net.RegisterNetMessage<MsgDeleteChatMessagesBy>(OnDeleteChatMessagesBy);
@@ -537,6 +538,21 @@ public sealed partial class ChatUIController : UIController
 
         if (suppressed)
             ClearSpeechBubbles();
+    }
+
+    private void OnDetached(EntityUid uid)
+    {
+        // The channel selector falls back to OOC on death. Don't carry a private draft over to it.
+        if (_ent.HasComponent<PveClassComponent>(uid))
+        {
+            foreach (var chat in _chats)
+            {
+                if (chat.SelectedChannel == ChatSelectChannel.Radio || SharedChatSystem.IsPveRadioInput(chat.ChatInput.Input.Text.TrimStart()))
+                    chat.ChatInput.Input.Clear();
+            }
+        }
+
+        OnAttachedChanged(uid);
     }
 
     private void OnAttachedChanged(EntityUid uid)
