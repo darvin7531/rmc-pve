@@ -96,6 +96,7 @@
   tool: PveFieldDriver
   product: PveFieldRecorder
   action: pve-field-recorder-action
+  task: pve-hint-recorder
   pending: pve-field-recorder-pending
   done: pve-field-recorder-done
 
@@ -112,6 +113,7 @@
   - 55.5, 21.5
   tool: PveFieldDriver
   action: pve-field-grid-action
+  task: pve-hint-grid
   pending: pve-field-grid-pending
   done: pve-field-grid-done
 
@@ -126,6 +128,7 @@
   - -52.5, 20.5
   tool: PveFieldTuner
   action: pve-field-uplink-action
+  task: pve-hint-uplink
   pending: pve-field-uplink-pending
   done: pve-field-uplink-done
 
@@ -139,6 +142,7 @@
   - 48.5, 26.5
   seconds: 120
   action: pve-field-air-action
+  task: pve-hint-air
   pending: pve-field-air-pending
   done: pve-field-air-done
 
@@ -156,6 +160,7 @@
   tool: PveFieldProbe
   product: PveFieldBud
   action: pve-field-plants-action
+  task: pve-hint-plants
   pending: pve-field-plants-pending
   done: pve-field-plants-done
 
@@ -165,6 +170,7 @@
   target: RMCPvERunner
   tool: PveFieldProbe
   product: PveFieldRunner
+  task: pve-hint-tissue
   pending: pve-field-samplerunner-pending
   done: pve-field-samplerunner-done
 
@@ -174,6 +180,7 @@
   target: RMCPvEDrone
   tool: PveFieldProbe
   product: PveFieldDrone
+  task: pve-hint-tissue
   pending: pve-field-sampledrone-pending
   done: pve-field-sampledrone-done
 
@@ -204,6 +211,7 @@
   - 103.5, -18.5
   tool: PveFieldPack
   action: pve-field-depot-action
+  task: pve-hint-depot
   pending: pve-field-depot-pending
   done: pve-field-depot-done
 
@@ -409,7 +417,7 @@
   scenario: Training
   quickStart: true
   name: pve-free-name
-  title: pve-free-name
+  title: pve-free-title
   briefing: cmd-pveraid-explore
   objectives: []
   reward: 0
@@ -417,7 +425,7 @@
 - type: pveQuest
   id: disk
   scenario: Training
-  name: pve-log-name
+  name: pve-training-name
   title: pve-training-title
   briefing: cmd-pveraid-disk
   objectives: [TrainingLog]
@@ -427,7 +435,7 @@
   id: ambush
   scenario: Ambush
   name: pve-ambush-name
-  title: pve-ambush-name
+  title: pve-ambush-title
   briefing: cmd-pveraid-ambush
   objectives: [TrainingLog]
   reward: 350

@@ -126,7 +126,8 @@ public sealed partial class PveRaidSystem
                     goal.Kind == PveObjectiveKind.Deliver && (goal.Tool == null || goal.Count != 1) ||
                     goal.Kind == PveObjectiveKind.Defend && (goal.Seconds < 1 || goal.Count != 1) ||
                     placed && (goal.Action is not { } act || !Loc.TryGetString(act, out _)) ||
-                    quest.Bonuses.ContainsKey(id) && (goal.Task is not { } task || !Loc.TryGetString(task, out _)) ||
+                    quest.Bonuses.ContainsKey(id) && goal.Task == null ||
+                    goal.Task is { } task && !Loc.TryGetString(task, out _) ||
                     !Loc.TryGetString(goal.Pending, out _) || !Loc.TryGetString(goal.Done, out _))
                     throw new InvalidOperationException($"Invalid or unreachable PvE objective {goal.ID} in {quest.ID}");
             }
@@ -261,7 +262,7 @@ public sealed partial class PveRaidSystem
             foreach (var goal in raid.Objectives)
             {
                 if (goal.Definition.Kind == PveObjectiveKind.Sample && goal.Items.Count == 0 && goal.Targets.Contains(hunter.Owner))
-                    _meta.SetEntityDescription(hunter.Owner, Loc.GetString(raid.Quest.Briefing));
+                    _meta.SetEntityDescription(hunter.Owner, Loc.GetString(goal.Definition.Task ?? raid.Quest.Briefing));
             }
         }
     }

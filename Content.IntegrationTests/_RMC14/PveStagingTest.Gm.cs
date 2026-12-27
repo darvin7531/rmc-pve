@@ -62,7 +62,7 @@ public sealed partial class PveStagingTest
         {
             var chat = ui.GetUIController<ChatUIController>();
             Assert.That(chat.History.Any(h => h.Msg.Message.Contains("Проверка связи 624")), Is.True);
-            Assert.That(chat.History.Any(h => h.Msg.Message.Contains("+$200 · Патруль уничтожен · 3/3")), Is.True);
+            Assert.That(chat.History.Any(h => h.Msg.Message.Contains("+$200 · Три бегуна убиты · 3/3")), Is.True);
         });
     }
 }

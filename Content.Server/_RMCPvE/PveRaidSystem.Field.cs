@@ -21,7 +21,7 @@ public sealed partial class PveRaidSystem
         goal.Targets.Add(uid);
         AddComp<PveFieldTargetComponent>(uid);
         _meta.SetEntityName(uid, Loc.GetString(goal.Definition.Action!.Value));
-        _meta.SetEntityDescription(uid, Loc.GetString(raid.Quest.Briefing));
+        _meta.SetEntityDescription(uid, Loc.GetString(goal.Definition.Task ?? raid.Quest.Briefing));
     }
 
     private void OnFieldHand(EntityUid uid, PveFieldTargetComponent component, InteractHandEvent args)
@@ -60,7 +60,7 @@ public sealed partial class PveRaidSystem
         }
         else if (goal.Tool != used)
         {
-            Notify([user], Loc.GetString(raid.Quest.Briefing));
+            Notify([user], Loc.GetString(def.Task ?? raid.Quest.Briefing));
             return true;
         }
 
