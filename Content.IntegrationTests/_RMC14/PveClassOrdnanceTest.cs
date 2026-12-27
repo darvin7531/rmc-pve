@@ -43,29 +43,44 @@ public sealed class PveClassOrdnanceTest : InteractionTest
         var guns = Server.System<SharedGunSystem>();
         var wield = Server.System<SharedWieldableSystem>();
         var containers = Server.System<SharedContainerSystem>();
+        EntityUid gun = default;
+        BallisticAmmoProviderComponent Feed() => SEntMan.GetComponent<BallisticAmmoProviderComponent>(
+            containers.GetContainer(gun, SharedGunSystem.MagazineSlot).ContainedEntities.Single());
+        List<EntityUid> Fire() => guns.AttemptShoot((gun, SEntMan.GetComponent<GunComponent>(gun)), SPlayer,
+            SEntMan.GetCoordinates(TargetCoords)) ?? [];
         await Server.WaitAssertion(() =>
         {
             Train(PveSpecialization.None);
             SEntMan.EnsureComponent<PveHubMapComponent>(MapData.MapUid);
-            var gun = SpawnItem(weapon);
+            gun = SpawnItem(weapon);
             var mag = containers.GetContainer(gun, SharedGunSystem.MagazineSlot).ContainedEntities.Single();
             Assert.That(Id(mag), Is.EqualTo(magazine));
-            var feed = SEntMan.GetComponent<BallisticAmmoProviderComponent>(mag);
-            Assert.That(feed.Count, Is.EqualTo(capacity));
+            Assert.That(Feed().Count, Is.EqualTo(capacity));
             Assert.That(HandSys.TryPickup(SPlayer, gun), Is.True);
-            var grip = SEntMan.GetComponent<WieldableComponent>(gun);
-            var component = SEntMan.GetComponent<GunComponent>(gun);
-            List<EntityUid> Fire() => guns.AttemptShoot((gun, component), SPlayer, SEntMan.GetCoordinates(TargetCoords)) ?? [];
             if (spec == PveSpecialization.Sniper)
+                Assert.That(wield.TryWield(gun, SEntMan.GetComponent<WieldableComponent>(gun), SPlayer), Is.False);
+        });
+        if (spec == PveSpecialization.Sniper)
+        {
+            // TryWield starts UseDelay even when WieldAttemptEvent denies the first user.
+            await Pair.RunSeconds(2);
+            await Server.WaitAssertion(() =>
             {
-                Assert.That(wield.TryWield(gun, grip, SPlayer), Is.False);
                 Train(spec);
                 SEntMan.EnsureComponent<SniperWhitelistComponent>(SPlayer);
-                Assert.That(wield.TryWield(gun, grip, SPlayer), Is.True);
+                Assert.That(wield.TryWield(gun, SEntMan.GetComponent<WieldableComponent>(gun), SPlayer), Is.True);
+            });
+            await Pair.RunSeconds(2); // XM43E1 takes 1.2 seconds to shoulder.
+            await Server.WaitAssertion(() =>
+            {
                 Assert.That(Fire(), Is.Empty);
-                Assert.That(feed.Count, Is.EqualTo(capacity));
+                Assert.That(Feed().Count, Is.EqualTo(capacity));
                 SEntMan.RemoveComponent<PveHubMapComponent>(MapData.MapUid);
-            }
+            });
+        }
+        await Server.WaitAssertion(() =>
+        {
+            var feed = Feed();
             var bullet = Fire().Single();
             Assert.That(Id(bullet), Is.EqualTo(projectile));
             Assert.That(feed.Count, Is.EqualTo(capacity - 1));

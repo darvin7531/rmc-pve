@@ -97,6 +97,11 @@ public sealed class PveClassOutfitTest : InteractionTest
                     var item = SEntMan.SpawnEntity(id, coords);
                     Assert.That(stash.Supported(item), Is.True, Describe(item));
                     Assert.That(shop.ResaleValue(item), Is.InRange(1, price - 1), id);
+                    var wearer = SEntMan.EnsureComponent<PveClassComponent>(SPlayer);
+                    wearer.Training = required ?? default;
+                    SEntMan.Dirty(SPlayer, wearer);
+                    Assert.That(HandSys.TryPickup(SPlayer, item), Is.True, id);
+                    Assert.That(stash.Supported(item), Is.True, Describe(item));
                     SEntMan.DeleteEntity(item);
                 }
             });

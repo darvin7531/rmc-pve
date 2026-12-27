@@ -48,7 +48,7 @@ public sealed partial class PveStashSystem
                     if (ItemChildren(child) != 0 || !HasComp<ActionComponent>(child) ||
                         id is not ("ActionToggleLight" or "RMCActionGhilliePreparePosition" or "RMCActionFireShield" or
                             "RMCActionToggleCloak" or "CMActionToggleScoutVision" or "RMCActionTelephoneScout" or
-                            "RMCActionSpotTarget" or "RMCActionBroiler" or "CMActionToggleScope"))
+                            "RMCActionSpotTarget" or "RMCActionBroiler" or "CMActionToggleScope" or "RMCActionCycleVisor"))
                         return false;
                     continue;
                 }

@@ -34,7 +34,7 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           counts = ET.parse('results/classes.trx').find('.//{*}Counters').attrib
-          assert int(counts['total']) >= 9 and counts['passed'] == counts['total'], counts
+          assert int(counts['total']) >= 21 and counts['passed'] == counts['total'], counts
           PY
       - name: Render LV-624 from the deployed map
         run: dotnet run --no-build -c DebugOpt --project Content.MapRenderer -- -f -o "$RUNNER_TEMP/sector" "$PWD/Resources/Maps/_RMCPvE/lv624.yml"
