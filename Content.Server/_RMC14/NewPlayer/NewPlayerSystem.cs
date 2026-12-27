@@ -1,4 +1,5 @@
 using Content.Server._RMC14.PlayTimeTracking;
+using Content.Server.GameTicking;
 using Content.Server.Players.PlayTimeTracking;
 using Content.Shared._RMC14.CCVar;
 using Content.Shared._RMC14.NewPlayer;
@@ -11,6 +12,7 @@ namespace Content.Server._RMC14.NewPlayer;
 
 public sealed partial class NewPlayerSystem : EntitySystem
 {
+    [Dependency] private GameTicker _ticker = default!;
     [Dependency] private SharedAppearanceSystem _appearance = default!;
     [Dependency] private IConfigurationManager _config = default!;
     [Dependency] private PlayTimeTrackingManager _playtimeManager = default!;
@@ -52,7 +54,7 @@ public sealed partial class NewPlayerSystem : EntitySystem
 
                 var jobInfo = job.NewToJobInfo;
                 var jobName = job.Name ?? string.Empty;
-                if (jobInfo != null)
+                if (jobInfo != null && _ticker.CurrentPreset?.ID != "RMCPvE")
                 {
                     var newToJobEvent = new NewToJobEvent(GetNetEntity(args.Mob), jobInfo, jobName);
                     RaiseNetworkEvent(newToJobEvent);

@@ -820,6 +820,8 @@ public sealed partial class PveStagingTest
             await pair.Client.WaitAssertion(() => Assert.That(windows.WindowRoot.Children
                 .OfType<Content.Client.LateJoin.LateJoinGui>().Any(w => w.IsOpen), Is.False));
         }
+        if (contract == "free")
+            await CheckWelcome(pair, late, Controls, Press);
         await server.WaitAssertion(() =>
         {
             var player = pair.Player!;
@@ -2245,6 +2247,7 @@ public sealed partial class PveStagingTest
                 else if (!casualties)
                     Assert.That(raids.TryReturn(team[2]), Is.True);
             });
+            EntityUid medicalCarrier = default;
             if (colony)
             {
                 var ship = operation.Alamo!.Value;
@@ -2271,7 +2274,7 @@ public sealed partial class PveStagingTest
                 });
                 await server.WaitPost(() =>
                 {
-                    transform.SetCoordinates(team[3], bay);
+                    medicalCarrier = BoardPatient(pair, ship, team, assault);
                     if (!assault)
                         transform.SetCoordinates(operation.Objectives.Single(g => g.Bonus == 0).Items.Single(), bay);
                 });
@@ -2279,7 +2282,8 @@ public sealed partial class PveStagingTest
                 await pair.Client.WaitAssertion(() =>
                 {
                     var labels = PanelLabels();
-                    Assert.That(labels, Does.Contain("В проходе 4 из 4"));
+                    Assert.That(labels, Does.Contain("На борту 4 из 4"));
+                    Assert.That(labels, Does.Contain(assault ? "В стазисе" : "На носилках"));
                     Assert.That(labels, Does.Contain(assault ? "Ядро уничтожено" : "Диск на борту"));
                     Assert.That(labels, Does.Contain(assault ? "$700 каждому" : "$350 каждому"));
                     Assert.That(labels, Does.Contain("+$150 · Журнал инженера не на борту"), "The other raid's original must not pay");
@@ -2326,6 +2330,14 @@ public sealed partial class PveStagingTest
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
                 Assert.That(server.EntMan.EntityExists(transitMap), Is.False);
                 Assert.That(server.EntMan.EntityExists(dropship), Is.False);
+                if (colony)
+                {
+                    var landed = server.EntMan.GetComponent<TransformComponent>(team[3]);
+                    Assert.That(Vector2.Distance(landed.LocalPosition, new Vector2(40.5f, 19.5f)), Is.LessThan(1.5f));
+                    Assert.That(server.EntMan.GetComponent<TransformComponent>(medicalCarrier).MapUid, Is.EqualTo(hubMap));
+                    Assert.That(server.EntMan.GetComponent<Content.Shared.Foldable.FoldableComponent>(medicalCarrier).IsFolded, Is.True);
+                    Assert.That(server.System<Content.Shared.Buckle.SharedBuckleSystem>().IsBuckled(team[3]), Is.False);
+                }
                 Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.Zero);
                 Assert.That(FindItems("CMFirstAidKitFilled", hubMap), Has.Length.EqualTo(kits));
                 foreach (var session in peers.Prepend(leader))
@@ -2672,22 +2684,43 @@ public sealed partial class PveStagingTest
                     BoardAtHub(user);
                 });
 
-                foreach (var finish in new[] { false, true })
+                var recruit = peers[1];
+                var novice = recruit.AttachedEntity!.Value;
+                var firstSweep = Guid.Empty;
+                foreach (var (mentoring, finish) in new[] { (false, false), (false, true), (true, false), (true, true) })
                 {
-                    EntityUid sector = default;
-                    await server.WaitPost(() =>
+                    if (mentoring && !finish)
                     {
-                        Assert.That(raids.SquadOrder(user, ["contract", "sweep"]), Is.True);
+                        await server.WaitAssertion(() => PrepareMentorSweep(pair, recruit, files));
+                        await Visit("PveBriefingTable");
+                        await pair.Client.WaitAssertion(() => Assert.That(PanelLabels(), Does.Contain("Зачистка   ·   $250")));
+                        await ClosePanels();
+                    }
+                    var commander = mentoring ? novice : user;
+                    EntityUid sector = default;
+                    await server.WaitAssertion(() =>
+                    {
+                        BoardAtHub(user);
+                        if (mentoring)
+                        {
+                            BoardAtHub(novice);
+                            Assert.That(raids.SquadOrder(novice, ["ready"]), Is.True);
+                        }
+                        else
+                            Assert.That(raids.SquadOrder(user, ["contract", "sweep"]), Is.True);
                         Assert.That(raids.SquadOrder(user, ["ready"]), Is.True);
-                        Assert.That(raids.TryDeploy(user, out sector), Is.True);
+                        Assert.That(raids.TryDeploy(commander, out sector), Is.True);
                     });
-                    await WaitForLanding((user, sector));
+                    if (mentoring)
+                        await WaitForLanding((user, sector), (novice, sector));
+                    else
+                        await WaitForLanding((user, sector));
                     var mission = server.EntMan.GetComponent<PveRaidMapComponent>(sector);
                     await server.WaitPost(() =>
                     {
                         var runners = FindItems("RMCPvERunner", sector);
                         Assert.That(mission.Objectives.Count(g => g.Bonus > 0), Is.EqualTo(2));
-                        Assert.That(runners, Has.Length.EqualTo(11));
+                        Assert.That(runners, Has.Length.EqualTo(mentoring ? 15 : 11));
                         var mobs = server.System<MobStateSystem>();
                         foreach (var runner in runners.Take(finish ? 3 : 2))
                             mobs.ChangeMobState(runner, MobState.Dead);
@@ -2703,6 +2736,8 @@ public sealed partial class PveStagingTest
                         Assert.That(mission.Objectives.Where(g => g.Bonus == 0).Select(g => g.Count), Is.EqualTo(new[] { finish ? 3 : 2, 1 }));
                         var cabin = new EntityCoordinates(mission.Alamo!.Value, 0.5f, -2.5f);
                         transform.SetCoordinates(user, cabin);
+                        if (mentoring)
+                            transform.SetCoordinates(novice, new EntityCoordinates(mission.Alamo.Value, 1.5f, -3.5f));
                         transform.SetCoordinates(FindItems("PveFieldJournal", sector).Single(), cabin);
                     });
                     await OpenPanel(FindItems("PveReturn", sector).Single());
@@ -2710,13 +2745,20 @@ public sealed partial class PveStagingTest
                     {
                         Assert.That(PanelLabels(), Does.Contain(finish ? "Патруль уничтожен · 3/3" : "Убито бегунов · 2/3"));
                         Assert.That(PanelLabels(), Does.Contain("Ядро уничтожено"));
-                        Assert.That(PanelLabels(), Does.Contain(finish ? "$1150 каждому" : "Без выплаты"));
+                        Assert.That(PanelLabels(), Does.Contain(!finish ? "Без выплаты" : mentoring ? "$250 вам" : "$1150 каждому"));
                         Click("Вернуться на Waypoint");
                     });
                     await pair.RunSeconds(7);
                     await server.WaitAssertion(() =>
                     {
                         Assert.That(mission.Payout, Is.EqualTo(finish ? 1150 : 0));
+                        if (mentoring)
+                        {
+                            CheckMentorSweep(pair, recruit, files, mission, firstSweep, finish);
+                            return;
+                        }
+                        if (finish)
+                            firstSweep = mission.ReserveId;
                         Assert.That(files.DirectoryEntries(directory).Count(), Is.EqualTo(finish ? 1 : 0));
                         Assert.That(raids.SquadOrder(user, ["contract", "sweep"]), Is.EqualTo(!finish));
                     });

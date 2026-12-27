@@ -13,6 +13,12 @@ using Robust.Shared.Prototypes;
 
 namespace Content.Server._RMCPvE;
 
+public sealed partial class PveRaidMapComponent
+{
+    // The party can change in flight, and settlement writes receipts before debriefing.
+    internal readonly HashSet<Guid> Mentors = new();
+}
+
 // Only original entities assigned by the sector loader or the patrol director can score.
 public sealed class PveObjectiveProgress(PveObjectivePrototype definition, int bonus)
 {
@@ -70,6 +76,8 @@ public sealed partial class PveRaidSystem
                 throw new InvalidOperationException($"Invalid PvE quest ID: {quest.ID}");
             if (quest.DispatchOnly && quest.Scenario != PveScenario.Colony)
                 throw new InvalidOperationException($"Invalid PvE dispatch: {quest.ID}");
+            if (quest.MentorReward < 0 || quest.MentorReward > 0 && (quest.Repeatable || quest.MentorReward >= quest.Reward))
+                throw new InvalidOperationException($"Invalid PvE mentor payment for {quest.ID}");
             if (quest.QuickStart && (quest.Scenario == PveScenario.Ambush || !quest.Repeatable || quest.DispatchOnly ||
                 quest.Requires.Count != 0 || quest.RequiresAny.Count != 0))
                 throw new InvalidOperationException($"Invalid quick start: {quest.ID}");
@@ -129,11 +137,17 @@ public sealed partial class PveRaidSystem
 
     private string? Locked(PveQuestPrototype quest, IEnumerable<EntityUid> members)
     {
+        var firstRun = false;
         foreach (var member in members)
         {
             var owner = Comp<ActorComponent>(member).PlayerSession.UserId.UserId;
             if (!quest.Repeatable && _stash.Completed(owner, quest.ID))
-                return Loc.GetString("pve-quest-completed");
+            {
+                if (quest.MentorReward == 0)
+                    return Loc.GetString("pve-quest-completed");
+            }
+            else
+                firstRun = true;
             if (quest.RequiresAny.Count > 0 && !quest.RequiresAny.Any(p => _stash.Completed(owner, p.Id)))
                 return Loc.GetString("pve-quest-required", ("quest", string.Join(" / ",
                     quest.RequiresAny.Select(p => Loc.GetString(_catalog.Index(p).Name)))));
@@ -143,24 +157,50 @@ public sealed partial class PveRaidSystem
                     return Loc.GetString("pve-quest-required", ("quest", Loc.GetString(_catalog.Index(prerequisite).Name)));
             }
         }
-        return null;
+        return firstRun ? null : Loc.GetString("pve-mentor-required", ("quest", Loc.GetString(quest.Name)));
     }
 
     private bool CanAccept(PveQuestPrototype quest, IEnumerable<EntityUid> members) =>
         (TrainingEnabled || quest.Scenario == PveScenario.Colony) && Published(quest) && Locked(quest, members) == null;
 
-    private PveQuestOffer[] Offers(IEnumerable<EntityUid> members) => _quests
-        .Where(q => q.Scenario == PveScenario.Colony && Published(q))
-        .Select(q => new PveQuestOffer(q.ID, Loc.GetString(q.Name), Loc.GetString(q.Title),
-            Loc.GetString(q.Briefing), q.Reward, Locked(q, members), Loc.GetString(q.Category), Loc.GetString(q.Risk),
-            BonusText(q))).ToArray();
+    private bool CanJoin(Squad squad, EntityUid candidate) =>
+        CanAccept(squad.Quest, squad.Members.Append(candidate));
 
-    private string BonusText(PveQuestPrototype quest) => string.Join("\n", quest.Bonuses.Select(b =>
-        $"+${b.Value} · {Loc.GetString(_catalog.Index(b.Key).Task!.Value)}"));
+    private bool IsMentor(PveQuestPrototype quest, Guid owner) =>
+        quest.MentorReward > 0 && _stash.Completed(owner, quest.ID);
+
+    internal static int PayoutFor(PveRaidMapComponent raid, Guid owner, int reward) =>
+        reward > 0 && raid.Mentors.Contains(owner) ? raid.Quest.MentorReward : reward;
+
+    private PveQuestOffer[] Offers(IEnumerable<EntityUid> members, Guid owner) => _quests
+        .Where(q => q.Scenario == PveScenario.Colony && Published(q))
+        .Select(q =>
+        {
+            var mentor = IsMentor(q, owner);
+            var brief = Loc.GetString(q.Briefing);
+            if (q.MentorReward > 0)
+                brief = Loc.GetString(mentor ? "pve-mentor-terms" : "pve-mentor-first", ("pay", $"${q.MentorReward}")) + "\n" + brief;
+            return new PveQuestOffer(q.ID, Loc.GetString(q.Name), Loc.GetString(q.Title), brief,
+                mentor ? q.MentorReward : q.Reward, Locked(q, members), Loc.GetString(q.Category), Loc.GetString(q.Risk),
+                mentor ? "" : BonusText(q, false));
+        }).ToArray();
+
+    private string BonusText(PveQuestPrototype quest, bool forSquad = true)
+    {
+        var goals = string.Join("\n", quest.Bonuses.Select(b => $"+${b.Value} · {Loc.GetString(_catalog.Index(b.Key).Task!.Value)}"));
+        return forSquad && quest.MentorReward > 0
+            ? Loc.GetString("pve-mentor-bonuses", ("pay", $"${quest.MentorReward}")) + "\n" + goals
+            : goals;
+    }
 
     private bool StartQuest(EntityUid root, PveRaidMapComponent raid, PveQuestPrototype quest)
     {
         raid.Quest = quest;
+        foreach (var account in raid.Accounts.Values)
+        {
+            if (IsMentor(quest, account.UserId))
+                raid.Mentors.Add(account.UserId);
+        }
         var tools = new Dictionary<EntProtoId, EntityUid>();
         foreach (var id in quest.Objectives.Concat(quest.Bonuses.Keys))
         {
@@ -244,10 +284,10 @@ public sealed partial class PveRaidSystem
         }
     }
 
-    private string ProgressText(PveObjectiveProgress goal, bool complete, int count)
+    private string ProgressText(PveObjectiveProgress goal, bool complete, int count, bool mentor = false)
     {
         var label = Loc.GetString(complete ? goal.Definition.Done : goal.Definition.Pending);
-        if (goal.Bonus > 0)
+        if (goal.Bonus > 0 && !mentor)
             label = $"+${goal.Bonus} · {label}";
         return goal.Definition.Count > 1 ? $"{label} · {count}/{goal.Definition.Count}" : label;
     }
@@ -277,14 +317,16 @@ public sealed partial class PveRaidSystem
         if (!Exists(item) || boarding == null && Transform(item).MapUid != raid.Transit)
             return false;
         var root = item;
-        while (!cargo.Contains(root) && _containers.TryGetContainingContainer(root, out var container))
+        while (!cargo.Contains(root) && !raid.Homes.ContainsKey(root) &&
+               _containers.TryGetContainingContainer(root, out var container))
             root = container.Owner;
-        return cargo.Contains(root) || raid.Homes.ContainsKey(root) && (boarding == null || InReturnAisle(root, boarding.Value));
+        return cargo.Contains(root) || raid.Homes.ContainsKey(root) &&
+            (boarding == null || InReturnAisle(root, boarding.Value) || MedicalStatus(root, boarding.Value) != null);
     }
 
     // Preview and settlement use the same manifest, including original item identities.
     private int Reward(PveRaidMapComponent raid, List<EntityUid> cargo, EntityUid? ship,
-        Action<string, string, string>? row = null)
+        Action<string, string, string>? row = null, bool mentor = false)
     {
         var total = raid.Quest.Reward;
         var success = raid.Objectives.Count > 0;
@@ -297,7 +339,7 @@ public sealed partial class PveRaidSystem
                 total += goal.Bonus;
             else if (goal.Bonus == 0)
                 success = false;
-            row?.Invoke(ProgressText(goal, done, count), "goal", done ? "done" : "");
+            row?.Invoke(ProgressText(goal, done, count, mentor), "goal", done ? "done" : "");
         }
         return success ? total : 0;
     }

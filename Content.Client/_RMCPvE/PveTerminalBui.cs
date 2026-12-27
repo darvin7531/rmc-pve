@@ -212,8 +212,9 @@ public sealed class PveTerminalWindow : DefaultWindow
             _details.SetScrollValue(default);
         _preview = offer.Id;
         _objective.SetMessage(offer.Title, Color.FromHex("#FFCA68"));
-        _risk.Text = $"Риск: {offer.Risk}   ·   ${offer.Reward} каждому";
+        _risk.Text = $"Риск: {offer.Risk}   ·   Ваша выплата: ${offer.Reward}";
         _orders.SetMessage(offer.Briefing);
+        _bonuses.Visible = offer.Bonuses.Length > 0;
         _bonuses.SetMessage($"Доплата при выполнении контракта\n{offer.Bonuses}", Color.FromHex("#92E0AB"));
         var active = _panel!.Contract == offer.Id;
         _accept.Disabled = offer.Locked != null || active || !_panel.CanPlan;
@@ -487,7 +488,7 @@ public sealed class PveTerminalWindow : DefaultWindow
                     new BoxContainer
                     {
                         Margin = new Thickness(8, 6),
-                        Children = { state, Status(paid ? $"${goal[2]} каждому" : "Без выплаты", paid) },
+                        Children = { state, Status(paid ? goal[2] : "Без выплаты", paid) },
                     },
                 },
             });
@@ -505,11 +506,12 @@ public sealed class PveTerminalWindow : DefaultWindow
             var ready = members.Count(r => r[2] is "ready" or "ready-away");
             if (launch || returning)
             {
-                var aboard = members.Count(r => r[2] is "ready" or "waiting" or "aboard");
+                var aboard = members.Count(r => r[2] is "ready" or "waiting" or "aboard" or "stretcher" or "stasis");
                 var counts = new BoxContainer { Margin = new Thickness(8, 2), SeparationOverride = 30 };
                 if (launch)
                     counts.AddChild(Status($"Готовы {ready} из {members.Length}", ready == members.Length));
-                counts.AddChild(Status($"В проходе {aboard} из {members.Length}", aboard == members.Length));
+                var location = members.Any(r => r[2] is "stretcher" or "stasis") ? "На борту" : "В проходе";
+                counts.AddChild(Status($"{location} {aboard} из {members.Length}", aboard == members.Length));
                 _manifest.AddChild(counts);
             }
             else
@@ -525,8 +527,15 @@ public sealed class PveTerminalWindow : DefaultWindow
             }
             if (launch || returning)
             {
-                var aboard = row[2] is "ready" or "waiting" or "aboard";
-                status.AddChild(Status(aboard ? "В проходе" : row[2] == "buckled" ? "Пристёгнут" : "Вне прохода", aboard, 118));
+                var aboard = row[2] is "ready" or "waiting" or "aboard" or "stretcher" or "stasis";
+                var position = row[2] switch
+                {
+                    "stretcher" => Loc.GetString("pve-evac-stretcher"),
+                    "stasis" => Loc.GetString("pve-evac-stasis"),
+                    "buckled" => "Пристёгнут",
+                    _ => aboard ? "В проходе" : "Вне прохода",
+                };
+                status.AddChild(Status(position, aboard, 118));
             }
             _choices.AddChild(Line(row[0], status, actionWidth: launch ? 214 : returning ? 118 : 88));
         }

@@ -226,21 +226,22 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (raid.Snapshots.Count != 0)
                     return true;
             }
-            var owners = raid.Accounts.Where(p => Exists(p.Key) && Transform(p.Key).MapUid == transit && !_mobs.IsDead(p.Key))
-                .Select(p => p.Value.UserId.ToString("N"));
+            var survivors = raid.Accounts.Where(p => Exists(p.Key) && Transform(p.Key).MapUid == transit && !_mobs.IsDead(p.Key))
+                .Select(p => p.Value.UserId).ToArray();
+            var owners = survivors.Select(owner => owner.ToString("N"));
             // Stage one ordinary cash stack per survivor under the same commit marker as cargo.
-            if (raid.Payout > 0)
+            foreach (var owner in survivors)
             {
-                var cash = _stacks.Spawn(raid.Payout, "Dollar", new EntityCoordinates(transit, 0, 0));
+                var pay = PveRaidSystem.PayoutFor(raid, owner, raid.Payout);
+                if (pay == 0)
+                    continue;
+                var cash = _stacks.Spawn(pay, "Dollar", new EntityCoordinates(transit, 0, 0));
                 try
                 {
-                    foreach (var owner in owners)
-                    {
-                        if (!Save(cash, directory / $"{owner}.{id:N}.sav"))
-                            return false;
-                        // Both files become recoverable only when the delivery marker commits.
-                        Files.WriteAllText(directory / $"{owner}.{raid.Quest.ID}.dat", id.ToString("N"));
-                    }
+                    if (!Save(cash, directory / $"{owner:N}.{id:N}.sav"))
+                        return false;
+                    if (!raid.Mentors.Contains(owner))
+                        Files.WriteAllText(directory / $"{owner:N}.{raid.Quest.ID}.dat", id.ToString("N"));
                 }
                 finally
                 {

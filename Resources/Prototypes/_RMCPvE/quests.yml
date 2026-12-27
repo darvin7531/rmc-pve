@@ -242,6 +242,7 @@
   briefing: pve-sweep-briefing
   requires: [lv624]
   repeatable: false
+  mentorReward: 250
   objectives: [RunnerPatrol, BroodCore]
   reward: 950
   bonuses: {EngineerLog: 200, Acid: 150}

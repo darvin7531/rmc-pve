@@ -50,6 +50,7 @@ public sealed partial class PveRaidMapComponent : Component
     public int Payout;
     public bool Unloading;
     public EntityUid? Alamo;
+    public EntityUid? Patient;
     public readonly List<EntityUid> HangarDoors = new();
     public EntityCoordinates Home;
     public EntityUid? Transit;
@@ -205,6 +206,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 continue;
 
             Spawn("PveReturn", new EntityCoordinates(ship, -0.5f, -2.5f));
+            Spawn("PveMedicalBerth", new EntityCoordinates(ship, MedicalBay));
             raid.Alamo = ship;
             foreach (var door in raid.HangarDoors)
                 _doors.StartOpening(door);
@@ -235,7 +237,9 @@ public sealed partial class PveRaidSystem : EntitySystem
             if (MetaData(child).EntityPrototype?.ID == "RMCDropshipStorageCompartment" &&
                 TryComp(child, out StorageComponent? locker))
                 cargo.AddRange(locker.Container.ContainedEntities);
-            else if (!xform.Anchored && HasComp<ItemComponent>(child) && InCabin(xform))
+            else if (!xform.Anchored && HasComp<ItemComponent>(child) && InCabin(xform) &&
+                     !(HasComp<Content.Shared.Foldable.DeployFoldableComponent>(child) &&
+                       TryComp(child, out Content.Shared.Foldable.FoldableComponent? fold) && !fold.IsFolded))
                 cargo.Add(child);
         }
     }
@@ -250,11 +254,22 @@ public sealed partial class PveRaidSystem : EntitySystem
 
         // A session visiting a ghost is not a disconnect. Check the original account.
         RefreshConnections(raid);
+        EntityUid? patient = null;
         foreach (var member in raid.Homes.Keys)
         {
-            if (MustWait(root, raid, member) && !InReturnAisle(member, ship))
+            if (!Exists(member) || InReturnAisle(member, ship))
+                continue;
+            if (MedicalStatus(member, ship) != null)
+            {
+                if (patient != null)
+                    return false;
+                patient = member;
+            }
+            else if (MustWait(root, raid, member))
                 return false;
         }
+        if (patient is { } admitted && !AdmitPatient(raid, admitted, ship))
+            return false;
 
         CloseRoster(root, raid, ship);
 
@@ -461,7 +476,16 @@ public sealed partial class PveRaidSystem : EntitySystem
             foreach (var (member, home) in raid.Homes)
             {
                 if (Exists(member) && Transform(member).MapUid == transit)
-                    _transform.SetCoordinates(member, home.IsValid(EntityManager) ? home : raid.Home);
+                {
+                    var destination = home.IsValid(EntityManager) ? home : raid.Home;
+                    if (member == raid.Patient && !_mobs.IsDead(member))
+                    {
+                        destination = new EntityCoordinates(raid.Home.EntityId, 40.5f, 19.5f);
+                        _medical.PerformRejuvenate(member);
+                        Notify(raid.Homes.Keys, Loc.GetString("pve-evac-admitted", ("name", Name(member))));
+                    }
+                    _transform.SetCoordinates(member, destination);
+                }
             }
 
             if (raid.Cargo.Exists(item => Exists(item) && Transform(item).MapUid == transit) || Occupied(transit))

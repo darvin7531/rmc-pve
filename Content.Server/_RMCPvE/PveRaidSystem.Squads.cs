@@ -125,20 +125,21 @@ public sealed partial class PveRaidSystem
         squad.Deployed = false;
         squad.Quest = !Published(raid.Quest) || raid.Payout > 0 && !raid.Quest.Repeatable ? QuickQuest : raid.Quest;
 
-        var outcome = raid.Objectives.Count == 0 ? Loc.GetString("cmd-pveraid-free") :
-            raid.Payout > 0 ? Loc.GetString("pve-quest-paid", ("quest", Loc.GetString(raid.Quest.Name)), ("pay", $"${raid.Payout}")) :
-            Loc.GetString("pve-quest-failed", ("quest", Loc.GetString(raid.Quest.Name)));
-        Notify(squad.Members, Loc.GetString("cmd-pveraid-report", ("count", squad.Members.Count),
-            ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", outcome)));
+        var title = Loc.GetString(raid.Quest.Name);
+        foreach (var member in squad.Members)
+        {
+            var account = raid.Accounts[member].UserId;
+            var pay = PayoutFor(raid, account, raid.Payout);
+            var outcome = raid.Objectives.Count == 0 ? Loc.GetString("cmd-pveraid-free") :
+                pay > 0 ? Loc.GetString(raid.Mentors.Contains(account) ? "pve-mentor-paid" : "pve-quest-paid",
+                    ("quest", title), ("pay", $"${pay}")) : Loc.GetString("pve-quest-failed", ("quest", title));
+            Notify([member], Loc.GetString("cmd-pveraid-report", ("count", squad.Members.Count),
+                ("total", raid.Accounts.Count), ("leader", Username(squad.Members[0])), ("result", outcome)));
+        }
     }
 
     private void InitializeSquads()
     {
-        SubscribeLocalEvent<PlayerSpawnCompleteEvent>(ev =>
-        {
-            if (HasComp<PveHubMapComponent>(Transform(ev.Mob).MapUid))
-                _chat.DispatchServerMessage(ev.Player, Loc.GetString("rmc-pve-waypoint"));
-        });
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ =>
         {
             _squads.Clear();
@@ -229,19 +230,22 @@ public sealed partial class PveRaidSystem
             case ["invite", var name]:
                 if (!_players.TryGetSessionByUsername(name, out var guest) || guest.AttachedEntity is not { } target ||
                     target == uid || _squads.ContainsKey(target) || !CanTravel(target) ||
-                    squad != null && !CanAccept(squad.Quest, [target]) ||
+                    squad != null && !CanJoin(squad, target) ||
                     Transform(target).MapUid != Transform(uid).MapUid ||
                     squad != null && (squad.Members[0] != uid || squad.Members.Count >= 4))
                     return false;
 
                 squad ??= _squads[uid] = new Squad(uid, QuickQuest);
                 squad.Invitations.Add(target);
-                _chat.DispatchServerMessage(guest, Loc.GetString("cmd-pveraid-invited", ("leader", Username(uid))));
+                _chat.DispatchServerMessage(guest, IsMentor(squad.Quest, guest.UserId.UserId)
+                    ? Loc.GetString("pve-mentor-invite", ("leader", Username(uid)), ("quest", Loc.GetString(squad.Quest.Name)),
+                        ("pay", $"${squad.Quest.MentorReward}"))
+                    : Loc.GetString("cmd-pveraid-invited", ("leader", Username(uid))));
                 break;
             case ["join", var leader] when squad == null:
                 if (!_players.TryGetSessionByUsername(leader, out var host) || host.AttachedEntity is not { } owner ||
                     !_squads.TryGetValue(owner, out squad) || squad.Members[0] != owner || squad.Members.Count >= 4 ||
-                    Transform(owner).MapUid != Transform(uid).MapUid || !CanAccept(squad.Quest, [uid]) ||
+                    Transform(owner).MapUid != Transform(uid).MapUid || !CanJoin(squad, uid) ||
                     !squad.Invitations.Remove(uid))
                     return false;
 

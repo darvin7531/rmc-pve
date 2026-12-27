@@ -119,6 +119,20 @@
     state: terminal
 
 - type: entity
+  id: PveMedicalBerth
+  name: Место для эвакуации раненого
+  description: Поставьте на крест носилки или стазисный мешок с бойцом вашего отряда. После посадки пациента примет медблок.
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: _RMC14/Structures/Wallmounts/semiotics.rsi
+    layers:
+    - state: medical
+      shader: unshaded
+
+- type: entity
   parent: PveTerminal
   id: PveReturn
   name: Аламо · возвращение

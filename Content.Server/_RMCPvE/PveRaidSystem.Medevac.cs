@@ -1,0 +1,52 @@
+using System.Numerics;
+using Content.Shared.Foldable;
+using Content.Shared.Storage.EntitySystems;
+using Robust.Shared.Map;
+
+namespace Content.Server._RMCPvE;
+
+public sealed partial class PveRaidSystem
+{
+    [Dependency] private readonly SharedEntityStorageSystem _patientStorage = default!;
+    [Dependency] private readonly FoldableSystem _folds = default!;
+
+    private static readonly Vector2 MedicalBay = new(1.5f, -2.5f);
+
+    // Only the original crew can occupy the marked berth. A chair, an open bag,
+    // a carried container or a stretcher on another grid is not a medical berth.
+    private string? MedicalStatus(EntityUid member, EntityUid ship)
+    {
+        var carrier = Transform(member).ParentUid;
+        if (carrier == ship || !TryComp(carrier, out FoldableComponent? fold) || fold.IsFolded ||
+            Transform(carrier).ParentUid != ship ||
+            Vector2.DistanceSquared(Transform(carrier).LocalPosition, MedicalBay) > 0.75f * 0.75f ||
+            _mobs.IsDead(member) || Abandoned(member))
+            return null;
+
+        return MetaData(carrier).EntityPrototype?.ID switch
+        {
+            "CMRollerBedSpawnFolded" when _buckle.IsBuckled(member) => "stretcher",
+            "CMStasisBagFolded" when _containers.TryGetContainer(carrier, "entity_storage", out var bag) &&
+                bag.ContainedEntities is [var patient] && patient == member => "stasis",
+            _ => null,
+        };
+    }
+
+    // Detach before the ordinary manifest is sealed: neither a patient nor their
+    // inventory may be serialized a second time as part of a cargo item.
+    private bool AdmitPatient(PveRaidMapComponent raid, EntityUid patient, EntityUid ship)
+    {
+        var carrier = Transform(patient).ParentUid;
+        if (_buckle.IsBuckled(patient))
+            _buckle.Unbuckle(patient, null);
+        else if (!_patientStorage.Remove(patient, carrier))
+            return false;
+
+        _transform.SetCoordinates(patient, new EntityCoordinates(ship, MedicalBay));
+        if (!_folds.TrySetFolded(carrier, Comp<FoldableComponent>(carrier), true))
+            return false;
+
+        raid.Patient = patient;
+        return true;
+    }
+}

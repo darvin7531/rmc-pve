@@ -392,25 +392,36 @@ public sealed partial class PveRaidSystem
                         return;
 
                     heading = Loc.GetString(flight.Quest.Title);
-                    brief = "Груз оставьте в шкафах или на полу прохода. Отстегните ремни.";
+                    brief = Loc.GetString("pve-evac-brief");
                     if (flight.Objectives.Count > 0)
                     {
                         var cargo = new List<EntityUid>();
                         CollectCargo(ship, cargo);
-                        var reward = Reward(flight, cargo, ship, Add);
-                        Add("Выплата", "objective", reward > 0 ? reward.ToString() : "");
+                        var account = flight.Accounts[user].UserId;
+                        var mentor = flight.Mentors.Contains(account);
+                        var reward = PayoutFor(flight, account, Reward(flight, cargo, ship, Add, mentor));
+                        var payee = flight.Mentors.Count > 0 ? "вам" : "каждому";
+                        Add(mentor ? "Наставничество" : "Выплата", "objective", reward > 0 ? $"${reward} {payee}" : "");
                     }
                     var waiting = false;
+                    var patients = 0;
                     foreach (var passenger in flight.Accounts.Keys)
                     {
-                        if (!MustWait(sector, flight, passenger))
+                        if (!Exists(passenger))
+                            continue;
+                        var medical = MedicalStatus(passenger, ship);
+                        if (medical == null && !MustWait(sector, flight, passenger))
                             continue;
                         var inAisle = InReturnAisle(passenger, ship);
-                        waiting |= !inAisle;
-                        var status = inAisle ? "aboard" : _buckle.IsBuckled(passenger) ? "buckled" : "away";
+                        if (medical != null)
+                            patients++;
+                        waiting |= !inAisle && medical == null;
+                        var status = medical ?? (inAisle ? "aboard" : _buckle.IsBuckled(passenger) ? "buckled" : "away");
                         Add(passenger == user ? $"{Name(passenger)}  ·  вы" : Name(passenger), "passenger", status);
                     }
-                    Add("Вернуться на Waypoint", waiting ? "" : "flight");
+                    if (patients > 1)
+                        brief = Loc.GetString("pve-evac-full");
+                    Add("Вернуться на Waypoint", waiting || patients > 1 ? "" : "flight");
                 }
                 if (action == "flight")
                 {
@@ -463,7 +474,7 @@ public sealed partial class PveRaidSystem
                 }
                 contract = squad?.Quest.ID;
                 if (!aboard)
-                    offers = Offers(squad?.Members ?? [user]);
+                    offers = Offers(squad?.Members ?? [user], actor.PlayerSession.UserId.UserId);
                 canPlan = !aboard && leader;
                 heading = !aboard && squad == null ? "Доступные операции" : Loc.GetString((squad?.Quest ?? QuickQuest).Title);
                 brief = (aboard, squad == null) switch
@@ -473,6 +484,11 @@ public sealed partial class PveRaidSystem
                     (false, true) => "Примите задание. Затем можно пригласить до трёх бойцов или вылететь одному.",
                     _ => "Подтвердите готовность и идите на север к корме «Аламо».",
                 };
+                var locked = squad == null ? null : Locked(squad.Quest, squad.Members);
+                if (locked != null)
+                    brief = locked;
+                else if (aboard && squad != null && IsMentor(squad.Quest, actor.PlayerSession.UserId.UserId))
+                    brief = Loc.GetString("pve-mentor-terms", ("pay", $"${squad.Quest.MentorReward}")) + " " + brief;
                 if (!aboard)
                 {
                     bool Protected(string slot) => _inventory.TryGetSlotEntity(user, slot, out var item) && HasComp<CMArmorComponent>(item);
@@ -495,7 +511,7 @@ public sealed partial class PveRaidSystem
                     var allReady = squad.Ready.SetEquals(squad.Members);
                     Add(ready ? "Снять готовность" : "Готов к высадке", ready ? "unready" : "ready");
                     if (leader && aboard)
-                        Add("Начать высадку", boarded && allReady ? "launch" : "");
+                        Add("Начать высадку", boarded && allReady && locked == null ? "launch" : "");
                     Add("Покинуть отряд", "leave");
                 }
                 foreach (var player in _players.Sessions)
@@ -507,17 +523,26 @@ public sealed partial class PveRaidSystem
                     {
                         if (leader && (squad != null ? squad.Members.Count < 4 : aboard))
                         {
-                            if (squad != null && !CanAccept(squad.Quest, [target]))
+                            if (squad != null && !CanJoin(squad, target))
                             {
                                 Add(player.Name, "ineligible");
                                 continue;
                             }
                             var sent = squad?.Invitations.Contains(target) == true;
-                            Add(player.Name, sent ? "invited" : "invite", player.Name);
+                            var candidate = squad != null && IsMentor(squad.Quest, player.UserId.UserId)
+                                ? $"{player.Name}  ·  {Loc.GetString("pve-mentor-role", ("pay", $"${squad.Quest.MentorReward}"))}"
+                                : player.Name;
+                            Add(candidate, sent ? "invited" : "invite", player.Name);
                         }
                     }
-                    else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user))
-                        Add($"{player.Name}  ·  {Loc.GetString(other.Quest.Title)}", "join", player.Name);
+                    else if (squad == null && other.Members[0] == target && other.Invitations.Contains(user) &&
+                             other.Members.Count < 4 && CanJoin(other, user))
+                    {
+                        var invitation = IsMentor(other.Quest, actor.PlayerSession.UserId.UserId)
+                            ? Loc.GetString("pve-mentor-role", ("pay", $"${other.Quest.MentorReward}"))
+                            : Loc.GetString(other.Quest.Title);
+                        Add($"{player.Name}  ·  {invitation}", "join", player.Name);
+                    }
                 }
                 if (aboard && squad == null)
                     Add($"Выбрать: {Loc.GetString(QuickQuest.Name)}", "contract", QuickQuest.ID);
