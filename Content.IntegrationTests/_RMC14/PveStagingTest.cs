@@ -1132,6 +1132,54 @@ public sealed partial class PveStagingTest
             {
                 var marines = peers.Select(p => p.AttachedEntity!.Value).Prepend(pair.Player!.AttachedEntity!.Value).ToArray();
                 await server.WaitAssertion(() => CheckClasses(pair, marines, [new(PveClass.Rifleman), ..classes]));
+                // Exercise the real shop window and search for each assigned specialty.
+                var buyer = marines[0];
+                var profile = server.EntMan.GetComponent<PveClassComponent>(buyer);
+                var original = profile.Training;
+                var originalPosition = server.EntMan.GetComponent<TransformComponent>(buyer).Coordinates;
+                void SetTraining(PveTraining chosen)
+                {
+                    profile.Training = chosen;
+                    server.EntMan.Dirty(buyer, profile);
+                }
+                try
+                {
+                    foreach (var chosen in classes.Where(c => c.Class == PveClass.Specialist))
+                    {
+                        await server.WaitPost(() => SetTraining(chosen));
+                        await Visit("PveArms", -2);
+                        await pair.Client.WaitAssertion(() => Click("Снаряжение"));
+                        await pair.RunTicksSync(3);
+                        await pair.Client.WaitAssertion(() =>
+                        {
+                            var controls = Controls(PanelWindow().Contents).ToArray();
+                            var tabs = controls.OfType<Button>().Where(b => b.VisibleInTree).ToArray();
+                            foreach (var spec in Enum.GetValues<PveSpecialization>().Where(s => s != PveSpecialization.None))
+                            {
+                                var caption = Loc.GetString($"rmc-pve-class-{spec}");
+                                Assert.That(tabs.Any(b => b.Text == caption), Is.EqualTo(spec == chosen.Specialization), caption);
+                                if (spec == chosen.Specialization)
+                                    Assert.That(tabs.Single(b => b.Text == caption).Pressed, Is.True);
+                            }
+                            var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
+                            var scout = chosen.Specialization == PveSpecialization.Scout;
+                            search.SetText(scout ? "CMArmorM45" : "RMCArmorM3Scout", invokeEvent: true);
+                            Assert.That(controls.OfType<EntityPrototypeView>().Any(c => c.VisibleInTree), Is.False);
+                            search.SetText("CMArmorM3Light", invokeEvent: true);
+                            Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(1));
+                        });
+                        await ClosePanels();
+                    }
+                }
+                finally
+                {
+                    await server.WaitPost(() =>
+                    {
+                        SetTraining(original);
+                        server.System<SharedTransformSystem>().SetCoordinates(buyer, originalPosition);
+                    });
+                    await pair.RunTicksSync(5);
+                }
             }
             if (contract == "disk")
                 await CheckPartyRadio(pair, peers);
@@ -1415,7 +1463,10 @@ public sealed partial class PveStagingTest
                 {
                     var controls = Controls(PanelWindow().Contents).ToArray();
                     var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
-                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(6));
+                    var pouches = PveRaidSystem.Supplies[PveService.Gear].Count(s => s.Category == "Подсумки" &&
+                        PveClassEquipment.RequiredTraining(s.Id) is null or { Class: PveClass.Rifleman });
+                    Assert.That(pouches, Is.GreaterThanOrEqualTo(12));
+                    Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(pouches));
                     search.SetText("RMCPouchShotgunLarge", invokeEvent: true);
                     Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(1));
                     search.SetText("", invokeEvent: true);

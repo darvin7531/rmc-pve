@@ -632,7 +632,7 @@ public sealed class PveTerminalWindow : DefaultWindow
 
         _tabs.RemoveAllChildren();
         if (!selected)
-            _category = categories.FirstOrDefault(c => c == "Оружие/Винтовки") ?? categories.FirstOrDefault();
+            _category = categories.FirstOrDefault();
         var group = new ButtonGroup();
         foreach (var category in categories)
         {

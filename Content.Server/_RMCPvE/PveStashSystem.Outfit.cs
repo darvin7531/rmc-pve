@@ -21,7 +21,7 @@ public sealed partial class PveStashSystem
         if (!TryComp(item, out ContainerManagerComponent? manager))
             return false;
 
-        // The two sealed assistant kits may contain empty gear, never another loaded bag.
+        // Only the factory assistant kits can contain other storage gear.
         var kit = proto is "RMCKitLoader" or "RMCKitSpotter";
         TryComp(item, out StorageComponent? storage);
         foreach (var slot in _containers.GetAllContainers(item, manager))
@@ -29,14 +29,26 @@ public sealed partial class PveStashSystem
             foreach (var child in slot.ContainedEntities)
             {
                 remaining--;
+                if (slot.ID == "solution@food")
+                {
+                    if (!_solutions.TryGetSolution(item, "food", out var source, out var fabric) ||
+                        source.Value.Owner != child || ItemChildren(child) != 0 || fabric.MaxVolume != 10 ||
+                        fabric.GetTotalPrototypeQuantity("Fiber") != fabric.Volume)
+                        return false;
+                    continue;
+                }
                 if (MetaData(child).EntityPrototype?.ID is not { } id)
                     return false;
+                if (slot.ID == "rmc_visor_one" && id == "RMCVisorSquadIntegrated" && ItemChildren(child) == 0 ||
+                    proto == "RMCArmorHelmetM3Scout" && slot.ID == "rmc_rotary_phone_telephone" &&
+                    id == "RMCTelephoneScout" && ItemChildren(child) == 0)
+                    continue;
                 if (slot.ID == ActionsContainerComponent.ContainerId)
                 {
                     if (ItemChildren(child) != 0 || !HasComp<ActionComponent>(child) ||
                         id is not ("ActionToggleLight" or "RMCActionGhilliePreparePosition" or "RMCActionFireShield" or
                             "RMCActionToggleCloak" or "CMActionToggleScoutVision" or "RMCActionTelephoneScout" or
-                            "RMCActionSpotTarget" or "RMCActionBroiler"))
+                            "RMCActionSpotTarget" or "RMCActionBroiler" or "CMActionToggleScope"))
                         return false;
                     continue;
                 }
@@ -61,7 +73,9 @@ public sealed partial class PveStashSystem
                 else if (proto is not ("RMCScabbardShotgun" or "RMCBeltHolsterSMG" or "RMCPouchPistol"))
                     return false;
 
-                if (OutfitIds.Contains(id) && HasComp<StorageComponent>(child) && (!kit || ItemChildren(child) != 0))
+                if (OutfitIds.Contains(id) && HasComp<StorageComponent>(child) &&
+                    (!kit || id is not ("CMBackpackSniper" or "RMCSatchelDemoSpec" or "CMArmorM45" or
+                        "RMCArmorM3TDemo" or "CMArmorHelmetM45" or "RMCArmorHelmetM3TDemo")))
                     return false;
                 if (!LooseItem(child))
                     return false;

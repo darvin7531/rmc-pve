@@ -20,6 +20,7 @@ public static partial class PveClassEquipment
         (PveService.Gear, "Гренадёр", "RMCArmorM3G4", 620, new PveTraining(PveClass.Specialist, PveSpecialization.Grenadier)),
         (PveService.Gear, "Гренадёр", "RMCArmorHelmetM3G4", 240, new PveTraining(PveClass.Specialist, PveSpecialization.Grenadier)),
         (PveService.Gear, "Гренадёр", "RMCHandsM3G4", 140, new PveTraining(PveClass.Specialist, PveSpecialization.Grenadier)),
+        (PveService.Gear, "Гренадёр", "RMCBeltGrenadeLargeFilled", 1980, new PveTraining(PveClass.Specialist, PveSpecialization.Grenadier)),
         (PveService.Gear, "Гренадёр", "RMCBeltGrenadeLarge", 220, new PveTraining(PveClass.Specialist, PveSpecialization.Grenadier)),
         (PveService.Gear, "Гренадёр", "RMCSatchelGrenadeSpec", 200, new PveTraining(PveClass.Specialist, PveSpecialization.Grenadier)),
         (PveService.Gear, "Подрывник", "RMCArmorM3TDemo", 520, new PveTraining(PveClass.Specialist, PveSpecialization.Demolitionist)),

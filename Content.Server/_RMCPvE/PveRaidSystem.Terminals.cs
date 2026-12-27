@@ -197,6 +197,8 @@ public sealed partial class PveRaidSystem
         var value = id == null ? 0 : Prices.GetValueOrDefault(id) / 2;
         if (id is "RMCKitLoader" or "RMCKitSpotter")
             value = 0; // A kit's contents are priced individually; its empty shell is not for resale.
+        else if (id == "RMCBeltGrenadeLargeFilled")
+            value = Prices["RMCBeltGrenadeLarge"] / 2;
         else if (id == "RMCBackpackBroiler")
             value -= (Prices["RMCTankFlamerLarge"] + Prices["RMCTankFlamerLargeB"] + Prices["RMCTankFlamerLargeX"]) / 2;
         else if (id is "CMFireExtinguisher" or "CMFireExtinguisherPortable" or "RMCTankFlamerLargeB" or "RMCTankFlamerLargeX")
@@ -270,6 +272,17 @@ public sealed partial class PveRaidSystem
 
     private static (string Category, string Id, int Price)[] Stock(PveService service) =>
         service == PveService.Arms ? Outfitter : Supplies[service];
+
+    // Filter before sending rows: hidden items must not produce tabs or search results.
+    internal IEnumerable<(string Category, string Id, int Price)> VisibleStock(EntityUid user, PveService service)
+    {
+        var offers = Stock(service).Where(entry => CanBuy(user, entry.Id));
+        // The client opens the first category of each department.
+        if (service != PveService.Arms || !TryComp(user, out PveClassComponent? assigned) ||
+            assigned.Training.Class != PveClass.Specialist)
+            return offers;
+        return offers.OrderByDescending(entry => PveClassEquipment.RequiredTraining(entry.Id) == assigned.Training);
+    }
 
     private bool CanBuy(EntityUid user, string prototype) =>
         PveClassEquipment.RequiredTraining(prototype) is not { } required ||
@@ -539,11 +552,8 @@ public sealed partial class PveRaidSystem
                     var label = _catalog.HasIndex<PveSalvagePrototype>(id) ? Name(offered) : Loc.GetString($"pve-stock-{id}");
                     Add($"Продать: {label} за ${worth}", "sell", SaleToken(offered, worth));
                 }
-                foreach (var (category, id, price) in Stock(service))
-                {
-                    if (CanBuy(user, id))
-                        rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance < price ? "" : full ? "full" : "issue", id, id, price.ToString(), category]);
-                }
+                foreach (var (category, id, price) in VisibleStock(user, service))
+                    rows.Add([_catalog.Index<EntityPrototype>(id).Name, balance < price ? "" : full ? "full" : "issue", id, id, price.ToString(), category]);
                 break;
         }
         _ui.ServerSendUiMessage(ent.Owner, PveTerminalKey.Main,

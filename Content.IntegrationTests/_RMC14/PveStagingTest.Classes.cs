@@ -44,6 +44,8 @@ public sealed partial class PveStagingTest
                      "RMCWeaponRifleM54CStripped", "RMCWeaponRifleM54CE2", "CMM96SSniperRifle", "WeaponRifleM4SPRCustom",
                      "WeaponLauncherM83", "RMCWeaponLauncherM5ATL", "RMCWeaponFlamerSpec", "CMDefibrillator",
                      "CMSurgicalLine", "RMCTacticalPrybar", "CMGauze10",
+                     "CMArmorM45", "RMCArmorHelmetM3Scout", "RMCBackpackScout", "RMCHandsM3G4",
+                     "RMCArmorM3TDemo", "RMCSatchelDemoSpec", "CMArmorM35", "RMCBackpackBroiler",
                  })
         {
             var item = entities.SpawnEntity(id, coords);

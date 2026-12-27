@@ -2,6 +2,8 @@ using Content.Shared._RMC14.Weapons.Ranged.Flamer;
 using Content.Shared.Interaction.Events;
 using Content.Shared._RMC14.Marines.Skills.Pamphlets;
 using Content.Shared._RMC14.Rangefinder.Spotting;
+using Content.Shared._RMC14.Stealth;
+using Content.Shared.Foldable;
 using Content.Shared.Actions.Components;
 using Content.Shared.Actions.Events;
 using Content.Shared.Inventory;
@@ -20,6 +22,7 @@ public sealed partial class PveEquipmentSystem : EntitySystem
 
     public override void Initialize()
     {
+        SubscribeLocalEvent<RMCPassiveStealthComponent, FoldAttemptEvent>(OnTarp);
         SubscribeLocalEvent<PveClassComponent, UseAttemptEvent>(OnUse);
         SubscribeLocalEvent<ActionComponent, ActionAttemptEvent>(OnAction);
         SubscribeLocalEvent<PveClassComponent, WieldAttemptEvent>(OnWield);
@@ -62,6 +65,13 @@ public sealed partial class PveEquipmentSystem : EntitySystem
 
         _popup.PopupClient(Loc.GetString("rmc-pve-field-only"), user.Owner, user.Owner);
         return true;
+    }
+
+    private void OnTarp(Entity<RMCPassiveStealthComponent> item, ref FoldAttemptEvent args)
+    {
+        if (HasComp<PveHubMapComponent>(Transform(item).MapUid) && args.Comp.IsFolded &&
+            MetaData(item).EntityPrototype?.ID == "RMCThermalTarpFolded")
+            args.Cancelled = true;
     }
 
     private void OnUse(Entity<PveClassComponent> user, ref UseAttemptEvent args)

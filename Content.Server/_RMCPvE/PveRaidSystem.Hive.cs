@@ -224,7 +224,8 @@ public sealed partial class PveRaidSystem
                     continue;
                 var d = Vector2.DistanceSquared(here, Transform(marine).LocalPosition);
                 // Camouflage breaks visual tracking, not hearing or point-blank detection.
-                if (d >= distance || d > 2 * 2 && TryComp(marine, out EntityActiveInvisibleComponent? cloak) && cloak.Opacity < 0.15f ||
+                if (d >= distance ||
+                    (d > 2 * 2 && TryComp(marine, out EntityActiveInvisibleComponent? cloak) && cloak.Opacity < 0.15f) ||
                     !hunter.InTerritory(Transform(marine).LocalPosition) ||
                     !_interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque))
                     continue;
