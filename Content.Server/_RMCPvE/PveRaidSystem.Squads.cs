@@ -156,7 +156,10 @@ public sealed partial class PveRaidSystem
     private void OnMarineState(Entity<PveClassComponent> marine, ref MobStateChangedEvent args)
     {
         if (args.NewMobState == MobState.Dead)
+        {
+            DropTag(marine);
             Leave(marine);
+        }
     }
 
     private void OnMarineTerminating(Entity<PveClassComponent> marine, ref EntityTerminatingEvent args) => Leave(marine);

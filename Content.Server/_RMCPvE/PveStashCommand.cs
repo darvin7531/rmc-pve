@@ -153,7 +153,7 @@ public sealed partial class PveStashSystem : EntitySystem
         }
     }
 
-    // Only items actually withdrawn from the stash are insured, never the free spawn loadout.
+    // Crash recovery snapshots are independent of paid item insurance.
     internal bool Reserve(PveRaidMapComponent raid)
     {
         try
@@ -212,7 +212,7 @@ public sealed partial class PveStashSystem : EntitySystem
                     raid.Snapshots.Enqueue((raid.Cargo[i], directory / $"{i}.yml"));
                 foreach (var (member, account) in raid.Accounts)
                 {
-                    if (!Exists(member) || Transform(member).MapUid != transit || _mobs.IsDead(member))
+                    if (raid.Transit == null || !Exists(member) || Transform(member).MapUid != transit || _mobs.IsDead(member))
                         continue;
                     foreach (var equipment in Equipment(member))
                         QueuePersonal(raid, equipment, account.UserId, directory);
@@ -226,13 +226,15 @@ public sealed partial class PveStashSystem : EntitySystem
                 if (raid.Snapshots.Count != 0)
                     return true;
             }
-            var survivors = raid.Accounts.Where(p => Exists(p.Key) && Transform(p.Key).MapUid == transit && !_mobs.IsDead(p.Key))
-                .Select(p => p.Value.UserId).ToArray();
-            var owners = survivors.Select(owner => owner.ToString("N"));
-            // Stage one ordinary cash stack per survivor under the same commit marker as cargo.
-            foreach (var owner in survivors)
+            var survivors = raid.Accounts.Where(p => raid.Transit != null && Exists(p.Key) &&
+                    Transform(p.Key).MapUid == transit && !_mobs.IsDead(p.Key))
+                .Select(p => p.Value.UserId).ToHashSet();
+            var owners = survivors.Union(raid.Compensation.Keys).ToArray();
+            // One committed stack per account. Recovery alone never grants quest credit.
+            foreach (var owner in owners)
             {
-                var pay = PveRaidSystem.PayoutFor(raid, owner, raid.Payout);
+                var reward = survivors.Contains(owner) ? PveRaidSystem.PayoutFor(raid, owner, raid.Payout) : 0;
+                var pay = reward + raid.Compensation.GetValueOrDefault(owner);
                 if (pay <= 0)
                     continue;
                 var cash = _stacks.Spawn(pay, "Dollar", new EntityCoordinates(transit, 0, 0));
@@ -240,7 +242,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 {
                     if (!Save(cash, directory / $"{owner:N}.{id:N}.sav"))
                         return false;
-                    if (!raid.Mentors.Contains(owner))
+                    if (reward > 0 && !raid.Mentors.Contains(owner))
                         Files.WriteAllText(directory / $"{owner:N}.{raid.Quest.ID}.dat", id.ToString("N"));
                 }
                 finally
@@ -253,7 +255,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 Settle(raid);
                 return true;
             }
-            Files.WriteAllText(directory / "manifest", $"{raid.Cargo.Count}\n{string.Join("\n", owners)}");
+            Files.WriteAllText(directory / "manifest", $"{raid.Cargo.Count}\n{string.Join("\n", owners.Select(owner => owner.ToString("N")))}");
 
             // One rename switches recovery from the pre-drop gear to the whole shipment.
             if (raid.Reserves.Count > 0)
@@ -898,7 +900,7 @@ public sealed partial class PveStashSystem : EntitySystem
                 return ItemChildren(item) == 1 && _containers.TryGetContainer(item, "cell_slot", out var slot) &&
                     slot.ContainedEntities is [var cell] && MetaData(cell).EntityPrototype?.ID == "RMCPowerCell" &&
                     ItemChildren(cell) == 0 && ValidBattery(cell) && TryComp(cell, out RiggableComponent? rig) && !rig.IsRigged;
-            case "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft":
+            case "PveCasualtyTag" or "RMCTacticalPrybar" or "CMSurgicalLine" or "CMSynthGraft":
                 return ItemChildren(item) == 0;
         }
         if (proto != null && PveClassEquipment.CorpsmanStock.Any(row => row.Id == proto))

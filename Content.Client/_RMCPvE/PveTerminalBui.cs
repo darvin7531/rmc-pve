@@ -579,6 +579,8 @@ public sealed class PveTerminalWindow : DefaultWindow
             button.HorizontalExpand = true;
             if (row[1] is "contract" or "launch" or "flight" or "ready" or "put" or "heal" or "submit" or "job")
                 button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+            if (row[1] == "insure")
+                button.ToolTip = Loc.GetString("pve-cover-terms");
             if (row[1] == "sell")
             {
                 button.Label.Visible = false;

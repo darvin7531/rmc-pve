@@ -574,6 +574,8 @@ public sealed partial class PveRaidSystem
                 else if (action == "issue")
                     result = Buy(user, service, value) ? $"Выдано: {Loc.GetString($"pve-stock-{value}")}" :
                         "Проверьте баланс и освободите руку.";
+                else if (action == "insure" && service == PveService.Arms)
+                    result = Loc.GetString(Insure(user, value) ? "pve-covered" : "pve-cover-failed");
                 else if (action == "sell")
                 {
                     var paid = Sell(user, service, value);
@@ -589,6 +591,12 @@ public sealed partial class PveRaidSystem
                 {
                     var id = MetaData(offered).EntityPrototype!.ID;
                     var label = _catalog.HasIndex<PveSalvagePrototype>(id) ? Name(offered) : Loc.GetString($"pve-stock-{id}");
+                    if (service == PveService.Arms && PolicyPrice(offered) is > 0 and var price)
+                        Add(Loc.GetString("pve-cover-offer", ("fee", $"${price / 10}"), ("pay", $"${price / 2}")),
+                            "insure", SaleToken(offered, price / 10));
+                    else if (TryComp(offered, out PvePolicyComponent? policy))
+                        Add(Loc.GetString(policy.Owner == actor.PlayerSession.UserId.UserId.ToString("N")
+                            ? "pve-covered" : "pve-cover-other"), "");
                     Add($"Продать: {label} за ${worth}", "sell", SaleToken(offered, worth));
                 }
                 foreach (var (category, id, price) in VisibleStock(user, service))

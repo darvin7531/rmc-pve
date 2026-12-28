@@ -1835,6 +1835,8 @@ public sealed partial class PveStagingTest
             {
                 await server.WaitPost(() =>
                 {
+                    if (assault)
+                        CoverGun(pair, solo);
                     BoardAtHub(solo);
                     Order(3, "contract", assault ? "lv624" : "hive");
                     Order(3, "ready");
@@ -2384,7 +2386,10 @@ public sealed partial class PveStagingTest
                     var personal = new ResPath($"/pve-stash/{session.UserId.UserId:N}");
                     var paid = (assault || recover) && session != peers[3] &&
                         (!casualties || session == leader || session == peers[0]);
-                    Assert.That(files.IsDir(personal) && files.DirectoryEntries(personal).Any(), Is.EqualTo(paid), session.Name);
+                    var wipeClaim = assault && session == peers[3];
+                    Assert.That(files.IsDir(personal) && files.DirectoryEntries(personal).Any(), Is.EqualTo(paid || wipeClaim), session.Name);
+                    if (wipeClaim)
+                        Assert.That(files.ReadAllText(personal / files.DirectoryEntries(personal).Single()), Does.Contain("count: 175"));
                     if (paid)
                         Assert.That(files.DirectoryEntries(personal).Single(), Does.EndWith(".yml"));
                     Assert.That(files.Exists(new ResPath($"/pve-quests/{session.UserId.UserId:N}/{contract}.dat")),
@@ -2733,6 +2738,8 @@ public sealed partial class PveStagingTest
                         await pair.RunTicksSync(10);
                         await Select(shop, "insure", $"{server.EntMan.GetNetEntity(gun)}:35");
                         Assert.That(server.System<PveStashSystem>().Cash(player).Sum(b => b.Comp.Count), Is.EqualTo(315));
+                        await ClosePanels();
+                        await RecoverCrew(pair, peers[0], gun, FindItems, WaitForLanding);
                     }
                     await ClosePanels();
                 }

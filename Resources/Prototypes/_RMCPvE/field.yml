@@ -11,6 +11,11 @@
     size: Tiny
 
 - type: entity
+  parent: PveFieldTag
+  id: PveCasualtyTag
+  name: mercenary dog tag
+
+- type: entity
   parent: BaseItem
   id: PveFieldJournal
   name: maintenance log

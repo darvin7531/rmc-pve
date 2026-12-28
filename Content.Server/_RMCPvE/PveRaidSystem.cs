@@ -50,6 +50,9 @@ public sealed partial class PveRaidMapComponent : Component
     public TimeSpan ForgetAt;
     public TimeSpan NextScan;
     public int Payout;
+    public readonly Dictionary<EntityUid, EntityUid> Tags = new();
+    public readonly List<(EntityUid Holder, EntityUid Item, int Cover)> Policies = new();
+    public readonly Dictionary<Guid, int> Compensation = new();
     public bool Unloading;
     public EntityUid? Alamo;
     public EntityUid? Patient;
@@ -152,6 +155,7 @@ public sealed partial class PveRaidSystem : EntitySystem
             Notify(members, Loc.GetString("cmd-pvestash-blocked"));
             return false;
         }
+        StartPolicies(state);
         if (colony || quest.Scenario == PveScenario.Ambush)
         {
             foreach (var landing in landings)
@@ -288,6 +292,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
         _transform.SetCoordinates(ship, new EntityCoordinates(transit, Vector2.Zero));
         RefreshParty(transit, raid);
+        RecoveryPay(raid, marine);
         _maps.SetPaused(transit, true);
         Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-flight"));
         return true;
@@ -428,8 +433,28 @@ public sealed partial class PveRaidSystem : EntitySystem
                         }
                         continue;
                     }
-                    _stash.Settle(raid);
                     CloseRoster(root, raid, null);
+                    RecoveryPay(raid, null);
+                    if (raid.Compensation.Count == 0)
+                        _stash.Settle(raid);
+                }
+                if (raid.Compensation.Count > 0 && !raid.Unloading)
+                {
+                    if (_timing.CurTime < raid.Arrival)
+                        continue;
+                    if (!_stash.SaveDelivery(raid, root))
+                    {
+                        raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
+                        continue;
+                    }
+                    raid.Unloading = true;
+                }
+                if (raid.Compensation.Count > 0 && raid.Unloading)
+                {
+                    if (!_stash.DeliverPay(raid.ReserveId))
+                        continue;
+                    _stash.FinishDelivery(raid.ReserveId);
+                    raid.Compensation.Clear();
                 }
                 if (Transform(root).ChildCount <= CleanupBatch)
                     (finished ??= new()).Add(root);
@@ -462,7 +487,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                 raid.Unloading = raid.Snapshots.Count == 0;
                 continue;
             }
-            if (raid.Payout > 0 && !_stash.DeliverPay(raid.ReserveId))
+            if ((raid.Payout > 0 || raid.Compensation.Count > 0) && !_stash.DeliverPay(raid.ReserveId))
             {
                 raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
                 Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-retry"));
@@ -500,6 +525,7 @@ public sealed partial class PveRaidSystem : EntitySystem
 
             _stash.FinishDelivery(raid.ReserveId);
             Debrief(raid);
+            raid.Compensation.Clear();
 
             raid.Transit = null;
             Del(transit);
