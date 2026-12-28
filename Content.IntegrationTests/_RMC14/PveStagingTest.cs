@@ -2342,6 +2342,7 @@ public sealed partial class PveStagingTest
                 await server.WaitAssertion(() =>
                 {
                     Assert.That(server.System<MobStateSystem>().IsDead(team[2]), Is.True);
+                    Assert.That(FindItems("PveCasualtyTag", root), Has.Length.EqualTo(1), "One physical tag per fallen squadmate");
                     Assert.That(raids.TryReturn(team[0]), Is.False);
                 });
                 var rejoined = await server.AddDummySession(peers[2].Name);
@@ -2706,6 +2707,33 @@ public sealed partial class PveStagingTest
                         Assert.That(hands.EnumerateHeld(player).Any(item =>
                             server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID == "WeaponSMGM63"), Is.True);
                     });
+                    if (contract == "hive")
+                    {
+                        var gun = hands.EnumerateHeld(player).Single(item =>
+                            server.EntMan.GetComponent<MetaDataComponent>(item).EntityPrototype?.ID == "WeaponSMGM63");
+                        await server.WaitAssertion(() =>
+                        {
+                            foreach (var hand in hands.EnumerateHands(player).ToArray())
+                            {
+                                hands.TrySetActiveHand(player, hand);
+                                if (hands.GetActiveItem(player) == gun)
+                                    break;
+                            }
+                            Assert.That(hands.GetActiveItem(player), Is.EqualTo(gun));
+                        });
+                        await pair.RunTicksSync(38);
+                        await pair.Client.WaitAssertion(() =>
+                        {
+                            var policy = Controls(PanelWindow().Contents).OfType<Button>().SingleOrDefault(button =>
+                                button.VisibleInTree && button.Text?.StartsWith("Застраховать") == true);
+                            Assert.That(policy, Is.Not.Null, "Insure the actual gun in the active hand before takeoff");
+                            Assert.That(policy!.Text, Does.Contain("$35").And.Contain("$175"));
+                            Press(policy);
+                        });
+                        await pair.RunTicksSync(10);
+                        await Select(shop, "insure", $"{server.EntMan.GetNetEntity(gun)}:35");
+                        Assert.That(server.System<PveStashSystem>().Cash(player).Sum(b => b.Comp.Count), Is.EqualTo(315));
+                    }
                     await ClosePanels();
                 }
             }
