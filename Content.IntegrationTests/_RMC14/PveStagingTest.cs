@@ -2167,6 +2167,8 @@ public sealed partial class PveStagingTest
                         }
                     }
                 });
+                if (assault)
+                    await CheckTactics(pair, root, team);
             }
             if (contract == "ambush")
             {
