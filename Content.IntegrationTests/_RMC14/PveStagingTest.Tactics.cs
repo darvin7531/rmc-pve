@@ -36,6 +36,8 @@ public sealed partial class PveStagingTest
                     (At(mob).Position - new System.Numerics.Vector2(22, -40)).LengthSquared() < 15 * 15)
                     Move(mob, 6, -40);
             }
+            server.System<Content.Server.NPC.Systems.NPCSteeringSystem>().Unregister(left);
+            server.System<Content.Server.NPC.Systems.NPCSteeringSystem>().Unregister(right);
             Move(left, 17, -41);
             Move(right, 17, -39);
             Move(team[2], 24, -40);
@@ -61,7 +63,9 @@ public sealed partial class PveStagingTest
             Assert.That(Route(left).Position.Y, Is.LessThan(-41));
             Assert.That(Route(right).Position.Y, Is.GreaterThan(-38));
         });
-        await pair.RunTicksSync(10);
+        // Steering first cancels the patrol velocity, then accelerates down each lane.
+        for (var i = 0; i < 10 && (At(left).Position.Y >= -40.8f || At(right).Position.Y <= -38.2f); i++)
+            await pair.RunTicksSync(4);
         await server.WaitAssertion(() =>
         {
             Assert.That(At(left).Position.Y, Is.LessThan(-40.5f));

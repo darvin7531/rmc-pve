@@ -2168,7 +2168,12 @@ public sealed partial class PveStagingTest
                     }
                 });
                 if (assault)
+                {
+                    await CheckResin(pair, root);
                     await CheckTactics(pair, root, team);
+                    await CheckAbduction(pair, root, team);
+                    TestContext.Out.WriteLine("PvE tactics: resin, pursuit, physical recovery and nest delivery passed");
+                }
             }
             if (contract == "ambush")
             {

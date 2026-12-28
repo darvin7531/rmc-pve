@@ -256,6 +256,7 @@ public sealed partial class PveRaidSystem
     {
         if (args.NewMobState != MobState.Dead)
             return;
+        ReleaseCaptive(hunter.Owner, hunter.Comp);
         Score(hunter.Owner);
         if (HasComp<PveFieldTargetComponent>(hunter) && TryComp(Transform(hunter).MapUid, out PveRaidMapComponent? raid))
         {

@@ -188,7 +188,10 @@ public sealed partial class PveRaidSystem
         foreach (var (mob, _, _) in raid.Patrols)
         {
             if (Exists(mob))
+            {
+                ReleaseCaptive(mob, Comp<PveHunterComponent>(mob));
                 Del(mob); // Includes pursuers that boarded the departing ship.
+            }
         }
         raid.Patrols.Clear();
     }
@@ -209,6 +212,7 @@ public sealed partial class PveRaidSystem
             {
                 if (Exists(mob))
                 {
+                    ReleaseCaptive(mob, Comp<PveHunterComponent>(mob));
                     RemComp<NPCMeleeCombatComponent>(mob);
                     _steering.Unregister(mob);
                 }
@@ -235,6 +239,11 @@ public sealed partial class PveRaidSystem
             }
             Vector2? threat = target is { } enemy ? Transform(enemy).LocalPosition : null;
             if (raid.Quest.Scenario == PveScenario.Colony && TryRetreat(root, mob, hunter, here, threat, now))
+            {
+                ReleaseCaptive(mob, hunter);
+                continue;
+            }
+            if (hunter.Caste == "RMCPvEHunter" && TryAbduct(root, raid, mob, hunter, here, now))
                 continue;
 
             if (target is not { } seen)
@@ -322,6 +331,8 @@ public sealed partial class PveRaidSystem
                 _steering.Register(mob, report).Range = 1.2f;
                 continue;
             }
+            if (hunter.Caste == "RMCPvEDrone" && TryRepairResin(root, raid, mob, hunter, here, now))
+                continue;
             if (Vector2.DistanceSquared(here, end) < 1)
             {
                 (start, end) = (end, start);
