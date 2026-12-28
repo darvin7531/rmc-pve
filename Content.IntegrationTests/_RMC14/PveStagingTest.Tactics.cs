@@ -28,10 +28,10 @@ public sealed partial class PveStagingTest
         var right = raid.Patrols[1].Mob;
         await server.WaitPost(() =>
         {
-            Move(left, 31, -41);
-            Move(right, 31, -39);
-            Move(team[2], 38, -40);
-            Move(team[3], 39, -40);
+            Move(left, 17, -41);
+            Move(right, 17, -39);
+            Move(team[2], 24, -40);
+            Move(team[3], 25, -40); // just outside both runners' eight-tile sight radius
             raid.NextScan = default;
         });
         await pair.RunTicksSync(3);
@@ -59,8 +59,9 @@ public sealed partial class PveStagingTest
             Move(team[2], 33, -41);
             Move(team[3], 42, -40);
             Move(guard, 67, 0);
-            Move(team[0], 67, 3);
+            Move(team[0], 67, -3);
             Move(left, 29, -41);
+            Move(right, 17, -39);
             damage.TryChangeDamage(left, new DamageSpecifier { DamageDict = { ["Blunt"] = 35 } }, ignoreResistances: true);
             raid.NextScan = default;
         });
@@ -74,7 +75,7 @@ public sealed partial class PveStagingTest
             Assert.That(Route(left).EntityId, Is.EqualTo(root));
             Assert.That(Route(left).Position.X, Is.LessThan(29.5f));
             Move(team[3], 36, -33); // behind the jungle wall
-            Move(team[0], 67, 1);
+            Move(team[0], 67, -1);
             raid.NextScan = default;
         });
         await pair.RunTicksSync(3);

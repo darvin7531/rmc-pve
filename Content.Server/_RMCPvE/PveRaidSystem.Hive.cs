@@ -221,7 +221,7 @@ public sealed partial class PveRaidSystem
             var hunter = Comp<PveHunterComponent>(mob);
             hunter.Aiming = false;
             hunter.Maneuvering = false;
-            var target = PickPrey(root, raid, mob, hunter, here, out var distance, out var visible);
+            var target = PickPrey(root, raid, mob, hunter, here, out var distance);
             if (TryComp(mob, out NPCSteeringComponent? steering) && steering.Status == SteeringStatus.NoPath)
                 _steering.Unregister(mob, steering);
 
@@ -253,7 +253,7 @@ public sealed partial class PveRaidSystem
                 continue;
             }
             if (hunter.Caste == "RMCPvERunner" && raid.Quest.Scenario == PveScenario.Colony &&
-                TryFlank(root, raid, mob, hunter, here, point, visible, now))
+                TryFlank(root, raid, mob, hunter, here, point, now))
                 continue;
             if (hunter.Caste == "RMCPvEHunter")
             {

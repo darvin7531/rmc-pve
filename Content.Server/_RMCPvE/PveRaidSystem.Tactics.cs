@@ -33,10 +33,10 @@ public sealed partial class PveRaidSystem
         _interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque);
 
     private EntityUid? PickPrey(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,
-        Vector2 here, out float distance, out int visible)
+        Vector2 here, out float distance)
     {
         distance = float.MaxValue;
-        visible = 0;
+        var visible = 0;
         EntityUid? nearest = null;
         // Score isolation only against squadmates this hunter can actually see.
         Span<EntityUid> candidates = stackalloc EntityUid[raid.Accounts.Count];
@@ -125,14 +125,14 @@ public sealed partial class PveRaidSystem
     }
 
     private bool TryFlank(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,
-        Vector2 here, Vector2 prey, int visible, TimeSpan now)
+        Vector2 here, Vector2 prey, TimeSpan now)
     {
         if (Vector2.DistanceSquared(here, prey) < 2.5f * 2.5f)
             return false;
         if (now < hunter.NextFlank)
             return now < hunter.DetourUntil && hunter.Detour is { } goal &&
                    Vector2.DistanceSquared(here, goal.Position) > 1 && MoveAside(mob, hunter, goal);
-        if (visible < 2 || !_blocker.CanMove(mob))
+        if (!_blocker.CanMove(mob))
             return false;
 
         foreach (var (ally, _, _) in raid.Patrols)
