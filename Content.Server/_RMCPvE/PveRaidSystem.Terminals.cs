@@ -396,10 +396,19 @@ public sealed partial class PveRaidSystem
 
                     heading = Loc.GetString(flight.Quest.Title);
                     brief = Loc.GetString("pve-evac-brief");
+                    var cargo = new List<EntityUid>();
+                    CollectCargo(ship, cargo);
+                    foreach (var (member, tag) in flight.Tags)
+                    {
+                        if (Exists(member) && !_mobs.IsDead(member))
+                            continue;
+                        if (Exists(member) && InReturnAisle(member, ship))
+                            Add(Loc.GetString("pve-body-aboard", ("name", Name(member)), ("pay", $"${BodyPay}")), "recovery");
+                        if (Aboard(tag, flight, cargo, ship))
+                            Add(Name(tag), "recovery");
+                    }
                     if (flight.Objectives.Count > 0)
                     {
-                        var cargo = new List<EntityUid>();
-                        CollectCargo(ship, cargo);
                         var account = flight.Accounts[user].UserId;
                         var mentor = flight.Mentors.Contains(account);
                         var reward = PayoutFor(flight, account, Reward(flight, cargo, ship, Add, mentor));

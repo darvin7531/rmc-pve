@@ -2741,7 +2741,8 @@ public sealed partial class PveStagingTest
                         await ClosePanels();
                         await RecoverCrew(pair, peers[0], gun, FindItems, WaitForLanding);
                     }
-                    await ClosePanels();
+                    else
+                        await ClosePanels();
                 }
             }
             if (contract == "lv624")

@@ -16,6 +16,7 @@ using Content.Shared.Storage;
 using Content.Shared.Maps;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Systems;
+using Content.Shared.Movement.Pulling.Components;
 using Content.Shared._RMC14.ParaDrop;
 using Content.Shared.Physics;
 using Robust.Shared.Containers;
@@ -367,6 +368,8 @@ public sealed partial class PveRaidSystem : EntitySystem
             var dead = !present || _mobs.IsDead(member);
             if (present && ship != null && Transform(member).GridUid == ship)
             {
+                if (dead && TryComp(member, out PullableComponent? tow))
+                    _pulling.TryStopPull(member, tow);
                 if (_buckle.IsBuckled(member))
                     _buckle.Unbuckle(member, null);
                 if (!InCabin(Transform(member)))
@@ -438,21 +441,17 @@ public sealed partial class PveRaidSystem : EntitySystem
                     if (raid.Compensation.Count == 0)
                         _stash.Settle(raid);
                 }
-                if (raid.Compensation.Count > 0 && !raid.Unloading)
+                // A wipe has no return flight, but the same durable pay marker covers its claims.
+                if (raid.Compensation.Count > 0)
                 {
                     if (_timing.CurTime < raid.Arrival)
                         continue;
-                    if (!_stash.SaveDelivery(raid, root))
+                    raid.Unloading = raid.Unloading || _stash.SaveDelivery(raid, root);
+                    if (!raid.Unloading || !_stash.DeliverPay(raid.ReserveId))
                     {
                         raid.Arrival = _timing.CurTime + TimeSpan.FromSeconds(5);
                         continue;
                     }
-                    raid.Unloading = true;
-                }
-                if (raid.Compensation.Count > 0 && raid.Unloading)
-                {
-                    if (!_stash.DeliverPay(raid.ReserveId))
-                        continue;
                     _stash.FinishDelivery(raid.ReserveId);
                     raid.Compensation.Clear();
                 }

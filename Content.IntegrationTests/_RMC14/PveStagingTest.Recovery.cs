@@ -8,6 +8,7 @@ using Content.Shared.Inventory;
 using Content.Shared.Mobs;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Stacks;
+using Content.Shared.Movement.Pulling.Systems;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -96,9 +97,13 @@ public sealed partial class PveStagingTest
         {
             var ship = raid.Alamo!.Value;
             xf.SetCoordinates(pilot, new EntityCoordinates(ship, 0.5f, -2.5f));
-            xf.SetCoordinates(casualty, new EntityCoordinates(ship, -0.5f, -3.5f));
+            xf.SetCoordinates(casualty, new EntityCoordinates(ship, 0.5f, -3.5f));
             xf.SetCoordinates(second, new EntityCoordinates(ship, 1.5f, -3.5f));
+            Assert.That(hands.TryDrop(pilot, bag), Is.True);
+            var pulls = server.System<PullingSystem>();
+            Assert.That(pulls.TryStartPull(pilot, casualty), Is.True);
             Assert.That(raids.TryReturn(pilot), Is.True);
+            Assert.That(pulls.IsPulled(casualty), Is.False, "A tow cannot follow the pilot through unloading");
             Assert.That(raids.TryReturn(pilot), Is.False);
         });
         for (var i = 0; i < 20 && em.EntityExists(map); i++)

@@ -568,6 +568,11 @@ public sealed class PveTerminalWindow : DefaultWindow
         {
             if (row[1] is "kit-item" or "confirm" or "kit-role" or "kit-complete")
                 continue;
+            if (row[1] == "recovery")
+            {
+                _choices.AddChild(Status(row[0], true));
+                continue;
+            }
             if (row[1] == "lead")
             {
                 var lead = new RichTextLabel { HorizontalExpand = true, Margin = new Thickness(8, 5) };
