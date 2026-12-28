@@ -100,6 +100,43 @@ for group in colony['entities'][1:]:
         x, y = map(float, tr['pos'].split(','))
         assert x % 1 == y % 1 == 0.5 and tr['parent'] == '1', tr
         placements.setdefault((int(x - 0.5), int(y - 0.5)), []).append(group['proto'])
+# Each secure room has one shutter, a continuous hull and one card outside all five hulls.
+rooms = {
+    'Armory': ((-43, -52, -35, -48), (-40, -52), ('CMWeaponPistolM1984Empty', 'CMMagazinePistolM1984', 'RMCAttachmentS5MicroRedDotSight')),
+    'Lab': ((27, 19, 32, 23), (28, 19), ('CMHealthAnalyzer', 'RMCDyloveneAutoInjector', 'RMCMaskRebreather')),
+    'Vault': ((-39, -6, -34, -2), (-35, -6), ('RMCBriefcase', 'RMCPouchDocumentSmall', 'RMCSpaceCash100')),
+    'Medical': ((-30, 14, -26, 19), (-28, 14), ('CMDefibrillator', 'CMTraumaKit10', 'CMBurnKit10')),
+    'Quarters': ((5, -59, 11, -54), (7, -54), ('RMCWatchLiaison', 'RMCDrinkAlcoholWhiskey', 'RMCBinoculars')),
+}
+secure = set()
+for room, ((left, bottom, right, top), door, contents) in rooms.items():
+    inside = set()
+    for x in range(left, right + 1):
+        for y in range(bottom, top + 1):
+            secure.add((x, y))
+            cell = placements.get((x, y), [])
+            if (x, y) == door:
+                assert cell == [f'Pve{room}Door'], (room, cell)
+            elif x in (left, right) or y in (bottom, top):
+                assert 'CMWallReinforcedHeavy' in cell, (room, x, y, cell)
+            else:
+                inside.update(cell)
+    assert set(contents) <= inside, (room, set(contents) - inside)
+# Count only bare tiles as walkable, so card access cannot depend on climbing furniture.
+reachable = {(8, 3)}
+pending = list(reachable)
+while pending:
+    x, y = pending.pop()
+    for pos in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+        if -64 < pos[0] < 111 and -64 < pos[1] < 31 and pos not in placements and pos not in reachable:
+            reachable.add(pos)
+            pending.append(pos)
+for room, (_, (x, y), _) in rooms.items():
+    card, = (pos for pos, items in placements.items() if f'Pve{room}Key' in items)
+    assert card not in secure and 'CMTable' in placements[card], (room, card)
+    side = 1 if room == 'Quarters' else -1
+    assert (x, y + side) in reachable and (x, y - side) not in placements, room
+    assert (card[0], card[1] + side) in reachable, (room, card)
 # The three solar arrays must be clear of equipment and loose cargo.
 arrays = {(x, y) for left, bottom in ((39, 23), (62, 21), (68, 21))
           for x in range(left, left + 3) for y in range(bottom, bottom + 5)}

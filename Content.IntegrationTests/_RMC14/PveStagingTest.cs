@@ -2171,6 +2171,7 @@ public sealed partial class PveStagingTest
                 });
                 if (assault)
                 {
+                    await CheckRooms(pair, root, team);
                     await CheckResin(pair, root);
                     await CheckTactics(pair, root, team);
                     await CheckAbduction(pair, root, team);

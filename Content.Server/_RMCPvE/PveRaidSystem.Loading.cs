@@ -137,6 +137,7 @@ public sealed partial class PveRaidSystem
             raid.Placement = -1;
             _tactical.ChartSector(root, "LV-624", new());
             SpawnSalvage(root);
+            PopulateRooms(root);
             StartPatrols(root, raid);
             return;
         }

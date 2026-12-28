@@ -88,6 +88,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Initialize()
     {
         InitializeSquads();
+        InitRooms();
         SubscribeLocalEvent<PveFieldTargetComponent, Content.Shared.Interaction.InteractHandEvent>(OnFieldHand);
         SubscribeLocalEvent<PveFieldTargetComponent, Content.Shared.Interaction.InteractUsingEvent>(OnFieldTool);
         SubscribeLocalEvent<PostGameMapLoad>(ReadTemplates);
