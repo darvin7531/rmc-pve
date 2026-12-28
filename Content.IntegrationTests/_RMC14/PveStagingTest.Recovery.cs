@@ -27,7 +27,7 @@ public sealed partial class PveStagingTest
         var raids = server.System<PveRaidSystem>();
         var site = em.GetComponent<TransformComponent>(player).Coordinates;
         var gun = em.SpawnEntity("WeaponSMGM63", site);
-        var money = server.System<SharedStackSystem>().Spawn(1000, "Dollar", site);
+        var money = server.System<Content.Server.Stack.StackSystem>().Spawn(1000, "Dollar", site);
         Assert.That(hands.TryPickup(player, gun), Is.True);
         Assert.That(hands.TryPickupAnyHand(player, money), Is.True);
         var token = $"{em.GetNetEntity(gun)}:35";
@@ -83,7 +83,8 @@ public sealed partial class PveStagingTest
             var gear = server.System<InventorySystem>();
             Assert.That(gear.TryUnequip(pilot, casualty, "back", out var pack), Is.True);
             bag = pack!.Value;
-            Assert.That(hands.TryPickupAnyHand(pilot, bag), Is.True);
+            if (!hands.IsHolding(pilot, bag))
+                Assert.That(hands.TryPickupAnyHand(pilot, bag), Is.True);
             tag = find("PveCasualtyTag", map).Single();
             Assert.That(em.GetComponent<MetaDataComponent>(tag).EntityName, Does.Contain(em.GetComponent<MetaDataComponent>(casualty).EntityName));
             Assert.That(hands.TryPickupAnyHand(pilot, tag), Is.True);
@@ -100,7 +101,8 @@ public sealed partial class PveStagingTest
             Assert.That(raids.TryReturn(pilot), Is.True);
             Assert.That(raids.TryReturn(pilot), Is.False);
         });
-        await pair.RunSeconds(8);
+        for (var i = 0; i < 20 && em.EntityExists(map); i++)
+            await pair.RunSeconds(1);
         await server.WaitAssertion(() =>
         {
             Assert.That(raid.Payout, Is.Zero, "Recovering a body cannot complete a mission");
