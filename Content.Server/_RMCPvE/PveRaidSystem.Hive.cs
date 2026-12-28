@@ -3,7 +3,6 @@ using Content.Server.Interaction;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
 using Content.Server.NPC.Systems;
-using Content.Shared._RMC14.Stealth;
 using Content.Shared._RMC14.Xenonids.Leap;
 using Content.Shared._RMC14.Xenonids.Projectile.Spit.Standard;
 using Content.Shared.Actions;
@@ -108,15 +107,19 @@ public sealed partial class PveRaidSystem
         }
         if (ambush)
             yield break;
-        yield return ("RMCPvEDrone", 54, -6, 54, 3);
+        yield return ("RMCPvEDrone", 62, -6, 62, -3);
         yield return ("RMCPvESpitter", 66, 3, 72, 3);
-        yield return ("RMCPvEDefender", 68, -7, 68, -4);
+        // Patrol starts for defenders are the doorways in the colony grid.
+        yield return ("RMCPvEDefender", 67, 0, 67, 0);
+        yield return ("RMCPvEHunter", 60, -15, 72, -15);
+        if (size >= 3)
+            yield return ("RMCPvEHunter", 61, -7, 61, -1);
         if (size >= 2)
             yield return ("RMCPvEDrone", 67, -15, 60, -15);
         if (size >= 3)
             yield return ("RMCPvESpitter", 71, -15, 67, -15);
         if (size >= 4)
-            yield return ("RMCPvEDefender", 73, -7, 73, -5);
+            yield return ("RMCPvEDefender", 67, -13, 67, -13);
 
         // Outer routes cover the new districts even for a solo sortie.
         yield return ("RMCPvERunner", -56, 3, -23, 3);
@@ -128,7 +131,7 @@ public sealed partial class PveRaidSystem
         yield return ("RMCPvERunner", 82, 16, 82, 2);
         yield return ("RMCPvERunner", 66, 17, 28, 17);
         yield return ("RMCPvEDrone", -57, -22, -46, -22);
-        yield return ("RMCPvEDefender", 96, 12, 96, 19);
+        yield return ("RMCPvEDefender", 96, 10, 96, 10);
         yield return ("RMCPvESpitter", 96, -33, 96, -24);
         yield return ("RMCPvEDrone", 46, -46, 46, -55);
         if (size >= 2)
@@ -140,13 +143,13 @@ public sealed partial class PveRaidSystem
         if (size >= 3)
         {
             yield return ("RMCPvERunner", -7, -48, -7, -58);
-            yield return ("RMCPvEDrone", 98, 3, 106, 3);
+            yield return ("RMCPvEDrone", 96, 13, 96, 19);
             yield return ("RMCPvESpitter", -45, -48, -45, -56);
         }
         if (size >= 4)
         {
-            yield return ("RMCPvEDefender", -51, -10, -51, -3);
-            yield return ("RMCPvEDefender", 66, -50, 66, -55);
+            yield return ("RMCPvEDefender", -51, 0, -51, 0);
+            yield return ("RMCPvEDefender", 66, -48, 66, -48);
         }
     }
 
@@ -171,7 +174,8 @@ public sealed partial class PveRaidSystem
             hunter.Ability = _actions.AddAction(mob, LeapAction);
         else if (HasComp<XenoSpitComponent>(mob))
             hunter.Ability = _actions.AddAction(mob, SpitAction);
-        if (caste != "RMCPvERunner")
+        hunter.Caste = caste;
+        if (caste is not ("RMCPvERunner" or "RMCPvEHunter"))
             hunter.Post = start;
         raid.Patrols.Add((mob, start, end));
         return mob;
@@ -216,32 +220,46 @@ public sealed partial class PveRaidSystem
             var here = _transform.GetWorldPosition(mob);
             var hunter = Comp<PveHunterComponent>(mob);
             hunter.Aiming = false;
-            EntityUid? target = null;
-            var distance = 8f * 8f;
-            foreach (var marine in raid.Accounts.Keys)
-            {
-                if (!Exists(marine) || !_mobs.IsAlive(marine) || Transform(marine).ParentUid != root)
-                    continue;
-                var d = Vector2.DistanceSquared(here, Transform(marine).LocalPosition);
-                // Camouflage breaks visual tracking, not hearing or point-blank detection.
-                if (d >= distance ||
-                    (d > 2 * 2 && TryComp(marine, out EntityActiveInvisibleComponent? cloak) && cloak.Opacity < 0.15f) ||
-                    !hunter.InTerritory(Transform(marine).LocalPosition) ||
-                    !_interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque))
-                    continue;
-                distance = d;
-                target = marine;
-            }
-
+            hunter.Maneuvering = false;
+            var target = PickPrey(root, raid, mob, hunter, here, out var distance, out var visible);
             if (TryComp(mob, out NPCSteeringComponent? steering) && steering.Status == SteeringStatus.NoPath)
                 _steering.Unregister(mob, steering);
+
+            if (target is { } spotted && distance < closest)
+            {
+                closest = distance;
+                if (raid.Contact == null)
+                    Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-hive"));
+                raid.Contact = Transform(spotted).Coordinates;
+                raid.ForgetAt = now + TimeSpan.FromSeconds(8);
+            }
+            Vector2? threat = target is { } enemy ? Transform(enemy).LocalPosition : null;
+            if (raid.Quest.Scenario == PveScenario.Colony && TryRetreat(root, mob, hunter, here, threat, now))
+                continue;
+
             if (target is not { } seen)
             {
                 RemComp<NPCMeleeCombatComponent>(mob);
+                hunter.Detour = null;
                 continue;
             }
 
             hunter.Ambush = null;
+            var point = Transform(seen).LocalPosition;
+            if (hunter.Caste == "RMCPvEDefender" &&
+                (distance > 2 * 2 || Vector2.DistanceSquared(hunter.Post!.Value, point) > 2 * 2))
+            {
+                RemComp<NPCMeleeCombatComponent>(mob);
+                continue;
+            }
+            if (hunter.Caste == "RMCPvERunner" && raid.Quest.Scenario == PveScenario.Colony &&
+                TryFlank(root, raid, mob, hunter, here, point, visible, now))
+                continue;
+            if (hunter.Caste == "RMCPvEHunter")
+            {
+                hunter.Trail = Transform(seen).Coordinates;
+                hunter.TrailUntil = now + TimeSpan.FromSeconds(5);
+            }
             if (hunter.Ability is { } ability && distance >= 2.5f * 2.5f && distance <= 6 * 6 &&
                 _blocker.CanMove(mob) && _interaction.InRangeUnobstructed(mob, seen, 6f, CollisionGroup.MobMask) &&
                 _actions.GetAction(ability) is { } action)
@@ -267,29 +285,36 @@ public sealed partial class PveRaidSystem
             }
             if (!hunter.Aiming)
                 EnsureComp<NPCMeleeCombatComponent>(mob).Target = seen;
-
-            if (distance >= closest)
-                continue;
-            closest = distance;
-            if (raid.Contact == null)
-                Notify(raid.Homes.Keys, Loc.GetString("cmd-pveraid-hive"));
-            raid.Contact = Transform(seen).Coordinates;
-            raid.ForgetAt = now + TimeSpan.FromSeconds(8);
         }
 
         for (var i = 0; i < raid.Patrols.Count; i++)
         {
             var (mob, start, end) = raid.Patrols[i];
             var hunter = Comp<PveHunterComponent>(mob);
-            if (hunter.Aiming || HasComp<NPCMeleeCombatComponent>(mob))
+            if (hunter.Aiming || hunter.Maneuvering || HasComp<NPCMeleeCombatComponent>(mob))
                 continue;
             var here = _transform.GetWorldPosition(mob);
+            if (hunter.Caste == "RMCPvEDefender")
+            {
+                var post = hunter.Post!.Value;
+                if (Vector2.DistanceSquared(here, post) > 0.6f * 0.6f)
+                    _steering.Register(mob, new EntityCoordinates(root, post)).Range = 0.4f;
+                else
+                    _steering.Unregister(mob);
+                continue;
+            }
             if (hunter.Ambush is { } ambush && now < hunter.ListenUntil)
             {
                 _steering.Register(mob, ambush).Range = 0.6f;
                 continue;
             }
             hunter.Ambush = null;
+            if (hunter.Trail is { } trail && now < hunter.TrailUntil && Vector2.DistanceSquared(here, trail.Position) > 1)
+            {
+                _steering.Register(mob, trail).Range = 0.6f;
+                continue;
+            }
+            hunter.Trail = null;
             // Distant guards stay on their route, so drawing a patrol doesn't empty the archive.
             if (raid.Contact is { } report && hunter.InTerritory(report.Position) &&
                 Vector2.DistanceSquared(here, report.Position) <= 26 * 26)

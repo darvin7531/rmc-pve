@@ -1987,11 +1987,11 @@ public sealed partial class PveStagingTest
                     var hive = manager.GetComponent<PveRaidMapComponent>(root);
                     Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(450));
                     Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(450));
-                    Assert.That(hive.Patrols.Count, Is.EqualTo(32));
+                    Assert.That(hive.Patrols.Count, Is.EqualTo(34));
                     Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(18));
                     foreach (var (caste, squadCount, soloCount) in new[]
                              {
-                                 ("RMCPvEDrone", 5, 3), ("RMCPvESpitter", 4, 2), ("RMCPvEDefender", 5, 2),
+                                 ("RMCPvEDrone", 5, 3), ("RMCPvESpitter", 4, 2), ("RMCPvEDefender", 5, 2), ("RMCPvEHunter", 2, 1),
                              })
                     {
                         var guards = FindItems(caste, root);
@@ -2014,7 +2014,7 @@ public sealed partial class PveStagingTest
                     }
                     Assert.That(Pos(solo).MapUid, Is.EqualTo(parallel));
                     Assert.That(parallel, Is.Not.EqualTo(root));
-                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(18));
+                    Assert.That(manager.GetComponent<PveRaidMapComponent>(parallel).Patrols, Has.Count.EqualTo(19));
                     Assert.That(hive.Contact, Is.Null);
                     foreignJournal = FindItems("PveFieldJournal", parallel).Single();
                     transform.SetCoordinates(foreignJournal, Site(8, 8));

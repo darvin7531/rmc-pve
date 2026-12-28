@@ -82,6 +82,7 @@ public sealed partial class PveRaidSystem
                 Del(Spawn(id, site));
             Spawn("RMCPvERunner", site);
             Spawn("RMCPvEDrone", site);
+            Spawn("RMCPvEHunter", site);
             Spawn("RMCPvESpitter", site);
             Spawn("RMCPvEDefender", site);
             Spawn("RMCCrateAmmo", site);
@@ -122,6 +123,10 @@ public sealed partial class PveRaidSystem
         {
             var (id, pos) = _placements[raid.Placement];
             var placed = Spawn(id, new EntityCoordinates(root, pos));
+            if (id is "WallXenoResin" or "XenoNest")
+                raid.Resin.Add(placed);
+            if (id == "XenoNest")
+                raid.Nests.Add(placed);
             BindFieldTarget(raid, placed, id, pos);
             if (BindTarget(raid, placed, id, PveObjectiveKind.Destroy))
                 AddComp<PveStrikeTargetComponent>(placed);

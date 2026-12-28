@@ -58,6 +58,24 @@
 
 - type: entity
   parent: RMCPvEXeno
+  id: RMCPvEHunter
+  name: feral hunter
+  description: Stalks isolated stragglers and drags helpless prey back to a nest.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Mobs/Xenonids/Lurker/lurker.rsi
+  - type: MobThresholds
+    thresholds:
+      0: Alive
+      75: Dead
+  - type: Puller
+    needsHands: false
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 2.5
+    baseSprintSpeed: 4.5
+
+- type: entity
+  parent: RMCPvEXeno
   id: RMCPvEDrone
   name: feral drone
   description: A worker guarding the outer tunnels.

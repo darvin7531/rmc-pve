@@ -3,9 +3,6 @@ using System.Linq;
 using Content.Server._RMCPvE;
 using Content.Server.NPC.Components;
 using Content.Shared.Damage;
-using Content.Shared.Mobs;
-using Content.Shared.Mobs.Systems;
-using Content.Shared.Movement.Pulling.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.UnitTesting;
@@ -21,12 +18,11 @@ public sealed partial class PveStagingTest
         var raid = em.GetComponent<PveRaidMapComponent>(root);
         var xf = server.System<SharedTransformSystem>();
         var damage = server.System<DamageableSystem>();
-        var pulls = server.System<PullingSystem>();
-        var states = server.System<MobStateSystem>();
         EntityCoordinates At(EntityUid id) => em.GetComponent<TransformComponent>(id).Coordinates;
         void Move(EntityUid id, int x, int y) => xf.SetCoordinates(id, new EntityCoordinates(root, x + 0.5f, y + 0.5f));
         EntityCoordinates Route(EntityUid id) => em.GetComponent<NPCSteeringComponent>(id).Coordinates;
         bool Fighting(EntityUid id) => em.HasComponent<NPCMeleeCombatComponent>(id);
+        EntityUid Caste(string name) => raid.Patrols.First(p => em.GetComponent<MetaDataComponent>(p.Mob).EntityPrototype!.ID == name).Mob;
         var home = team.Select(At).ToArray();
         var left = raid.Patrols[0].Mob;
         var right = raid.Patrols[1].Mob;
@@ -53,5 +49,43 @@ public sealed partial class PveStagingTest
             xf.SetCoordinates(team[2], home[2]);
             xf.SetCoordinates(team[3], home[3]);
         });
+        var stalker = Caste("RMCPvEHunter");
+        var guard = Caste("RMCPvEDefender");
+        var stalkerHome = At(stalker);
+        await server.WaitPost(() =>
+        {
+            Move(stalker, 36, -40);
+            Move(team[1], 33, -40);
+            Move(team[2], 33, -41);
+            Move(team[3], 42, -40);
+            Move(guard, 67, 0);
+            Move(team[0], 67, 3);
+            Move(left, 29, -41);
+            damage.TryChangeDamage(left, new DamageSpecifier { DamageDict = { ["Blunt"] = 35 } }, ignoreResistances: true);
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(em.GetComponent<NPCMeleeCombatComponent>(stalker).Target, Is.EqualTo(team[3]), "Prefer the isolated marine");
+            Assert.That(Fighting(guard), Is.False, "A guard cannot be baited out of its choke");
+            Assert.That(At(guard).Position.Y, Is.EqualTo(0.5f).Within(0.5f));
+            Assert.That(Fighting(left), Is.False, "A wounded runner should break contact");
+            Assert.That(Route(left).EntityId, Is.EqualTo(root));
+            Assert.That(Route(left).Position.X, Is.LessThan(29.5f));
+            Move(team[3], 36, -33); // behind the jungle wall
+            Move(team[0], 67, 1);
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(em.GetComponent<NPCMeleeCombatComponent>(stalker).Target, Is.Not.EqualTo(team[3]));
+            Assert.That(em.GetComponent<NPCMeleeCombatComponent>(guard).Target, Is.EqualTo(team[0]));
+            xf.SetCoordinates(stalker, stalkerHome);
+            for (var i = 0; i < team.Length; i++)
+                xf.SetCoordinates(team[i], home[i]);
+        });
+        TestContext.Out.WriteLine("PvE tactics: split flank, guard post, isolated target, lost sight and retreat");
     }
 }

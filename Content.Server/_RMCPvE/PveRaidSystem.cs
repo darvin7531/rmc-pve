@@ -42,6 +42,8 @@ public sealed partial class PveRaidMapComponent : Component
     public PveQuestPrototype Quest = default!;
     public readonly List<PveObjectiveProgress> Objectives = new();
     public readonly Dictionary<(string Prototype, Vector2 Position), PveObjectiveProgress> FieldSites = new();
+    public readonly List<EntityUid> Resin = new();
+    public readonly List<EntityUid> Nests = new();
     public TimeSpan? AmbushAt;
     public readonly List<(EntityUid Mob, Vector2 A, Vector2 B)> Patrols = new();
     public EntityCoordinates? Contact;
