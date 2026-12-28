@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using Content.Server._RMCPvE;
 using Content.Server.NPC.Components;
+using Content.Server.NPC.Systems;
 using Content.Shared.Damage;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -36,8 +37,9 @@ public sealed partial class PveStagingTest
                     (At(mob).Position - new System.Numerics.Vector2(22, -40)).LengthSquared() < 15 * 15)
                     Move(mob, 6, -40);
             }
-            server.System<Content.Server.NPC.Systems.NPCSteeringSystem>().Unregister(left);
-            server.System<Content.Server.NPC.Systems.NPCSteeringSystem>().Unregister(right);
+            var steering = server.System<NPCSteeringSystem>();
+            steering.Unregister(left);
+            steering.Unregister(right);
             Move(left, 17, -41);
             Move(right, 17, -39);
             Move(team[2], 24, -40);
@@ -54,11 +56,6 @@ public sealed partial class PveStagingTest
         await pair.RunTicksSync(3);
         await server.WaitAssertion(() =>
         {
-            foreach (var id in new[] { left, right })
-            {
-                var brain = em.GetComponent<PveHunterComponent>(id);
-                TestContext.Out.WriteLine($"PvE tactics: {id} at {At(id)}, target {At(team[2])}, report {raid.Contact}, detour {brain.Detour}, steering {Route(id)}");
-            }
             Assert.That(Fighting(left) || Fighting(right), Is.False, "A pair must split before charging the squad");
             Assert.That(Route(left).Position.Y, Is.LessThan(-41));
             Assert.That(Route(right).Position.Y, Is.GreaterThan(-38));

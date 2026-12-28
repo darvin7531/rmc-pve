@@ -550,8 +550,9 @@ public sealed partial class PullingSystem : EntitySystem
 
         _interaction.DoContactInteraction(pullableUid, pullerUid);
 
-        // Use net entity so it's consistent across client and server.
-        pullableComp.PullJointId = $"pull-joint-{GetNetEntity(pullableUid)}";
+        // A handoff can replicate the new joint before the old puller releases its end.
+        // Both peers must identify the pair, not just the patient.
+        pullableComp.PullJointId = $"pull-joint-{GetNetEntity(pullableUid)}-{GetNetEntity(pullerUid)}";
 
         EnsureComp<ActivePullerComponent>(pullerUid);
         pullerComp.Pulling = pullableUid;
