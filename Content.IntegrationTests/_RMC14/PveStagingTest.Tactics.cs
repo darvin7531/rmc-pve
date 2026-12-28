@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Linq;
 using Content.Server._RMCPvE;
 using Content.Server.NPC.Components;
@@ -28,15 +29,34 @@ public sealed partial class PveStagingTest
         var right = raid.Patrols[1].Mob;
         await server.WaitPost(() =>
         {
+            // The southern road also has its own roaming pack. Keep this encounter to two runners.
+            foreach (var (mob, _, _) in raid.Patrols.Skip(2))
+            {
+                if (em.GetComponent<MetaDataComponent>(mob).EntityPrototype!.ID == "RMCPvERunner" &&
+                    (At(mob).Position - new System.Numerics.Vector2(22, -40)).LengthSquared() < 15 * 15)
+                    Move(mob, 6, -40);
+            }
             Move(left, 17, -41);
             Move(right, 17, -39);
             Move(team[2], 24, -40);
             Move(team[3], 25, -40); // just outside both runners' eight-tile sight radius
+            raid.NextScan = server.Timing.CurTime + TimeSpan.FromSeconds(1);
+        });
+        await pair.RunTicksSync(2);
+        await server.WaitPost(() =>
+        {
+            Move(left, 17, -41);
+            Move(right, 17, -39);
             raid.NextScan = default;
         });
         await pair.RunTicksSync(3);
         await server.WaitAssertion(() =>
         {
+            foreach (var id in new[] { left, right })
+            {
+                var brain = em.GetComponent<PveHunterComponent>(id);
+                TestContext.Out.WriteLine($"PvE tactics: {id} at {At(id)}, target {At(team[2])}, report {raid.Contact}, detour {brain.Detour}, steering {Route(id)}");
+            }
             Assert.That(Fighting(left) || Fighting(right), Is.False, "A pair must split before charging the squad");
             Assert.That(Route(left).Position.Y, Is.LessThan(-41));
             Assert.That(Route(right).Position.Y, Is.GreaterThan(-38));
