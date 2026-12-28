@@ -26,10 +26,90 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Record the connected Waypoint HUD and counter
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Content.Client/Entry/EntryPoint.cs')
+          text = 'using System.Linq;\n' + p.read_text().replace('_debugMonitorManager.FrameUpdate();', '_debugMonitorManager.FrameUpdate(); CaptureWaypoint();')
+          text = text.replace('public override void Update(', """private int _seen;
+                  private bool _readySent;
+                  private void CaptureWaypoint()
+                  {
+                      if (!_readySent && _userInterfaceManager.ActiveScreen is Content.Client.Lobby.UI.LobbyGui && _clientPreferencesManager.ServerDataLoaded)
+                      {
+                          Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Console.IClientConsoleHost>().ExecuteCommand("toggleready true");
+                          _readySent = true;
+                      }
+                      if (Robust.Shared.IoC.IoCManager.Resolve<Robust.Client.Player.IPlayerManager>().LocalEntity is not { } player) return;
+                      if (_userInterfaceManager.ActiveScreen is not Content.Client.UserInterface.Screens.InGameScreen screen) return;
+                      if (!Content.Client._RMCPvE.PveTerminalWindow.PolicyReady) return;
+                      if (++_seen == 25) _logManager.GetSawmill("capture").Info("CAPTURE_Policy");
+                      if (_seen == 53) _configManager.SetCVar(CVars.DisplayUIScale, 1.5f);
+                      if (_seen == 88) _logManager.GetSawmill("capture").Info("CAPTURE_Large");
+                      if (_seen == 111) _gameController.Shutdown("Captured");
+                  }
+                  public override void Update(""")
+          p.write_text(text)
+          p = Path('Content.Client/_RMCPvE/PveTerminalBui.cs')
+          p.write_text(p.read_text().replace('private string _department = "Оружие";', 'public static bool PolicyReady; private string _department = "Оружие";').replace('ShowKits(rows);', '{ ShowKits(rows); PolicyReady = rows.Any(r => r[1] == "insure"); }'))
+          p = Path('Content.Server/_RMCPvE/PveRaidSystem.cs')
+          p.write_text(p.read_text().replace('public override void Update(float frameTime)', """[Dependency] private readonly Content.Shared.UserInterface.ActivatableUISystem _visitorUi = default!; private int _seenPlayer; private bool _opened;
+              private void VisitShop()
+              {
+                  if (_opened || System.Environment.GetEnvironmentVariable("PVE_SHOT") != "capture") return;
+                  var terminals = EntityQueryEnumerator<PveTerminalComponent>();
+                  while (terminals.MoveNext(out var counter, out var service))
+                  {
+                      if (service.Service != PveService.Arms) continue;
+                      foreach (var player in _players.Sessions)
+                      {
+                          if (player.AttachedEntity is not { } user || !HasComp<PveClassComponent>(user)) continue;
+                          if (++_seenPlayer < 4) return;
+                          var t = Transform(counter);
+                          _transform.SetCoordinates(user, new EntityCoordinates(t.ParentUid, t.LocalPosition.X, t.LocalPosition.Y - 2));
+                          if (_seenPlayer == 4)
+                          {
+                              _hands.TryPickup(user, Spawn("WeaponSMGM63", Transform(user).Coordinates));
+                              _hands.TryPickupAnyHand(user, _stacks.Spawn(700, "Dollar", Transform(user).Coordinates));
+                          }
+                          if (_seenPlayer > 4) _opened = _visitorUi.InteractUI(user, counter);
+                          return;
+                      }
+                  }
+              }
+              public override void Update(float frameTime)""").replace('RefreshPanels();','VisitShop(); RefreshPanels();'))
+          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Recover casualties and personal gear
-        env:
-          DOTNET_gcServer: 1
+      - name: Inspect item insurance in Clyde
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging&(Name~hive|Name~disk)' --logger 'trx;LogFileName=casualties.trx' --results-directory results -- NUnit.ConsoleOut=0
+          mkdir -p "$RUNNER_TEMP/screens"
+          export PVE_SHOT=capture ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1
+          if ! command -v import; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
+          dotnet run --no-build -c DebugOpt --project Content.Server -- --config-file "$PWD/pve.toml" --cvar auth.mode=2 --cvar net.port=1212 --cvar game.lobbyduration=24 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          host=$!
+          trap 'kill "$host" || true; tail -25 "$RUNNER_TEMP/boot.log"' EXIT
+          for i in {1..120}; do
+            grep -q -- '-> Ready' "$RUNNER_TEMP/boot.log" && break
+            kill -0 "$host" || exit 1
+            sleep 1
+          done
+          cat > "$RUNNER_TEMP/record.sh" <<'SH'
+          set -eo pipefail
+          dotnet RobustToolbox/bin/Client/Robust.Client.dll --connect --connect-address ss14://127.0.0.1:1212 --username Marine${1/./} --cvar display.uiScale=$1 --cvar display.width=1280 --cvar display.height=720 2>&1 | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            if [[ "$line" =~ CAPTURE_([A-Za-z]+) ]]; then
+              import -window root "$RUNNER_TEMP/screens/${BASH_REMATCH[1]}-$1.png"
+            fi
+          done
+          SH
+          for scale in 1; do
+            timeout 160 xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/record.sh" "$scale"
+            test -f "$RUNNER_TEMP/screens/Large-$scale.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Insurance
+          path: ${{ runner.temp }}/screens/*.png
