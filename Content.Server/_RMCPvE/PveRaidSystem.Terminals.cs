@@ -402,7 +402,7 @@ public sealed partial class PveRaidSystem
                     {
                         if (Exists(member) && !_mobs.IsDead(member))
                             continue;
-                        if (Exists(member) && InReturnAisle(member, ship))
+                        if (Exists(member) && BodyInAisle(member, ship))
                             Add(Loc.GetString("pve-body-aboard", ("name", Name(member)), ("pay", $"${BodyPay}")), "recovery");
                         if (Aboard(tag, flight, cargo, ship))
                             Add(Name(tag), "recovery");

@@ -281,9 +281,19 @@ public sealed partial class PveRaidSystem : EntitySystem
             else if (MustWait(root, raid, member))
                 return false;
         }
-        if (HasUnlistedPassenger(raid, ship) || patient is { } admitted && !AdmitPatient(raid, admitted, ship))
+        if (HasUnlistedPassenger(raid, ship))
             return false;
-
+        foreach (var member in raid.Tags.Keys)
+        {
+            if (!Exists(member) || !_mobs.IsDead(member) || !BodyInAisle(member, ship))
+                continue;
+            var carrier = Transform(member).ParentUid;
+            if (carrier != ship && !UnloadCarrier(member, Transform(carrier).Coordinates))
+                return false;
+        }
+        if (patient is { } admitted && !UnloadCarrier(admitted, new EntityCoordinates(ship, MedicalBay)))
+            return false;
+        raid.Patient = patient;
         CloseRoster(root, raid, ship);
 
         CollectCargo(ship, raid.Cargo);
@@ -373,8 +383,14 @@ public sealed partial class PveRaidSystem : EntitySystem
                     _pulling.TryStopPull(member, tow);
                 if (_buckle.IsBuckled(member))
                     _buckle.Unbuckle(member, null);
-                if (!InCabin(Transform(member)))
-                    _transform.SetCoordinates(member, new EntityCoordinates(root, 8.5f, 15.5f));
+                if (Transform(member).ParentUid != ship || !InCabin(Transform(member)))
+                {
+                    var landing = new EntityCoordinates(root, 8.5f, 15.5f);
+                    if (_containers.TryGetContainingContainer(member, out var container))
+                        _containers.Remove(member, container, force: true, destination: landing);
+                    else
+                        _transform.SetCoordinates(member, landing);
+                }
                 else if (!dead && !Abandoned(member))
                     continue;
             }

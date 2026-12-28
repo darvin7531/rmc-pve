@@ -46,9 +46,20 @@ public sealed partial class PveRaidSystem
         };
     }
 
+    private bool BodyInAisle(EntityUid member, EntityUid ship)
+    {
+        var carrier = Transform(member).ParentUid;
+        if (carrier == ship)
+            return InCabin(Transform(member));
+        return TryComp(carrier, out FoldableComponent? fold) && !fold.IsFolded &&
+               Transform(carrier).ParentUid == ship && InCabin(Transform(carrier)) &&
+               (_buckle.IsBuckled(member) || _containers.TryGetContainer(carrier, SharedEntityStorageSystem.ContainerName, out var bag) &&
+                   bag.ContainedEntities is [var body] && body == member);
+    }
+
     // Detach before the ordinary manifest is sealed: neither a patient nor their
     // inventory may be serialized a second time as part of a cargo item.
-    private bool AdmitPatient(PveRaidMapComponent raid, EntityUid patient, EntityUid ship)
+    private bool UnloadCarrier(EntityUid patient, EntityCoordinates destination)
     {
         var carrier = Transform(patient).ParentUid;
         if (_buckle.IsBuckled(patient))
@@ -56,11 +67,7 @@ public sealed partial class PveRaidSystem
         else if (!_patientStorage.Remove(patient, carrier))
             return false;
 
-        _transform.SetCoordinates(patient, new EntityCoordinates(ship, MedicalBay));
-        if (!_folds.TrySetFolded(carrier, Comp<FoldableComponent>(carrier), true))
-            return false;
-
-        raid.Patient = patient;
-        return true;
+        _transform.SetCoordinates(patient, destination);
+        return _folds.TrySetFolded(carrier, Comp<FoldableComponent>(carrier), true);
     }
 }

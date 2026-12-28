@@ -80,7 +80,7 @@ public sealed partial class PveRaidSystem
             }
             if (pilot is not { } survivor)
                 continue;
-            if (Exists(member) && Transform(member).MapUid == raid.Transit)
+            if (Exists(member) && Transform(member).ParentUid == raid.Alamo && Transform(member).MapUid == raid.Transit)
             {
                 var recipient = raid.Accounts[survivor].UserId;
                 raid.Compensation[recipient] = raid.Compensation.GetValueOrDefault(recipient) + BodyPay;

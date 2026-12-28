@@ -2353,8 +2353,19 @@ public sealed partial class PveStagingTest
                 Assert.That(rejoined.AttachedEntity, Is.EqualTo(team[3]));
                 await server.RemoveDummySession(rejoined);
                 await pair.RunSeconds(32);
-                await server.WaitPost(() => Assert.That(raids.TryReturn(team[0]), Is.True,
-                    "A casualty and a disconnected teammate must not trap the crew"));
+                await server.WaitAssertion(() =>
+                {
+                    if (contract == "disk")
+                    {
+                        var spot = new EntityCoordinates(operation.Alamo!.Value, 0.5f, -2.5f);
+                        medicalCarrier = server.EntMan.SpawnEntity("CMBodyBag", spot);
+                        transform.SetCoordinates(team[2], spot);
+                        Assert.That(server.System<Content.Shared.Storage.EntitySystems.SharedEntityStorageSystem>()
+                            .Insert(team[2], medicalCarrier), Is.True);
+                    }
+                    Assert.That(raids.TryReturn(team[0]), Is.True,
+                        "A casualty and a disconnected teammate must not trap the crew");
+                });
             }
             Assert.That(enemies.Any(id => server.EntMan.EntityExists(id)), Is.False);
             Assert.That(operation.Patrols, Is.Empty);
@@ -2388,7 +2399,10 @@ public sealed partial class PveStagingTest
                     var paid = (assault || recover) && session != peers[3] &&
                         (!casualties || session == leader || session == peers[0]);
                     var wipeClaim = assault && session == peers[3];
-                    Assert.That(files.IsDir(personal) && files.DirectoryEntries(personal).Any(), Is.EqualTo(paid || wipeClaim), session.Name);
+                    var bodyPay = contract == "disk" && session == leader;
+                    Assert.That(files.IsDir(personal) && files.DirectoryEntries(personal).Any(), Is.EqualTo(paid || wipeClaim || bodyPay), session.Name);
+                    if (bodyPay)
+                        Assert.That(files.ReadAllText(personal / files.DirectoryEntries(personal).Single()), Does.Contain("count: 200"));
                     if (wipeClaim)
                         Assert.That(files.ReadAllText(personal / files.DirectoryEntries(personal).Single()), Does.Contain("count: 175"));
                     if (paid)
@@ -2398,7 +2412,15 @@ public sealed partial class PveStagingTest
                 }
                 if (casualties)
                 {
-                    Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
+                    if (contract == "disk")
+                    {
+                        foreach (var id in new[] { medicalCarrier, team[2] })
+                            Assert.That(server.EntMan.GetComponent<TransformComponent>(id).MapUid, Is.EqualTo(hubMap));
+                        Assert.That(server.System<MobStateSystem>().IsDead(team[2]), Is.True);
+                        Assert.That(operation.Patient, Is.Null);
+                    }
+                    else
+                        Assert.That(server.EntMan.EntityExists(team[2]), Is.False);
                     Assert.That(server.EntMan.EntityExists(team[3]), Is.False);
                     Assert.That(peers[1].AttachedEntity, Is.Null);
                     Assert.That(server.System<MindSystem>().TryGetMind(peers[2].UserId, out _, out _), Is.False);

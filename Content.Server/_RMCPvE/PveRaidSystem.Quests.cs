@@ -319,7 +319,8 @@ public sealed partial class PveRaidSystem
                _containers.TryGetContainingContainer(root, out var container))
             root = container.Owner;
         return cargo.Contains(root) || raid.Homes.ContainsKey(root) &&
-            (boarding == null || InReturnAisle(root, boarding.Value) || MedicalStatus(root, boarding.Value) != null);
+            (boarding == null || InReturnAisle(root, boarding.Value) || MedicalStatus(root, boarding.Value) != null ||
+             _mobs.IsDead(root) && BodyInAisle(root, boarding.Value));
     }
 
     // Preview and settlement use the same manifest, including original item identities.
