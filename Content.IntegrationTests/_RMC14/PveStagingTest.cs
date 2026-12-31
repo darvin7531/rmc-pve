@@ -1078,8 +1078,8 @@ public sealed partial class PveStagingTest
                     .OfType<Content.Client._RMC14.TacticalMap.Controls.TacticalMapControl>().Single(c => c.VisibleInTree);
                 var window = Controls(windows.WindowRoot)
                     .OfType<Content.Client._RMC14.TacticalMap.UI.TacticalMapWindow>().Single(w => w.VisibleInTree);
-                Assert.That(window.Width, Is.LessThanOrEqualTo(windows.WindowRoot.Width));
-                Assert.That(window.Height, Is.LessThanOrEqualTo(windows.WindowRoot.Height));
+                Assert.That(window.Position.X + window.Width, Is.LessThanOrEqualTo(windows.WindowRoot.Width));
+                Assert.That(window.Position.Y + window.Height, Is.LessThanOrEqualTo(windows.WindowRoot.Height));
                 Assert.That(control.MapEntity, Is.EqualTo(grid));
                 Assert.That(control.SelfIndices, Is.EqualTo(pos.LocalPosition.Floored()));
                 Assert.That(control.TryGetTileFlags(pos.LocalPosition.Floored(), out _), Is.True);
