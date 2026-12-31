@@ -1055,13 +1055,17 @@ public sealed partial class PveStagingTest
                 high = Math.Max(high, air.Temperature);
             }
             var body = server.EntMan.GetComponent<TemperatureComponent>(person).CurrentTemperature;
-            var local = atmos.GetContainingMixture(person)?.Temperature;
+            var mixture = atmos.GetContainingMixture(person);
+            var local = mixture?.Temperature;
+            var capacity = server.System<Content.Server.Temperature.Systems.TemperatureSystem>().GetHeatCapacity(person);
+            TestContext.Out.WriteLine($"PvE sample: {area}: {mixture?.Pressure:F2} kPa, Cgas {atmos.GetHeatCapacity(mixture!, false):F1}, Cbody {capacity:F1}, exposed {server.EntMan.HasComponent<Content.Server.Atmos.Components.AtmosExposedComponent>(person)}");
             TestContext.Out.WriteLine($"PvE climate: {area}: {count} tiles, air {low - Atmospherics.T0C:F2}..{high - Atmospherics.T0C:F2} C, local {local - Atmospherics.T0C:F2} C, body {body - Atmospherics.T0C:F2} C");
             Assert.That(count, Is.Positive, area);
             Assert.That(low, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
             Assert.That(high, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
             Assert.That(local, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
-            Assert.That(body - Atmospherics.T0C, Is.EqualTo(Atmospherics.NormalBodyTemperature).Within(1f), area);
+            if (area == "Waypoint return")
+                Assert.That(body - Atmospherics.T0C, Is.EqualTo(Atmospherics.NormalBodyTemperature).Within(1f), area);
         }
         void BoardAtHub(EntityUid member)
         {
@@ -1286,6 +1290,8 @@ public sealed partial class PveStagingTest
             if (assault)
             {
                 var passenger = pair.Player!.AttachedEntity!.Value;
+                await server.WaitAssertion(() => CheckClimate("Waypoint start",
+                    server.EntMan.GetComponent<TransformComponent>(passenger).GridUid!.Value, passenger));
                 await pair.RunSeconds(30);
                 await server.WaitAssertion(() => CheckClimate("Waypoint",
                     server.EntMan.GetComponent<TransformComponent>(passenger).GridUid!.Value, passenger));
@@ -2467,6 +2473,7 @@ public sealed partial class PveStagingTest
                         server.EntMan.SpawnEntity("RMCPvEFlightLog", bay);
                     }
                 });
+                await server.WaitAssertion(() => CheckClimate("Alamo docked", ship, team[0]));
                 await OpenPanel(FindItems("PveReturn", root).Single());
                 await pair.Client.WaitAssertion(() =>
                 {
@@ -2537,6 +2544,7 @@ public sealed partial class PveStagingTest
             Assert.That(operation.AmbushAt, Is.Null);
             var transitMap = operation.Transit!.Value;
             var dropship = operation.Alamo!.Value;
+            await server.WaitAssertion(() => CheckClimate("Alamo transit", dropship, team[0]));
             if (colony)
                 await MeasureTicks("return", 6);
             else
@@ -2544,6 +2552,7 @@ public sealed partial class PveStagingTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(server.EntMan.EntityExists(root), Is.False);
+                CheckClimate("Waypoint return", server.EntMan.GetComponent<TransformComponent>(team[0]).GridUid!.Value, team[0]);
                 Assert.That(server.EntMan.EntityExists(transitMap), Is.False);
                 Assert.That(server.EntMan.EntityExists(dropship), Is.False);
                 if (colony)

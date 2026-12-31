@@ -33,6 +33,7 @@ jobs:
           DOTNET_gcServer: 1
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging&Name~hive' --logger 'trx;LogFileName=hive.trx' --results-directory results -- NUnit.ConsoleOut=0
+          grep -E 'PvE (climate|sample):' results/hive.trx
           grep 'PvE rescue:' results/hive.trx
           grep 'PvE screen: native spit' results/hive.trx
           grep 'PvE screen: exposed worker' results/hive.trx
