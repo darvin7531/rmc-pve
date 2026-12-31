@@ -32,6 +32,7 @@ public sealed partial class PveStagingTest
         var patrols = raid.Patrols.ToArray();
         var runner = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvERunner");
         var hunter = patrols.First(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEHunter");
+        var cover = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEHunter");
         var guard = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEDefender");
         var patient = guard.Mob;
         var marine = team[3];
@@ -42,7 +43,7 @@ public sealed partial class PveStagingTest
         EntityCoordinates At(EntityUid id) => em.GetComponent<TransformComponent>(id).Coordinates;
         EntityCoordinates Road(int x) => new(root, x + 0.5f, -39.5f);
         float Distance() => Vector2.Distance(At(patient).Position, At(marine).Position);
-        var home = new[] { runner.Mob, hunter.Mob, patient, marine }.ToDictionary(id => id, At);
+        var home = new[] { runner.Mob, hunter.Mob, cover.Mob, patient, marine }.ToDictionary(id => id, At);
         EntityUid napalm = default;
         await server.WaitPost(() =>
         {
@@ -52,17 +53,33 @@ public sealed partial class PveStagingTest
                 steering.Unregister(mob);
             }
             raid.Patrols.Clear();
-            raid.Patrols.AddRange([runner, hunter, guard]);
+            // Process the farther hunter first: patrol order must not decide who helps.
+            raid.Patrols.AddRange([runner, cover, hunter, guard]);
             xf.SetCoordinates(runner.Mob, Road(20));
             napalm = em.SpawnEntity("RMCTileFireNapalmBase", Road(22));
             xf.SetCoordinates(marine, Road(24));
             xf.SetCoordinates(patient, Road(26));
-            xf.SetCoordinates(hunter.Mob, Road(27));
+            xf.SetCoordinates(cover.Mob, Road(28));
+            xf.SetCoordinates(hunter.Mob, Road(30));
             var critical = new DamageSpecifier(original);
             var threshold = server.System<MobThresholdSystem>().GetThresholdForState(patient, MobState.Critical);
             critical.DamageDict["Blunt"] += threshold + 1 - health.TotalDamage;
             damage.SetDamage(patient, health, critical);
             fire.Ignite(patient, 1, 20, 20);
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(pulls.IsPulled(patient), Is.False);
+            Assert.That(em.GetComponent<NPCSteeringComponent>(cover.Mob).Coordinates.Position.X,
+                Is.InRange(27f, 28f), "The nearest hunter approaches the casualty");
+            Assert.That(em.HasComponent<NPCMeleeCombatComponent>(hunter.Mob), Is.True,
+                "Only one rescuer should leave the fight");
+            Assert.That(em.GetComponent<NPCMeleeCombatComponent>(hunter.Mob).Target, Is.EqualTo(marine));
+            // Cut off the rescuer before it reaches the casualty. The covering hunter takes over.
+            xf.SetCoordinates(cover.Mob, home[cover.Mob]);
+            xf.SetCoordinates(hunter.Mob, Road(27));
             raid.NextScan = default;
         });
         await pair.RunTicksSync(3);
