@@ -1308,7 +1308,15 @@ public sealed partial class PveStagingTest
                             {
                                 var issued = deckHands.GetActiveItem(user)!.Value;
                                 Assert.That(server.EntMan.GetComponent<MetaDataComponent>(issued).EntityPrototype?.ID, Is.EqualTo(extra));
-                                Assert.That(deckHands.TryDrop(user, issued), Is.True);
+                                if (extra == "CMBeltMarine")
+                                {
+                                    var slots = server.System<InventorySystem>();
+                                    Assert.That(slots.TryGetSlotEntity(user, "jumpsuit", out _), Is.False);
+                                    Assert.That(slots.TryEquip(user, issued, "belt"), Is.True);
+                                    Assert.That(slots.TryUnequip(user, "belt"), Is.True);
+                                }
+                                else
+                                    Assert.That(deckHands.TryDrop(user, issued), Is.True);
                             });
                         }
                     }
