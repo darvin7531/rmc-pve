@@ -79,7 +79,12 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
     private void PlaceWindow(Vector2 position)
     {
         var max = Vector2.Max(UserInterfaceManager.WindowRoot.Size - SetSize, Vector2.Zero);
-        LayoutContainer.SetPosition(this, Vector2.Clamp(position, Vector2.Zero, max));
+        // SetPosition adds a delta to the previous scale's margins during layout.
+        var origin = Vector2.Clamp(position, Vector2.Zero, max);
+        LayoutContainer.SetMarginLeft(this, origin.X);
+        LayoutContainer.SetMarginRight(this, origin.X);
+        LayoutContainer.SetMarginTop(this, origin.Y);
+        LayoutContainer.SetMarginBottom(this, origin.Y);
     }
 
     public void SaveBounds()
