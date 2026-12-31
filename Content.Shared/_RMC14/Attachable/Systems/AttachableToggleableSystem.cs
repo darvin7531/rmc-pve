@@ -771,11 +771,8 @@ public sealed partial class AttachableToggleableSystem : EntitySystem
             return;
         }
 
-        var exists = ent.Comp.Action != null;
-        if (exists &&
-            ent.Comp.Action is { } pending &&
-            Exists(pending) &&
-            actionsContainerComponent.Container?.Contains(pending) != true)
+        var exists = Exists(ent.Comp.Action);
+        if (exists && ent.Comp.Action is { } pending && !actionsContainerComponent.Container.Contains(pending))
         {
             if (_net.IsServer)
             {
@@ -784,11 +781,26 @@ public sealed partial class AttachableToggleableSystem : EntitySystem
             }
             return;
         }
-        _actionContainerSystem.EnsureAction(ent, ref ent.Comp.Action, ent.Comp.ActionId, actionsContainerComponent);
 
-        if (ent.Comp.Action is not { } actionId)
+        // Older saves kept the toggle in the module but cleared its reference on unequip.
+        if (_net.IsServer && !exists)
+        {
+            foreach (var candidate in actionsContainerComponent.Container.ContainedEntities)
+            {
+                if (MetaData(candidate).EntityPrototype?.ID != ent.Comp.ActionId ||
+                    !TryComp(candidate, out ActionComponent? toggle) || toggle.AttachedEntity != null ||
+                    !HasComp<InstantActionComponent>(candidate))
+                    continue;
+
+                ent.Comp.Action = candidate;
+                break;
+            }
+        }
+
+        if (!_actionContainerSystem.EnsureAction(ent, ref ent.Comp.Action, ent.Comp.ActionId, actionsContainerComponent))
             return;
 
+        var actionId = ent.Comp.Action.Value;
         _actionsSystem.GrantContainedAction(user, ent.Owner, actionId);
 
         _actionsSystem.SetToggled(actionId, ent.Comp.Active);
@@ -846,8 +858,6 @@ public sealed partial class AttachableToggleableSystem : EntitySystem
         }
 
         _actionsSystem.RemoveProvidedAction(user, ent, action);
-        ent.Comp.Action = null;
-        Dirty(ent);
     }
 
     private void RemoveRelayedActions(Entity<AttachableToggleableComponent> attachable, EntityUid user)

@@ -2,17 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Content.Client._RMCPvE;
+using Content.Client.Actions;
 using Content.IntegrationTests.Tests.Interaction;
 using Content.Server._RMCPvE;
 using Content.Shared._RMC14.Weapons.Ranged.Flamer;
 using Content.Shared._RMC14.Weapons.Ranged.Whitelist;
 using Content.Shared._RMCPvE;
+using Content.Shared.Actions;
 using Content.Shared.Actions.Components;
+using Content.Shared.Actions.Events;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Containers.ItemSlots;
 using Content.Shared.FixedPoint;
 using Content.Shared.Inventory;
 using Content.Shared.UserInterface;
+using Content.Shared.Weapons.Ranged.Systems;
 using Robust.Shared.Containers;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
@@ -80,14 +84,23 @@ public sealed class PveClassBroilerTest : InteractionTest
                     gun = SEntMan.SpawnEntity("RMCWeaponFlamerSpec", coords);
                     Assert.That(slots.TryInsert(gun, "gun_magazine", tanks["Tank2"], SPlayer), Is.True);
                     Assert.That(slots.TryGetSlot(pack, "item", out var holster), Is.True);
+                    var module = Child(gun, "rmc-aslot-underbarrel");
+                    // Legacy holstered weapons kept the action but lost the module's reference to it.
+                    if (holsters == 1)
+                        Assert.That(Server.System<ActionContainerSystem>().AddAction(module, "CMActionToggleAttachable"), Is.Not.Null);
                     Assert.That(HandSys.TryPickup(SPlayer, gun), Is.True);
+                    var toggle = Child(module, ActionsContainerComponent.ContainerId);
+                    var action = SEntMan.GetComponent<ActionComponent>(toggle);
                     for (var i = 0; i < holsters; i++)
                     {
                         if (i > 0)
                             Assert.That(slots.TryEjectToHands(pack, holster!, SPlayer), Is.True);
                         Assert.That(HandSys.GetActiveItem(SPlayer), Is.EqualTo(gun));
+                        Assert.That(Child(module, ActionsContainerComponent.ContainerId), Is.EqualTo(toggle));
+                        Assert.That(action.AttachedEntity, Is.EqualTo(SPlayer));
                         Assert.That(slots.TryInsertFromHand(pack, holster!, SPlayer), Is.True);
                         Assert.That(Child(pack, "item"), Is.EqualTo(gun));
+                        Assert.That(action.AttachedEntity, Is.Null);
                     }
                     Assert.That(solutions.TryAddReagent(blue.Value, "Water", FixedPoint2.New(1)), Is.True);
                     Assert.That(stash.Supported(pack), Is.False, "Reject foreign reagent inside the holstered M34-T");
@@ -102,13 +115,6 @@ public sealed class PveClassBroilerTest : InteractionTest
             var entries = new List<Guid>();
             await Server.WaitAssertion(() =>
             {
-                if (SEntMan.EntityExists(pack) && holsters > 0)
-                {
-                    var module = Child(gun, "rmc-aslot-underbarrel");
-                    var actions = containers.GetContainer(module, ActionsContainerComponent.ContainerId);
-                    Assert.That(stash.Supported(pack), Is.True,
-                        $"M34-T supported: {stash.Supported(gun)}, extinguisher actions: {string.Join(", ", actions.ContainedEntities.Select(Id))}");
-                }
                 Assert.That(SEntMan.EntityExists(pack), Is.False, "Locker put must consume the held Broiler-T");
                 Assert.That(stash.Execute(SPlayer, ["list"], ServerSession, _ => { },
                     (key, _, _) => entries.Add(key)), Is.True);
@@ -141,9 +147,9 @@ public sealed class PveClassBroilerTest : InteractionTest
                 Assert.That(HandSys.TryDrop(SPlayer, tanks["Tank1"]), Is.True);
                 if (holsters > 0)
                 {
-                    var flamer = Child(restored, "item");
-                    Assert.That(Id(flamer), Is.EqualTo("RMCWeaponFlamerSpec"));
-                    Assert.That(slots.TryEject(flamer, "gun_magazine", SPlayer, out var tank), Is.True);
+                    gun = Child(restored, "item");
+                    Assert.That(Id(gun), Is.EqualTo("RMCWeaponFlamerSpec"));
+                    Assert.That(slots.TryEject(gun, "gun_magazine", SPlayer, out var tank), Is.True);
                     tanks["Tank2"] = tank!.Value;
                 }
                 Assert.That(Id(tanks["Tank2"]), Is.EqualTo("RMCTankFlamerLargeB"));
@@ -164,8 +170,30 @@ public sealed class PveClassBroilerTest : InteractionTest
                 role.Training = new(PveClass.Specialist, PveSpecialization.Pyro);
                 SEntMan.Dirty(SPlayer, role);
                 Assert.That(inventory.TryEquip(SPlayer, restored, "back"), Is.True);
+                if (holsters > 0)
+                {
+                    Assert.That(slots.TryGetSlot(restored, "item", out var holster), Is.True);
+                    Assert.That(slots.TryEjectToHands(restored, holster!, SPlayer), Is.True);
+                    Assert.That(HandSys.GetActiveItem(SPlayer), Is.EqualTo(gun));
+                    Assert.That(stash.Supported(gun), Is.True);
+                }
             });
             await CloseBui(PveTerminalKey.Main);
+            if (holsters == 0)
+                return;
+
+            await Client.WaitAssertion(() =>
+            {
+                var clientActions = Client.System<ActionsSystem>();
+                var toggle = clientActions.GetActions(CPlayer).Single(a => clientActions.GetEvent(a.Owner) is AttachableToggleActionEvent);
+                clientActions.TriggerAction(toggle);
+            });
+            await RunTicks(6);
+            await Server.WaitAssertion(() =>
+            {
+                Assert.That(Server.System<SharedGunSystem>().TryGetGun(SPlayer, out var selected, out _), Is.True);
+                Assert.That(selected, Is.EqualTo(Child(gun, "rmc-aslot-underbarrel")));
+            });
         }
         finally
         {
