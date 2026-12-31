@@ -27,6 +27,8 @@ public sealed partial class PveStagingTest
         var patrols = raid.Patrols.ToArray();
         var spitter = patrols.First(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvESpitter");
         var drone = patrols.First(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEDrone");
+        var droneHealth = em.GetComponent<DamageableComponent>(drone.Mob);
+        var droneBefore = droneHealth.TotalDamage;
         var mob = spitter.Mob;
         var hunter = em.GetComponent<PveHunterComponent>(mob);
         var spit = actions.GetAction(hunter.Ability)!.Value;
@@ -53,7 +55,7 @@ public sealed partial class PveStagingTest
         await pair.RunTicksSync(3);
         await server.WaitAssertion(() =>
         {
-            Assert.That(actions.ValidAction(spit), Is.True, "Do not spend a ready spit through a drone");
+            Assert.That(actions.ValidAction(spit), Is.False, "Fire past the friendly drone");
             var lane = em.GetComponent<NPCSteeringComponent>(mob).Coordinates;
             Assert.That(lane.EntityId, Is.EqualTo(root));
             Assert.That(lane.Position.Y, Is.LessThan(start.Position.Y - 0.5f), "Find a firing lane away from napalm");
@@ -62,17 +64,15 @@ public sealed partial class PveStagingTest
             raid.Patrols.Remove(drone);
             em.RemoveComponent<NPCMeleeCombatComponent>(drone.Mob);
             steering.Unregister(drone.Mob);
-            xf.SetCoordinates(drone.Mob, home[drone.Mob]);
-            steering.Unregister(mob);
-            xf.SetCoordinates(mob, start);
-            raid.NextScan = default;
         });
         await pair.RunSeconds(1);
         await server.WaitAssertion(() =>
         {
             Assert.That(actions.ValidAction(spit), Is.False);
             var burn = health.Damage.DamageDict.GetValueOrDefault("Heat") - before.DamageDict.GetValueOrDefault("Heat");
-            Assert.That(burn >= 5, Is.True, $"Clear spit vs heavy M3: {burn} heat");
+            Assert.That(burn >= 5, Is.True, $"Spit through drone vs heavy M3: {burn} heat");
+            Assert.That(droneHealth.TotalDamage, Is.EqualTo(droneBefore));
+            xf.SetCoordinates(drone.Mob, home[drone.Mob]);
             Assert.That(hunter.Aiming, Is.True);
             Assert.That(MathF.Abs(At(mob).Position.Y - start.Position.Y), Is.GreaterThan(0.5f), "Strafe during the native cooldown");
             xf.SetCoordinates(marine, At(mob).Offset(-1.5f * Vector2.UnitX));

@@ -2090,8 +2090,12 @@ public sealed partial class PveStagingTest
                 });
                 FixedPoint2 ClawDamage(EntityUid uid) => manager.GetComponent<DamageableComponent>(uid).Damage.DamageDict.GetValueOrDefault("Slash");
                 var before = ClawDamage(team[0]);
+                EntityUid crossing = default;
                 await server.WaitPost(() =>
                 {
+                    crossing = manager.SpawnEntity("RMCPvEDrone", Site(21, -5));
+                    server.System<Content.Server.NPC.HTN.HTNSystem>().SetHTNEnabled((crossing,
+                        manager.GetComponent<Content.Server.NPC.HTN.HTNComponent>(crossing)), false);
                     transform.SetCoordinates(scout, Site(22, -5));
                     transform.SetCoordinates(wing, Site(22, -20));
                     transform.SetCoordinates(team[0], Site(19, -5));
@@ -2111,7 +2115,10 @@ public sealed partial class PveStagingTest
                     var leap = actions.GetAction(manager.GetComponent<PveHunterComponent>(scout).Ability);
                     Assert.That(actions.ValidAction(leap!.Value), Is.False, "A clear three-tile pounce spends the native cooldown");
                     Assert.That(manager.GetComponent<Content.Shared._RMC14.Xenonids.Leap.XenoLeapComponent>(scout).LastHit,
-                        Is.EqualTo(team[0]), "The leap must actually connect");
+                        Is.EqualTo(team[0]), "The leap must reach the marine past a friendly drone");
+                    Assert.That(manager.GetComponent<DamageableComponent>(crossing).TotalDamage, Is.EqualTo(FixedPoint2.Zero));
+                    Assert.That(manager.HasComponent<Content.Shared._RMC14.Xenonids.Leap.LeapIncapacitatedComponent>(crossing), Is.False);
+                    manager.DeleteEntity(crossing);
                     Assert.That(manager.HasComponent<NPCMeleeCombatComponent>(wing), Is.False);
                     Assert.That(manager.GetComponent<NPCSteeringComponent>(wing).Coordinates, Is.EqualTo(hive.Contact!.Value));
                 });
@@ -2211,9 +2218,23 @@ public sealed partial class PveStagingTest
                     Assert.That(FindItems("CMMagazineRifleM54CAP", root), Has.Length.EqualTo(apMags + 1));
                     transform.SetCoordinates(victim, targets[1]);
 
-                    // Resolve actual light attacks on LV-624, separately from leaps and acid.
+                    // Use the same light attack on a fellow xeno and an armored marine.
                     var melee = server.System<SharedMeleeWeaponSystem>();
-                    foreach (var caste in new[] { "RMCPvERunner", "RMCPvEDrone", "RMCPvEDefender", "RMCPvESpitter" })
+                    var castes = new[] { "RMCPvERunner", "RMCPvEDrone", "RMCPvEDefender", "RMCPvESpitter", "RMCPvEHunter" };
+                    for (var i = 0; i < castes.Length; i++)
+                    {
+                        var attacker = manager.SpawnEntity(castes[i], Site(8, 9));
+                        var ally = manager.SpawnEntity(castes[(i + 1) % castes.Length], Site(8, 8));
+                        server.System<SharedCombatModeSystem>().SetInCombatMode(attacker, true);
+                        var injury = manager.GetComponent<DamageableComponent>(ally);
+                        var prior = injury.TotalDamage;
+                        Assert.That(melee.AttemptLightAttack(attacker, attacker, manager.GetComponent<MeleeWeaponComponent>(attacker), ally), Is.True);
+                        Assert.That(injury.TotalDamage, Is.EqualTo(prior), $"{castes[i]} clawed another caste");
+                        manager.DeleteEntity(attacker);
+                        manager.DeleteEntity(ally);
+                    }
+                    TestContext.Out.WriteLine("PvE claws: no friendly damage across all five castes");
+                    foreach (var caste in castes)
                     {
                         var previous = FixedPoint2.New(100);
                         foreach (var suit in new[] { null, "CMArmorM3Light", "CMArmorM3Medium", "CMArmorM3Heavy" })
