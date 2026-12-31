@@ -1287,7 +1287,8 @@ public sealed partial class PveStagingTest
             {
                 var passenger = pair.Player!.AttachedEntity!.Value;
                 await pair.RunSeconds(30);
-                await server.WaitAssertion(() => CheckClimate("Waypoint", hubMap, passenger));
+                await server.WaitAssertion(() => CheckClimate("Waypoint",
+                    server.EntMan.GetComponent<TransformComponent>(passenger).GridUid!.Value, passenger));
             }
             var colony = contract == "lv624" || assault;
             BoundUserInterface? operations = null;
