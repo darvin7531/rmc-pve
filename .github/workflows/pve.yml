@@ -90,7 +90,7 @@ jobs:
           }
           staging lv624 'Name~lv624'
           staging pve 'Name!~lv624&Name!~hive'
-          grep -E 'PvE (branch|order|GM|recreation):|PvE salvage:|PvE ticks |PvE parallel deployment:|PvE claws:|PvE tactics:|PvE recovery:|PvE rooms:|PvE contract:' results/{pve,lv624,hive}.trx
+          grep -E 'PvE (climate|branch|order|GM|recreation):|PvE salvage:|PvE ticks |PvE parallel deployment:|PvE claws:|PvE tactics:|PvE recovery:|PvE rooms:|PvE contract:' results/{pve,lv624,hive}.trx
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           for group, minimum in [('pve', 5), ('lv624', 1), ('hive', 1)]:

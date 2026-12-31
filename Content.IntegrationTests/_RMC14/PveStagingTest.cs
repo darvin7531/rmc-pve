@@ -9,6 +9,9 @@ using Content.Client.GameTicking.Managers;
 using Content.Client.Lobby.UI;
 using Content.Server._RMC14.Rules.DistressSignal;
 using Content.Server._RMCPvE;
+using Content.Server.Atmos.EntitySystems;
+using Content.Server.Temperature.Components;
+using Content.Shared.Atmos;
 using Content.Server.Database;
 using Content.Server.Explosion.EntitySystems;
 using Content.Server.GameTicking;
@@ -1031,6 +1034,35 @@ public sealed partial class PveStagingTest
         }
 
         var hubMap = server.System<SharedMapSystem>().GetMap(ticker.DefaultMap);
+        void CheckClimate(string area, EntityUid floor, EntityUid person)
+        {
+            var atmos = server.System<AtmosphereSystem>();
+            var turf = server.System<TurfSystem>();
+            var grid = server.EntMan.GetComponent<MapGridComponent>(floor);
+            var map = server.EntMan.GetComponent<TransformComponent>(floor).MapUid;
+            var count = 0;
+            var low = float.MaxValue;
+            var high = float.MinValue;
+            foreach (var tile in server.System<SharedMapSystem>().GetAllTiles(floor, grid))
+            {
+                if (turf.IsSpace(tile) || turf.IsTileBlocked(tile, CollisionGroup.MobMask))
+                    continue;
+                var air = atmos.GetTileMixture(floor, map, tile.GridIndices);
+                if (air == null)
+                    continue;
+                count++;
+                low = Math.Min(low, air.Temperature);
+                high = Math.Max(high, air.Temperature);
+            }
+            var body = server.EntMan.GetComponent<TemperatureComponent>(person).CurrentTemperature;
+            var local = atmos.GetContainingMixture(person)?.Temperature;
+            TestContext.Out.WriteLine($"PvE climate: {area}: {count} tiles, air {low - Atmospherics.T0C:F2}..{high - Atmospherics.T0C:F2} C, local {local - Atmospherics.T0C:F2} C, body {body - Atmospherics.T0C:F2} C");
+            Assert.That(count, Is.Positive, area);
+            Assert.That(low, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
+            Assert.That(high, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
+            Assert.That(local, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
+            Assert.That(body - Atmospherics.T0C, Is.EqualTo(Atmospherics.NormalBodyTemperature).Within(1f), area);
+        }
         void BoardAtHub(EntityUid member)
         {
             var floor = server.EntMan.GetComponent<TransformComponent>(member).ParentUid;
@@ -1251,6 +1283,12 @@ public sealed partial class PveStagingTest
             if (contract == "disk")
                 await CheckPartyRadio(pair, peers);
             var assault = contract == "hive";
+            if (assault)
+            {
+                var passenger = pair.Player!.AttachedEntity!.Value;
+                await pair.RunSeconds(30);
+                await server.WaitAssertion(() => CheckClimate("Waypoint", hubMap, passenger));
+            }
             var colony = contract == "lv624" || assault;
             BoundUserInterface? operations = null;
             if (colony)
@@ -1963,6 +2001,7 @@ public sealed partial class PveStagingTest
             if (colony)
             {
                 await server.WaitAssertion(() => CheckSquad(pair, team));
+                await server.WaitAssertion(() => CheckClimate("LV-624", root, team[0]));
                 await CheckMap(team[0], "LV-624");
                 var manager = server.EntMan;
                 var catalog = server.ResolveDependency<IPrototypeManager>();
@@ -2313,6 +2352,7 @@ public sealed partial class PveStagingTest
                 await pair.RunSeconds(7);
                 await server.WaitAssertion(() =>
                 {
+                    CheckClimate("training, M3 heavy", root, team[0]);
                     Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(4));
                     Assert.That(server.EntMan.GetComponent<PveRaidMapComponent>(root).Patrols, Has.Count.EqualTo(4),
                         "Ambush runners must belong to this operation's coordinator");
@@ -2477,6 +2517,7 @@ public sealed partial class PveStagingTest
                 await pair.RunSeconds(32);
                 await server.WaitAssertion(() =>
                 {
+                    CheckClimate("Alamo", operation.Alamo!.Value, team[0]);
                     if (contract == "disk")
                     {
                         var spot = new EntityCoordinates(operation.Alamo!.Value, 0.5f, -2.5f);
