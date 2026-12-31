@@ -281,39 +281,25 @@ public sealed partial class PveRaidSystem
                 continue;
             }
             if (hunter.Caste == "RMCPvERunner" && raid.Quest.Scenario == PveScenario.Colony &&
-                TryFlank(root, raid, mob, hunter, here, point, now))
+                TryFlank(root, raid, mob, hunter, here, seen, now))
                 continue;
             if (hunter.Caste == "RMCPvEHunter")
             {
                 hunter.Trail = Transform(seen).Coordinates;
                 hunter.TrailUntil = now + TimeSpan.FromSeconds(5);
             }
-            var blocked = FireAcross(mob, here, point);
-            if (hunter.Ability is { } ability && distance >= 2.5f * 2.5f && distance <= 6 * 6 &&
-                _blocker.CanMove(mob) && _interaction.InRangeUnobstructed(mob, seen, 6f, CollisionGroup.MobMask) &&
-                _actions.GetAction(ability) is { } action)
-            {
-                var attack = _actions.GetEvent(action.Owner);
-                if (attack is XenoSpitActionEvent spit)
-                {
-                    hunter.Aiming = true;
-                    RemComp<NPCMeleeCombatComponent>(mob);
-                    _steering.Unregister(mob);
-                    if (_actions.ValidAction(action))
-                    {
-                        spit.Target = Transform(seen).Coordinates;
-                        _actions.PerformAction(mob, action, spit, predicted: false);
-                    }
-                }
-                else if (!blocked && attack is XenoLeapActionEvent leap && _actions.ValidAction(action) &&
-                         !_standing.IsDown(seen) && !HasComp<LeapIncapacitatedComponent>(seen))
-                {
-                    leap.Target = Transform(seen).Coordinates;
-                    _actions.PerformAction(mob, action, leap, predicted: false);
-                }
-            }
-            if (hunter.Aiming)
+            if (hunter.Caste == "RMCPvESpitter" && TrySkirmish(root, mob, hunter, here, seen, point, now))
                 continue;
+
+            var blocked = FireAcross(mob, here, point);
+            if (!blocked && hunter.Ability is { } ability && distance >= 2.5f * 2.5f && distance <= 6 * 6 &&
+                _blocker.CanMove(mob) && _interaction.InRangeUnobstructed(mob, seen, 6f, CollisionGroup.MobMask) &&
+                _actions.GetAction(ability) is { } action && _actions.GetEvent(action.Owner) is XenoLeapActionEvent leap &&
+                _actions.ValidAction(action) && !_standing.IsDown(seen) && !HasComp<LeapIncapacitatedComponent>(seen))
+            {
+                leap.Target = Transform(seen).Coordinates;
+                _actions.PerformAction(mob, action, leap, predicted: false);
+            }
             if (blocked)
             {
                 if (_blocker.CanMove(mob) && MoveAway(root, mob, hunter, here, point) != null)

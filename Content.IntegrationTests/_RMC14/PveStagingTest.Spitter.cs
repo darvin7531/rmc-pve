@@ -84,8 +84,10 @@ public sealed partial class PveStagingTest
         await pair.RunSeconds(1);
         await server.WaitAssertion(() =>
         {
-            Assert.That(Vector2.Distance(At(mob).Position, At(marine).Position), Is.GreaterThan(2.5f));
+            var distance = Vector2.Distance(At(mob).Position, At(marine).Position);
+            Assert.That(distance, Is.GreaterThan(2.5f));
             Assert.That(hunter.InTerritory(At(mob).Position), Is.True);
+            TestContext.Out.WriteLine($"PvE tactics: spitter avoided napalm, fired, strafed and reopened a {distance:F1}-tile gap");
             steering.Unregister(mob);
             server.System<DamageableSystem>().SetDamage(marine, health, before);
             foreach (var (id, position) in home)

@@ -135,6 +135,6 @@ public sealed partial class PveStagingTest
             for (var i = 0; i < team.Length; i++)
                 xf.SetCoordinates(team[i], home[i]);
         });
-        TestContext.Out.WriteLine("PvE tactics: split flank, guard post, isolated target, lost sight and retreat");
+        TestContext.Out.WriteLine("PvE tactics: split flank, four-runner attack with opposite flanks, guard post, isolated target, lost sight and retreat");
     }
 }

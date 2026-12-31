@@ -79,9 +79,7 @@ public sealed partial class PveStagingTest
             Assert.That(responder.RespondTo, Is.EqualTo(patient));
             Assert.That(escort.Responding, Is.False);
             Assert.That(em.HasComponent<NPCMeleeCombatComponent>(hunter.Mob), Is.True,
-                $"Only one rescuer should leave the fight: escort={At(hunter.Mob)}, marine={At(marine)}, " +
-                $"maneuver={escort.Maneuvering}, captive={escort.Captive}, trail={escort.Trail}, contact={raid.Contact}, " +
-                $"steering={em.GetComponentOrNull<NPCSteeringComponent>(hunter.Mob)?.Coordinates}");
+                "The covering hunter must keep sight of the marine past its own pack");
             Assert.That(em.GetComponent<NPCMeleeCombatComponent>(hunter.Mob).Target, Is.EqualTo(marine));
             // Cut off the rescuer before it reaches the casualty. The covering hunter takes over.
             xf.SetCoordinates(cover.Mob, home[cover.Mob]);
