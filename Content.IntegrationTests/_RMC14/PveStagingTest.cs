@@ -652,27 +652,39 @@ public sealed partial class PveStagingTest
         });
         if (contract == "lv624")
         {
-            // The pool connected before loading pve.toml. Broadcast its actual value to this client.
-            await server.WaitPost(() => cfg.SetCVar(CCVars.AllowRussianNames, cfg.GetCVar(CCVars.AllowRussianNames)));
+            // The pool connected before loading pve.toml. Broadcast both rules before client validation.
+            await server.WaitPost(() =>
+            {
+                cfg.SetCVar(CCVars.AllowRussianNames, cfg.GetCVar(CCVars.AllowRussianNames));
+                cfg.SetCVar(CCVars.ICHumansOnly, cfg.GetCVar(CCVars.ICHumansOnly));
+            });
             await pair.RunTicksSync(10);
             const string russianName = "Семён Ёлкин-Соловьёв";
-            await pair.Client.WaitPost(() =>
+            await pair.Client.WaitAssertion(() =>
             {
-                Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.AllowRussianNames), Is.True);
+                var clientCfg = pair.Client.ResolveDependency<IConfigurationManager>();
+                Assert.That(clientCfg.GetCVar(CCVars.AllowRussianNames), Is.True);
+                Assert.That(clientCfg.GetCVar(CCVars.ICHumansOnly), Is.True);
                 var preferences = pair.Client.ResolveDependency<Content.Client.Lobby.IClientPreferencesManager>();
                 var selected = preferences.Preferences!.SelectedCharacterIndex;
                 var current = (HumanoidCharacterProfile) preferences.Preferences.Characters[selected];
                 var look = new HumanoidCharacterAppearance("HumanHairMohawk", Color.Maroon,
                     "HumanFacialHairFullbeard", Color.Brown, Color.Green, SkinColor.HumanSkinTone(65),
                     [new("ScarEyeLeft", 1)]);
-                preferences.UpdateCharacter(current.WithName(russianName + "<>").WithAge(41)
+                // Exercise a pre-Waypoint profile whose original species cannot use a human eye scar.
+                preferences.UpdateCharacter(current.WithSpecies("Reptilian").WithName(russianName + "<>").WithAge(41)
                     .WithSex(Sex.Male).WithCharacterAppearance(look), selected);
-                Assert.That(preferences.Preferences.Characters[selected].Name, Is.EqualTo(russianName));
+                var updated = (HumanoidCharacterProfile) preferences.Preferences.Characters[selected];
+                Assert.That(updated.Name, Is.EqualTo(russianName));
+                Assert.That(updated.Species, Is.EqualTo(SharedHumanoidAppearanceSystem.DefaultSpecies));
+                Assert.That(updated.Appearance.Markings.Any(m => m.MarkingId == "ScarEyeLeft"), Is.True, "Client validation");
             });
             await pair.RunTicksSync(10);
             var savedProfile = server.ResolveDependency<Content.Server.Preferences.Managers.IServerPreferencesManager>()
                 .GetPreferences(pair.Client.User!.Value).SelectedCharacter!;
             Assert.That(savedProfile.Name, Is.EqualTo(russianName));
+            Assert.That(((HumanoidCharacterProfile) savedProfile).Appearance.Markings.Any(m => m.MarkingId == "ScarEyeLeft"),
+                Is.True, "Server validation");
             // Test clients are guests. Exercise persistent character slots with a separate account.
             var characterDb = server.ResolveDependency<IServerDbManager>();
             var profileOwner = new Robust.Shared.Network.NetUserId(Guid.NewGuid());
@@ -682,6 +694,8 @@ public sealed partial class PveStagingTest
             var reloaded = await characterDb.GetPlayerPreferencesAsync(profileOwner, default);
             Assert.That(reloaded!.SelectedCharacter!.Name, Is.EqualTo(russianName));
             Assert.That(((HumanoidCharacterProfile) reloaded.SelectedCharacter).Training, Is.EqualTo(specialist.Training));
+            Assert.That(((HumanoidCharacterProfile) reloaded.SelectedCharacter).Appearance.Markings.Any(m => m.MarkingId == "ScarEyeLeft"),
+                Is.True, "Character database round trip");
         }
         HumanoidCharacterProfile selectedProfile = null!;
         bool previewHelmet = false;
