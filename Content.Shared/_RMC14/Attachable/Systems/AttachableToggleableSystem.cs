@@ -772,7 +772,7 @@ public sealed partial class AttachableToggleableSystem : EntitySystem
         }
 
         var exists = Exists(ent.Comp.Action);
-        if (exists && ent.Comp.Action is { } pending && !actionsContainerComponent.Container.Contains(pending))
+        if (exists && ent.Comp.Action is { } pending && actionsContainerComponent.Container?.Contains(pending) != true)
         {
             if (_net.IsServer)
             {
