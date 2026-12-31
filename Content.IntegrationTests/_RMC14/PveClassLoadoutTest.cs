@@ -23,6 +23,28 @@ public sealed class PveClassLoadoutTest : InteractionTest
     private EntityUid SpawnItem(string id) => SEntMan.SpawnEntity(id, SEntMan.GetCoordinates(PlayerCoords));
     private string Id(EntityUid item) => SEntMan.GetComponent<MetaDataComponent>(item).EntityPrototype!.ID;
 
+    [Test]
+    public async Task MercenaryKeepsLoadedBeltWithoutUniform()
+    {
+        var inventory = Server.System<InventorySystem>();
+        await Server.WaitAssertion(() =>
+        {
+            var belt = SpawnItem("CMBeltMarine");
+            Assert.That(HandSys.TryPickup(SPlayer, belt), Is.True);
+            Assert.That(inventory.TryGetSlotEntity(SPlayer, "jumpsuit", out _), Is.False);
+            Assert.That(inventory.CanEquip(SPlayer, belt, "belt", out _), Is.False, "Standard crew still need a uniform");
+            SEntMan.EnsureComponent<PveClassComponent>(SPlayer);
+            Assert.That(inventory.TryEquip(SPlayer, belt, "belt"), Is.True, "M276 before the uniform");
+            var mag = SpawnItem("CMMagazineRifleM54C");
+            Assert.That(Server.System<StorageSystem>().Insert(belt, mag, out _, out _), Is.True);
+            Assert.That(inventory.TryEquip(SPlayer, SpawnItem("JumpsuitMarine"), "jumpsuit"), Is.True);
+            Assert.That(inventory.TryUnequip(SPlayer, "jumpsuit"), Is.True);
+            Assert.That(inventory.TryGetSlotEntity(SPlayer, "belt", out var worn), Is.True);
+            Assert.That(worn, Is.EqualTo(belt));
+            Assert.That(SEntMan.GetComponent<StorageComponent>(belt).Container.ContainedEntities.Single(), Is.EqualTo(mag));
+        });
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task StarterKeepsWornArmorAndNeverRefillsAMagazine(bool wearingArmor)

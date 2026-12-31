@@ -1083,6 +1083,8 @@ public sealed partial class PveStagingTest
                     Assert.That(control.TryGetTileFlags(new Vector2i(63, 23), out _), Is.True);
                 if (expected == "LV-624")
                 {
+                    Assert.That(control.GetAreaInfo(new Vector2i(7, 7)).AreaLabel, Is.EqualTo("Высадка"));
+
                     foreach (var tile in new Vector2i[] { new(42, -29), new(7, 13), new(70, -7), new(22, -7), new(54, -24),
                                  new(-60, 25), new(107, 27), new(-60, -60), new(107, -60) })
                     {
