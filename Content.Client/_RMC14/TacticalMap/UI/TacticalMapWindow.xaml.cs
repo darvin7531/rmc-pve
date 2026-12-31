@@ -22,6 +22,7 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
         RobustXamlLoader.Load(this);
         IoCManager.InjectDependencies(this);
 
+        FitWindow();
         if (_settings.WindowSize is { } size)
             SetSize = size;
 
@@ -39,6 +40,23 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
             _poppedOut = true;
             View.SetPopoutVisible(false);
         };
+    }
+
+    protected override void EnteredTree()
+    {
+        base.EnteredTree();
+        UserInterfaceManager.WindowRoot.OnResized += FitWindow;
+    }
+
+    protected override void ExitedTree()
+    {
+        UserInterfaceManager.WindowRoot.OnResized -= FitWindow;
+        base.ExitedTree();
+    }
+
+    private void FitWindow()
+    {
+        MaxSize = Vector2.Max(MinSize, UserInterfaceManager.WindowRoot.Size);
     }
 
     private void OnCloseRequested()
@@ -66,7 +84,7 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
         if (_poppedOut || Width <= 0 || Height <= 0)
             return;
 
-        _settings.WindowSize = Size;
+        _settings.WindowSize = SetSize;
         _settings.WindowPosition = Position;
     }
 }

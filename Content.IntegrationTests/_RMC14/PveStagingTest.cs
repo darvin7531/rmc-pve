@@ -1076,6 +1076,10 @@ public sealed partial class PveStagingTest
                 Assert.That(options[0].Map, Is.EqualTo(grid));
                 var control = Controls(windows.WindowRoot)
                     .OfType<Content.Client._RMC14.TacticalMap.Controls.TacticalMapControl>().Single(c => c.VisibleInTree);
+                var window = Controls(windows.WindowRoot)
+                    .OfType<Content.Client._RMC14.TacticalMap.UI.TacticalMapWindow>().Single(w => w.VisibleInTree);
+                Assert.That(window.Width, Is.LessThanOrEqualTo(windows.WindowRoot.Width));
+                Assert.That(window.Height, Is.LessThanOrEqualTo(windows.WindowRoot.Height));
                 Assert.That(control.MapEntity, Is.EqualTo(grid));
                 Assert.That(control.SelfIndices, Is.EqualTo(pos.LocalPosition.Floored()));
                 Assert.That(control.TryGetTileFlags(pos.LocalPosition.Floored(), out _), Is.True);
@@ -1083,7 +1087,7 @@ public sealed partial class PveStagingTest
                     Assert.That(control.TryGetTileFlags(new Vector2i(63, 23), out _), Is.True);
                 if (expected == "LV-624")
                 {
-                    Assert.That(control.GetAreaInfo(new Vector2i(7, 7)).AreaLabel, Is.EqualTo("Высадка"));
+                    Assert.That(control.GetAreaInfo(new Vector2i(7, 10)).AreaLabel, Is.EqualTo("Высадка"));
                     Assert.That(control.GetAreaInfo(new Vector2i(-51, -6)).AreaLabel, Is.EqualTo("Фермы"));
                     Assert.That(control.GetAreaInfo(new Vector2i(-16, -52)).AreaLabel, Is.EqualTo("Госпиталь"));
                     Assert.That(control.GetAreaInfo(new Vector2i(96, -28)).AreaLabel, Is.EqualTo("Буровая"));
