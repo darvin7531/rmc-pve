@@ -1360,7 +1360,9 @@ public sealed partial class PveStagingTest
                             await server.WaitAssertion(() =>
                             {
                                 var issued = deckHands.GetActiveItem(user)!.Value;
-                                Assert.That(server.EntMan.GetComponent<MetaDataComponent>(issued).EntityPrototype?.ID, Is.EqualTo(extra));
+                                var issuedInfo = server.EntMan.GetComponent<MetaDataComponent>(issued);
+                                Assert.That(issuedInfo.EntityPrototype?.ID, Is.EqualTo(extra));
+                                Assert.That(issuedInfo.EntityName, Does.Match("[А-Яа-яЁё]"), extra);
                                 if (extra == "CMBeltMarine")
                                 {
                                     var slots = server.System<InventorySystem>();
@@ -1396,6 +1398,29 @@ public sealed partial class PveStagingTest
                     Assert.That(server.EntMan.HasComponent<TacticalMapUserComponent>(user), Is.True);
                 });
                 await CheckMap(user, "Waypoint");
+                // Cards use pve-stock-*; hands and examine use the entity's resolved name and description.
+                var clientText = pair.Client.ResolveDependency<ILocalizationManager>();
+                var serverText = server.ResolveDependency<ILocalizationManager>();
+                static void CheckStockText(ILocalizationManager language)
+                {
+                    var ids = PveRaidSystem.Supplies.Values.SelectMany(rows => rows).Select(row => row.Id).Distinct().ToArray();
+                    static bool Russian(string value) => value.Any(c => c is >= 'А' and <= 'я' or 'ё' or 'Ё');
+                    foreach (var id in ids)
+                    {
+                        var text = language.GetEntityData(id);
+                        Assert.That(Russian(text.Name), Is.True, $"{id} name: {text.Name}");
+                        Assert.That(Russian(text.Desc), Is.True, $"{id} description: {text.Desc}");
+                    }
+                    TestContext.Out.WriteLine($"PvE localization: {ids.Length} Russian item names and descriptions");
+                }
+                await pair.Client.WaitAssertion(() =>
+                {
+                    CheckStockText(clientText);
+                    foreach (var key in new[] { "ui-escape-options", "ui-lobby-options-button", "hud-chatbox-select-channel-Local",
+                                 "game-hud-open-inventory-menu-button-tooltip", "ui-options-function-rmc-cycle-fire-mode" })
+                        Assert.That(clientText.GetString(key), Does.Match("[А-Яа-яЁё]"), key);
+                });
+                await server.WaitAssertion(() => CheckStockText(serverText));
                 // Every paid item must be accepted back, never for more than it cost.
                 await server.WaitAssertion(() =>
                 {
