@@ -2240,6 +2240,7 @@ public sealed partial class PveStagingTest
                     await CheckTactics(pair, root, team);
                     await CheckFireRescue(pair, root, team);
                     await CheckAbduction(pair, root, team);
+                    await CheckDefender(pair, root, team[1]);
                     TestContext.Out.WriteLine("PvE tactics: resin, pursuit, physical recovery and nest delivery passed");
                 }
             }

@@ -34,6 +34,11 @@ public sealed partial class PveStagingTest
         var hunter = patrols.First(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEHunter");
         var cover = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEHunter");
         var guard = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEDefender");
+        var shield = patrols.First(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEDefender");
+        var shieldBrain = em.GetComponent<PveHunterComponent>(shield.Mob);
+        var post = shieldBrain.Post;
+        var shieldHealth = em.GetComponent<DamageableComponent>(shield.Mob);
+        var shieldBefore = shieldHealth.TotalDamage;
         var patient = guard.Mob;
         var marine = team[3];
         var health = em.GetComponent<DamageableComponent>(patient);
@@ -43,7 +48,7 @@ public sealed partial class PveStagingTest
         EntityCoordinates At(EntityUid id) => em.GetComponent<TransformComponent>(id).Coordinates;
         EntityCoordinates Road(int x) => new(root, x + 0.5f, -39.5f);
         float Distance() => Vector2.Distance(At(patient).Position, At(marine).Position);
-        var home = new[] { runner.Mob, hunter.Mob, cover.Mob, patient, marine }.ToDictionary(id => id, At);
+        var home = new[] { runner.Mob, hunter.Mob, cover.Mob, shield.Mob, patient, marine }.ToDictionary(id => id, At);
         EntityUid napalm = default;
         await server.WaitPost(() =>
         {
@@ -105,6 +110,21 @@ public sealed partial class PveStagingTest
             Assert.That(Distance(), Is.InRange(3f, 4.5f), "Drag the casualty away along the road");
             Assert.That(pulls.GetPuller(patient), Is.EqualTo(hunter.Mob));
             Assert.That(fire.IsOnFire(patient), Is.True, "Stay on the move until clear of the marine");
+            // Reinforce the tow from a nearby post, not by stealing the pull.
+            var flank = Road(26).Offset(2 * Vector2.UnitY);
+            shieldBrain.Post = flank.Position;
+            xf.SetCoordinates(shield.Mob, flank);
+            raid.Patrols.Add(shield);
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(pulls.GetPuller(patient), Is.EqualTo(hunter.Mob));
+            Assert.That(em.HasComponent<NPCSteeringComponent>(shield.Mob), Is.True, "Guard must screen the tow");
+            var goal = em.GetComponent<NPCSteeringComponent>(shield.Mob).Coordinates.Position;
+            Assert.That(goal.X, Is.InRange(At(marine).Position.X + 1, At(patient).Position.X - 0.5f));
+            Assert.That(goal.Y, Is.EqualTo(At(marine).Position.Y).Within(0.65f));
         });
         for (var i = 0; i < 60 && fire.IsOnFire(patient); i++)
             await pair.RunTicksSync(5);
@@ -123,6 +143,10 @@ public sealed partial class PveStagingTest
         {
             Assert.That(pulls.IsPulled(patient), Is.False, "Leave the rescued casualty in cover");
             TestContext.Out.WriteLine($"PvE rescue: single rescuer, cover and handoff, avoided napalm, towed and extinguished a critical ally {Distance():F1} tiles from the marine");
+            Assert.That(shieldHealth.TotalDamage, Is.EqualTo(shieldBefore));
+            Assert.That(At(shield.Mob).Position.Y, Is.LessThan(-38f), "The guard must actually move to cover the tow");
+            steering.Unregister(shield.Mob);
+            shieldBrain.Post = post;
             em.DeleteEntity(napalm);
             damage.SetDamage(patient, health, original);
             foreach (var (id, position) in home)
