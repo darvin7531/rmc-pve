@@ -5,6 +5,7 @@ using Content.Server.NPC.Events;
 using Content.Server.NPC.Systems;
 using Content.Shared._RMC14.Atmos;
 using Content.Shared._RMC14.Xenonids.Leap;
+using Content.Shared.Damage;
 using Content.Shared.Movement.Pulling.Components;
 using Robust.Shared.Map;
 
@@ -106,89 +107,109 @@ public sealed partial class PveRaidSystem
             _pulling.TryStopPull(patient, pullable);
     }
 
-    private bool TryRescue(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,
-        Vector2 here, TimeSpan now, List<EntityUid>? casualties)
+    private readonly record struct Rescue(EntityUid Patient, EntityCoordinates? Approach);
+
+    private bool CanCarry(EntityUid root, EntityUid mob) =>
+        Transform(mob).ParentUid == root && _blocker.CanMove(mob) && !_standing.IsDown(mob) &&
+        !_pulling.IsPulled(mob) && !HasComp<XenoLeapingComponent>(mob);
+
+    // Choose one responder before anyone moves. Reassess until the physical pull takes over.
+    private Dictionary<EntityUid, Rescue>? AssignRescuers(EntityUid root, PveRaidMapComponent raid, TimeSpan now)
     {
-        if (casualties == null || Transform(mob).ParentUid != root || !_blocker.CanMove(mob) ||
-            _standing.IsDown(mob) || _pulling.IsPulled(mob) || HasComp<XenoLeapingComponent>(mob))
+        Dictionary<EntityUid, Rescue>? orders = null;
+        foreach (var (patient, _, _) in raid.Patrols)
+        {
+            if (TerminatingOrDeleted(patient) || !_mobs.IsCritical(patient) || EntityManager.IsQueuedForDeletion(patient) ||
+                Transform(patient).ParentUid != root || _buckle.IsBuckled(patient) || _pulling.IsPulled(patient) ||
+                Comp<PveHunterComponent>(patient).Rescued && !_fire.IsOnFire(patient))
+                continue;
+
+            var point = Transform(patient).LocalPosition;
+            EntityUid? nearest = null;
+            EntityCoordinates? approach = null;
+            var closest = 8f * 8f;
+            foreach (var (mob, _, _) in raid.Patrols)
+            {
+                if (TerminatingOrDeleted(mob) || EntityManager.IsQueuedForDeletion(mob) || !_mobs.IsAlive(mob) ||
+                    orders?.ContainsKey(mob) == true)
+                    continue;
+                var here = Transform(mob).LocalPosition;
+                var distance = Vector2.DistanceSquared(here, point);
+                if (distance >= closest)
+                    continue;
+                var hunter = Comp<PveHunterComponent>(mob);
+                if (hunter.Captive != null || hunter.Casualty != null || now < hunter.RetreatUntil ||
+                    !hunter.InTerritory(point) || !CanCarry(root, mob) || _pulling.IsPulling(mob) ||
+                    _thresholds.TryGetDeadPercentage(mob, Comp<DamageableComponent>(mob).TotalDamage, out var injury) && injury.Value >= 0.7f ||
+                    !CanSpot(mob, patient, distance) || !_interaction.InRangeUnobstructed(mob, patient, 8f, GrabMask) ||
+                    !_pulling.CanPull(mob, patient))
+                    continue;
+
+                EntityCoordinates? edge = null;
+                if (distance > GrabReach * GrabReach)
+                {
+                    var stop = point + Vector2.Normalize(here - point) * (GrabReach - 0.25f);
+                    if (FireAcross(mob, here, stop))
+                        continue;
+                    edge = new EntityCoordinates(root, stop);
+                }
+                nearest = mob;
+                closest = distance;
+                approach = edge;
+            }
+            if (nearest is { } rescuer)
+                (orders ??= new()).Add(rescuer, new Rescue(patient, approach));
+        }
+        return orders;
+    }
+
+    private bool CarryToSafety(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,
+        Vector2 here, TimeSpan now)
+    {
+        if (hunter.Casualty is not { } patient || TerminatingOrDeleted(patient) || EntityManager.IsQueuedForDeletion(patient) ||
+            !_mobs.IsCritical(patient) || Transform(patient).ParentUid != root || _buckle.IsBuckled(patient) ||
+            !CanCarry(root, mob) || _pulling.GetPuller(patient) != mob || !_blocker.CanInteract(mob, patient) ||
+            !_interaction.InRangeUnobstructed(mob, patient, 1.6f, GrabMask) || now >= hunter.RescueDeadline)
         {
             ReleaseCasualty(mob, hunter);
             return false;
         }
 
-        if (hunter.Casualty is { } patient)
+        var danger = DangerNear(raid, mob, patient);
+        var position = Transform(patient).LocalPosition;
+        hunter.Maneuvering = true;
+        if (danger == null && Vector2.DistanceSquared(position, hunter.GrabPosition) >= 2 * 2 &&
+            !HasComp<SteppingOnFireComponent>(patient) && !HasComp<SteppingOnFireComponent>(mob))
         {
-            if (!casualties.Contains(patient) || _pulling.GetPuller(patient) != mob ||
-                !_blocker.CanInteract(mob, patient) || !_interaction.InRangeUnobstructed(mob, patient, 1.6f, GrabMask) ||
-                now >= hunter.RescueDeadline)
-            {
-                ReleaseCasualty(mob, hunter);
-                return false;
-            }
-
-            var danger = DangerNear(raid, mob, patient);
-            var position = Transform(patient).LocalPosition;
-            hunter.Maneuvering = true;
-            if (danger == null && Vector2.DistanceSquared(position, hunter.GrabPosition) >= 2 * 2 &&
-                !HasComp<SteppingOnFireComponent>(patient) && !HasComp<SteppingOnFireComponent>(mob))
-            {
-                casualties.Remove(patient);
-                Comp<PveHunterComponent>(patient).Rescued = true;
-                if (_fire.IsOnFire(patient))
-                    _fire.Extinguish(patient);
-                ReleaseCasualty(mob, hunter);
-                return true;
-            }
-            if (MoveAway(root, mob, hunter, here, danger ?? hunter.GrabPosition) is null)
-                ReleaseCasualty(mob, hunter);
-            return true;
+            Comp<PveHunterComponent>(patient).Rescued = true;
+            if (_fire.IsOnFire(patient))
+                _fire.Extinguish(patient);
+            ReleaseCasualty(mob, hunter);
         }
+        else if (MoveAway(root, mob, hunter, here, danger ?? hunter.GrabPosition) is null)
+            ReleaseCasualty(mob, hunter);
+        return true;
+    }
 
-        if (_pulling.IsPulling(mob))
-            return false;
-
-        EntityUid? nearest = null;
-        var closest = 8f * 8f;
-        var approach = default(EntityCoordinates);
-        foreach (var ally in casualties)
-        {
-            var point = Transform(ally).LocalPosition;
-            var distance = Vector2.DistanceSquared(here, point);
-            if (distance >= closest || !hunter.InTerritory(point) || _pulling.IsPulled(ally) ||
-                !CanSpot(mob, ally, distance) || !_interaction.InRangeUnobstructed(mob, ally, 8f, GrabMask) ||
-                !_pulling.CanPull(mob, ally))
-                continue;
-            // Stop within grabbing reach, even when the casualty is on a burning tile.
-            if (distance > GrabReach * GrabReach)
-            {
-                var edge = point + Vector2.Normalize(here - point) * (GrabReach - 0.25f);
-                if (FireAcross(mob, here, edge))
-                    continue;
-                approach = new EntityCoordinates(root, edge);
-            }
-            nearest = ally;
-            closest = distance;
-        }
-        if (nearest is not { } target)
-            return false;
-
+    private void StartRescue(EntityUid mob, PveHunterComponent hunter, Rescue rescue, TimeSpan now)
+    {
         RemComp<NPCMeleeCombatComponent>(mob);
         hunter.Maneuvering = true;
         hunter.Trail = null;
         hunter.Ambush = null;
-        if (closest > GrabReach * GrabReach)
+        if (rescue.Approach is { } approach)
         {
             _steering.Register(mob, approach).Range = 0.2f;
-            return true;
+            return;
         }
 
         _steering.Unregister(mob);
+        var target = rescue.Patient;
         if (!_pulling.IsPulled(target) && _pulling.TryStartPull(mob, target) && _pulling.GetPuller(target) == mob)
         {
             hunter.Casualty = target;
             hunter.GrabPosition = Transform(target).LocalPosition;
             hunter.RescueDeadline = now + TimeSpan.FromSeconds(6);
         }
-        return true;
     }
 }

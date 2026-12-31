@@ -118,7 +118,7 @@ public sealed partial class PveStagingTest
         await server.WaitAssertion(() =>
         {
             Assert.That(pulls.IsPulled(patient), Is.False, "Leave the rescued casualty in cover");
-            TestContext.Out.WriteLine($"PvE rescue: avoided napalm, towed and extinguished a critical ally {Distance():F1} tiles from the marine");
+            TestContext.Out.WriteLine($"PvE rescue: single rescuer, cover and handoff, avoided napalm, towed and extinguished a critical ally {Distance():F1} tiles from the marine");
             em.DeleteEntity(napalm);
             damage.SetDamage(patient, health, original);
             foreach (var (id, position) in home)

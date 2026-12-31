@@ -212,14 +212,7 @@ public sealed partial class PveRaidSystem
         if (now >= raid.ForgetAt)
             raid.Contact = null;
 
-        List<EntityUid>? casualties = null;
-        foreach (var (ally, _, _) in raid.Patrols)
-        {
-            if (!TerminatingOrDeleted(ally) && _mobs.IsCritical(ally) && !EntityManager.IsQueuedForDeletion(ally) &&
-                Transform(ally).ParentUid == root && !_buckle.IsBuckled(ally) &&
-                (!Comp<PveHunterComponent>(ally).Rescued || _fire.IsOnFire(ally)))
-                (casualties ??= new()).Add(ally);
-        }
+        var rescues = AssignRescuers(root, raid, now);
 
         // Only the spotter may track a live target. The hive receives a fixed grid position.
         var closest = float.MaxValue;
@@ -262,9 +255,13 @@ public sealed partial class PveRaidSystem
                 ReleaseCaptive(mob, hunter);
                 continue;
             }
-            if (hunter.Captive == null && (casualties != null || hunter.Casualty != null) &&
-                TryRescue(root, raid, mob, hunter, here, now, casualties))
+            if (hunter.Casualty != null && CarryToSafety(root, raid, mob, hunter, here, now))
                 continue;
+            if (rescues != null && rescues.TryGetValue(mob, out var rescue))
+            {
+                StartRescue(mob, hunter, rescue, now);
+                continue;
+            }
             if (hunter.Caste == "RMCPvEHunter" && TryAbduct(root, raid, mob, hunter, here, now))
                 continue;
 
