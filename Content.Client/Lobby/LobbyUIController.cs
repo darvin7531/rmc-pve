@@ -456,7 +456,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         if (!_prototypeManager.TryIndex(job.StartingGear, out var gear))
             return;
 
-        _prototypeManager.TryIndex(job.DummyStartingGear, out var dummyGear);
+        _prototypeManager.TryIndex(IsWaypoint ? null : job.DummyStartingGear, out var dummyGear);
 
         foreach (var slot in slots)
         {
