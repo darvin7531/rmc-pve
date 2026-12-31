@@ -1,5 +1,6 @@
 using System.Linq;
 using Content.Server.Jobs;
+using Content.Server.Temperature.Components;
 using Content.Shared._RMC14.Weapons.Ranged.Whitelist;
 using Content.Shared._RMCPvE;
 using Content.Shared.GameTicking;
@@ -25,6 +26,11 @@ public sealed partial class PveClassSystem : EntitySystem
     {
         if (!HasComp<PveHubMapComponent>(Transform(ev.Mob).MapUid) || ev.JobId != SharedGameTicker.FallbackOverflowJob.Id)
             return;
+
+        // At 20 C and one atmosphere this sheds ~700 J/s, matching the human's net metabolism.
+        // Keep the native regulator, clothing, fire and medical effects; never reset body temperature.
+        if (TryComp<TemperatureComponent>(ev.Mob, out var temperature))
+            temperature.AtmosTemperatureTransferEfficiency = 0.028f;
 
         var training = ev.Profile.Training.Validated();
         var marine = EnsureComp<PveClassComponent>(ev.Mob);

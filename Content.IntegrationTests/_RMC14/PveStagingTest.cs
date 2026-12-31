@@ -1043,6 +1043,8 @@ public sealed partial class PveStagingTest
             var count = 0;
             var low = float.MaxValue;
             var high = float.MinValue;
+            var minPressure = float.MaxValue;
+            var maxPressure = float.MinValue;
             foreach (var tile in server.System<SharedMapSystem>().GetAllTiles(floor, grid))
             {
                 if (turf.IsSpace(tile) || turf.IsTileBlocked(tile, CollisionGroup.MobMask))
@@ -1051,21 +1053,27 @@ public sealed partial class PveStagingTest
                 if (air == null)
                     continue;
                 count++;
+                minPressure = Math.Min(minPressure, air.Pressure);
+                maxPressure = Math.Max(maxPressure, air.Pressure);
                 low = Math.Min(low, air.Temperature);
                 high = Math.Max(high, air.Temperature);
             }
-            var body = server.EntMan.GetComponent<TemperatureComponent>(person).CurrentTemperature;
-            var mixture = atmos.GetContainingMixture(person);
-            var local = mixture?.Temperature;
-            var capacity = server.System<Content.Server.Temperature.Systems.TemperatureSystem>().GetHeatCapacity(person);
-            TestContext.Out.WriteLine($"PvE sample: {area}: {mixture?.Pressure:F2} kPa, Cgas {atmos.GetHeatCapacity(mixture!, false):F1}, Cbody {capacity:F1}, exposed {server.EntMan.HasComponent<Content.Server.Atmos.Components.AtmosExposedComponent>(person)}");
-            TestContext.Out.WriteLine($"PvE climate: {area}: {count} tiles, air {low - Atmospherics.T0C:F2}..{high - Atmospherics.T0C:F2} C, local {local - Atmospherics.T0C:F2} C, body {body - Atmospherics.T0C:F2} C");
+            var temperature = server.EntMan.GetComponent<TemperatureComponent>(person);
+            var body = temperature.CurrentTemperature - Atmospherics.T0C;
+            var local = atmos.GetContainingMixture(person);
+            TestContext.Out.WriteLine($"PvE climate: {area}: {count} tiles, air {low - Atmospherics.T0C:F2}..{high - Atmospherics.T0C:F2} C, " +
+                $"pressure {minPressure:F2}..{maxPressure:F2} kPa, local {local?.Pressure:F2} kPa, body {body:F2} C");
             Assert.That(count, Is.Positive, area);
             Assert.That(low, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
             Assert.That(high, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
-            Assert.That(local, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
-            if (area == "Waypoint return")
-                Assert.That(body - Atmospherics.T0C, Is.EqualTo(Atmospherics.NormalBodyTemperature).Within(1f), area);
+            Assert.That(minPressure, Is.GreaterThan(90f), area);
+            Assert.That(maxPressure, Is.LessThan(110f), area);
+            Assert.That(local?.Temperature, Is.EqualTo(Atmospherics.T20C).Within(0.5f), area);
+            Assert.That(local?.Pressure, Is.InRange(90f, 110f), area);
+            Assert.That(body, Is.EqualTo(Atmospherics.NormalBodyTemperature).Within(0.5f), area);
+            var alerts = server.System<Content.Shared.Alert.AlertsSystem>();
+            Assert.That(alerts.IsShowingAlert(person, temperature.HotAlert), Is.False, area);
+            Assert.That(alerts.IsShowingAlert(person, temperature.ColdAlert), Is.False, area);
         }
         void BoardAtHub(EntityUid member)
         {
