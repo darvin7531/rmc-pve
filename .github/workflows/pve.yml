@@ -45,7 +45,7 @@ jobs:
                                   var current = (Content.Shared.Preferences.HumanoidCharacterProfile)prefs.SelectedCharacter!;
                                   var look = new Content.Shared.Humanoid.HumanoidCharacterAppearance("HumanHairMohawk", Robust.Shared.Maths.Color.Maroon,
                                       "HumanFacialHairFullbeard", Robust.Shared.Maths.Color.Brown, Robust.Shared.Maths.Color.Green,
-                                      Content.Shared.Humanoid.SkinColor.HumanSkinTone(65), [new("ScarEyeLeft", 1)]);
+                                      Content.Shared.Humanoid.SkinColor.HumanSkinTone(65), new System.Collections.Generic.List<Content.Shared.Humanoid.Markings.Marking> { new("ScarEyeLeft", 1) });
                                   _clientPreferencesManager.UpdateCharacter(current.WithName("Семён Ёлкин").WithAge(41).WithSex(Content.Shared.Humanoid.Sex.Male).WithCharacterAppearance(look),prefs.SelectedCharacterIndex);
                                   gui.SwitchState(Content.Client.Lobby.UI.LobbyGui.LobbyGuiState.CharacterSetup);
                                   break;
