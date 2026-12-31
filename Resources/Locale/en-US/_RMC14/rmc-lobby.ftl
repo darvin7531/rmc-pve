@@ -1,12 +1,12 @@
-rmc-lobby-join-xeno = Join Xeno
-rmc-lobby-no-burrowed-larva = [color=orange]No burrowed larva are available.[/color]
-rmc-lobby-burrowed-larva-available = The hive has burrowed larva available.
-rmc-lobby-enter-larva-queue = Join Larva Queue
+rmc-lobby-join-xeno = За ксеноморфа
+rmc-lobby-no-burrowed-larva = [color=orange]Нет доступных зарывшихся личинок.[/color]
+rmc-lobby-burrowed-larva-available = В улье есть зарывшиеся личинки.
+rmc-lobby-enter-larva-queue = В очередь за личинку
 
-rmc-lobby-join-fax-responder = Fax Responder
-rmc-lobby-fax-responder-available = Select a role to join as a fax responder.
-rmc-lobby-fax-responder-unavailable = No fax responder roles are currently available.
-rmc-lobby-fax-responder-taken = This role has already been taken this round.
+rmc-lobby-join-fax-responder = Оператор факса
+rmc-lobby-fax-responder-available = Выберите роль, чтобы отвечать на факсы.
+rmc-lobby-fax-responder-unavailable = Сейчас нет свободных ролей оператора факса.
+rmc-lobby-fax-responder-taken = В этом раунде эту роль уже заняли.
 
-rmc-lobby-late-join-hijack-1 = [font size=13][color=red]The xenonids are invading the Almayer, you will not be able to spawn as a marine until the next round.[/color][/font]
-rmc-lobby-late-join-hijack-2 = [font size=13][color=white]Feel free to observe the end of the round, or [/color][color=purple]join the attack on the metal hive![/color][/font]
+rmc-lobby-late-join-hijack-1 = [font size=13][color=red]Ксеноморфы штурмуют «Алмайер». До следующего раунда вы не сможете войти в игру за морпеха.[/color][/font]
+rmc-lobby-late-join-hijack-2 = [font size=13][color=white]Вы можете понаблюдать за игрой до конца раунда или [/color][color=purple]присоединиться к штурму металлического улья![/color][/font]

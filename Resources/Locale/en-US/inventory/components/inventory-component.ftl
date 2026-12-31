@@ -1,10 +1,10 @@
-inventory-component-can-equip-cannot = You can't equip this!
-inventory-component-can-equip-does-not-fit = This doesn't fit!
+inventory-component-can-equip-cannot = Это нельзя надеть!
+inventory-component-can-equip-does-not-fit = Сюда не подходит!
 
-inventory-component-can-unequip-cannot = You can't unequip this!
+inventory-component-can-unequip-cannot = Это нельзя снять!
 
 inventory-component-dropped-from-unequip =
-    You dropped {$items ->
-    [1] an item!
-    *[other] some items!
+    Вы уронили {$items ->
+    [1] предмет!
+    *[other] несколько предметов!
 }

@@ -1,19 +1,19 @@
-﻿rmc-armor-not-intel-jumpsuit = You cannot wear this without wearing a marine intelligence officer uniform.
+﻿rmc-armor-not-intel-jumpsuit = Сначала наденьте форму офицера разведки морской пехоты.
 
-rmc-armor-not-marine-jumpsuit = You cannot wear this without wearing a UNMC uniform.
+rmc-armor-not-marine-jumpsuit = Сначала наденьте форму UNMC.
 
-rmc-armor-not-un-security-jumpsuit = You cannot wear this without wearing a United Nations security uniform.
+rmc-armor-not-un-security-jumpsuit = Сначала наденьте форму службы безопасности ООН.
 
-rmc-armor-not-mp-jumpsuit = You cannot wear this without wearing a military police jumpsuit.
+rmc-armor-not-mp-jumpsuit = Сначала наденьте комбинезон военной полиции.
 
-rmc-armor-not-warden-jumpsuit = You cannot wear this without wearing a military warden uniform.
+rmc-armor-not-warden-jumpsuit = Сначала наденьте форму начальника гауптвахты.
 
-rmc-armor-not-cmp-jumpsuit = You cannot wear this without wearing a chief MP uniform.
+rmc-armor-not-cmp-jumpsuit = Сначала наденьте форму начальника военной полиции.
 
-rmc-armor-not-pmc-jumpsuit = You cannot wear this without wearing PMC fatigues.
+rmc-armor-not-pmc-jumpsuit = Сначала наденьте полевую форму ЧВК.
 
-rmc-armor-not-spp-jumpsuit = You cannot wear this without wearing SPP fatigues.
+rmc-armor-not-spp-jumpsuit = Сначала наденьте полевую форму SPP.
 
-rmc-armor-not-cmb-jumpsuit = You cannot wear this without wearing a CMB uniform.
+rmc-armor-not-cmb-jumpsuit = Сначала наденьте форму CMB.
 
-rmc-armor-not-tse-jumpsuit = You cannot wear this without wearing a TSE uniform.
+rmc-armor-not-tse-jumpsuit = Сначала наденьте форму TSE.

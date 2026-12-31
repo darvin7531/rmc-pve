@@ -1363,6 +1363,10 @@ public sealed partial class PveStagingTest
                                 var issuedInfo = server.EntMan.GetComponent<MetaDataComponent>(issued);
                                 Assert.That(issuedInfo.EntityPrototype?.ID, Is.EqualTo(extra));
                                 Assert.That(issuedInfo.EntityName, Does.Match("[А-Яа-яЁё]"), extra);
+                                Assert.That(Loc.GetString("comp-storage-cant-drop", ("entity", issued)),
+                                    Is.EqualTo($"Не получается выпустить из рук: {issuedInfo.EntityName}."));
+                                Assert.That(Loc.GetString("comp-hands-examine", ("user", user), ("items", issuedInfo.EntityName)),
+                                    Does.Match("^(Он|Она|Они|Оно) держит в руках "));
                                 if (extra == "CMBeltMarine")
                                 {
                                     var slots = server.System<InventorySystem>();
@@ -1416,8 +1420,14 @@ public sealed partial class PveStagingTest
                 await pair.Client.WaitAssertion(() =>
                 {
                     CheckStockText(clientText);
+                    Assert.That(clientText.GetString("rmc-health-analyzer-blood-volume", ("percent", "80%"), ("amount", "400")),
+                        Is.EqualTo("80%, 400 сл"));
+                    Assert.That(clientText.GetString("item-component-on-examine-size", ("size", "маленький")),
+                        Is.EqualTo("Размер предмета: [bold]маленький[/bold]."));
                     foreach (var key in new[] { "ui-escape-options", "ui-lobby-options-button", "hud-chatbox-select-channel-Local",
-                                 "game-hud-open-inventory-menu-button-tooltip", "ui-options-function-rmc-cycle-fire-mode" })
+                                 "game-hud-open-inventory-menu-button-tooltip", "ui-options-function-rmc-cycle-fire-mode",
+                                 "rmc-health-analyzer-title", "rmc-health-analyzer-advice-defib", "rmc-storage-limit-max-mags",
+                                 "cm-gun-no-ammo-message", "humanoid-profile-editor-appearance-tab", "species-name-human" })
                         Assert.That(clientText.GetString(key), Does.Match("[А-Яа-яЁё]"), key);
                 });
                 await server.WaitAssertion(() => CheckStockText(serverText));

@@ -2,109 +2,109 @@
 
 ## Petting animals
 
-petting-success-generic = You pet {THE($target)} on {POSS-ADJ($target)} head.
-petting-success-soft-floofy = You pet {THE($target)} on {POSS-ADJ($target)} soft floofy head.
+petting-success-generic = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} голове.
+petting-success-soft-floofy = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} мягкой пушистой голове.
 
-petting-success-bingus = You pet {THE($target)} on {POSS-ADJ($target)} wrinkly little head.
-petting-success-bird = You pet {THE($target)} on {POSS-ADJ($target)} cute feathery head.
-petting-success-carp = You pet {THE($target)} on {POSS-ADJ($target)} fishy little head.
-petting-success-cat = You pet {THE($target)} on {POSS-ADJ($target)} fuzzy little head.
-petting-success-corrupted-corgi = In an act of hubris, you pet {THE($target)} on {POSS-ADJ($target)} cursed little head.
-petting-success-crab = You pet {THE($target)} on {POSS-ADJ($target)} smooth little head.
-petting-success-dehydrated-carp = You pet {THE($target)} on {POSS-ADJ($target)} dry little head. {CAPITALIZE(OBJECT($target))} seems to like you now!
-petting-success-dog = You pet {THE($target)} on {POSS-ADJ($target)} soft floofy head.
-petting-success-frog = You pet {THE($target)} on {POSS-ADJ($target)} slippery little head.
-petting-success-goat = You pet {THE($target)} on {POSS-ADJ($target)} horned floofy head.
-petting-success-goose = Against all odds, you manage to pet {THE($target)} on {POSS-ADJ($target)} horrible little head.
-petting-success-kangaroo = You pet {THE($target)} on {POSS-ADJ($target)} Strayan head.
-petting-success-possum = You pet {THE($target)} on {POSS-ADJ($target)} horrible little head.
-petting-success-pig = You pet {THE($target)} on {POSS-ADJ($target)} hairy head.
-petting-success-raccoon = You pet {THE($target)} on {POSS-ADJ($target)} trash eating little head.
-petting-success-reptile = You pet {THE($target)} on {POSS-ADJ($target)} scaly little head.
-petting-success-sloth = You pet {THE($target)} on {POSS-ADJ($target)} slow moving head.
-petting-success-space-cat = You pet {THE($target)} on {POSS-ADJ($target)} glass domed head.
-petting-success-tarantula = You pet {THE($target)} on {POSS-ADJ($target)} hairy little head.
-petting-success-holo = You pet {THE($target)} on {POSS-ADJ($target)} metallic spiky head.
-petting-success-dragon = Dodging teeth, claws, and flames, you pet {THE($target)} on {POSS-ADJ($target)} massive scaled head.
-petting-success-hamster = You pet {THE($target)} on {POSS-ADJ($target)} fluffy little head.
-petting-success-bear = You reluctantly pet {THE($target)} on {POSS-ADJ($target)} mystical head.
-petting-success-slimes = You pet {THE($target)} on {POSS-ADJ($target)} mucous surface.
-petting-success-snake = You pet {THE($target)} on {POSS-ADJ($target)} scaly large head.
-petting-success-monkey = You pet {THE($target)} on {POSS-ADJ($target)} mischevious little head.
-petting-success-nymph = You pet {THE($target)} on {POSS-ADJ($target)} wooden little head.
+petting-success-bingus = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} морщинистой головке.
+petting-success-bird = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} милой хохлатой головке.
+petting-success-carp = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} рыбьей головке.
+petting-success-cat = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} пушистой головке.
+petting-success-corrupted-corgi = В порыве безрассудной смелости вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} проклятой головке.
+petting-success-crab = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} гладкой головке.
+petting-success-dehydrated-carp = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} сухой головке. {CAPITALIZE(RU-DATIVE($target))}, похоже, вы теперь нравитесь!
+petting-success-dog = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} мягкой пушистой голове.
+petting-success-frog = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} скользкой головке.
+petting-success-goat = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} пушистой голове между рогами.
+petting-success-goose = Вопреки всему вам удаётся погладить {RU-THE($target)} по {RU-POSS-ADJ($target)} ужасной головке.
+petting-success-kangaroo = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} австралийской голове.
+petting-success-possum = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} ужасной головке.
+petting-success-pig = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} щетинистой голове.
+petting-success-raccoon = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} головке, вечно торчащей из мусорного бака.
+petting-success-reptile = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} чешуйчатой головке.
+petting-success-sloth = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} голове, пока та медленно поворачивается.
+petting-success-space-cat = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} стеклянному куполу на голове.
+petting-success-tarantula = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} мохнатой головке.
+petting-success-holo = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} шипастой металлической голове.
+petting-success-dragon = Уворачиваясь от зубов, когтей и языков пламени, вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} огромной чешуйчатой голове.
+petting-success-hamster = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} пушистой головке.
+petting-success-bear = С опаской вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} загадочной голове.
+petting-success-slimes = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} склизкой поверхности.
+petting-success-snake = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} крупной чешуйчатой голове.
+petting-success-monkey = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} озорной головке.
+petting-success-nymph = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} деревянной головке.
 
-petting-failure-generic = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} aloof towards you.
+petting-failure-generic = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}держится в стороне.
 
-petting-failure-bat = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} too hard to catch!
-petting-failure-carp = You reach out to pet {THE($target)}, but {POSS-ADJ($target)} sharp teeth make you think twice.
-petting-failure-corrupted-corgi = You reach out to pet {THE($target)}, but think better of it.
-petting-failure-crab = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "snap", "snaps")} {POSS-ADJ($target)} claws in your general direction!
-petting-failure-dehydrated-carp = You pet {THE($target)} on {POSS-ADJ($target)} dry little head.
-petting-failure-goat = You reach out to pet {THE($target)}, but {SUBJECT($target)} stubbornly {CONJUGATE-BASIC($target, "refuse", "refuses")}!
-petting-failure-goose = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} too horrible!
-petting-failure-possum = You reach out to pet {THE($target)}, but are met with hisses and snarls!
-petting-failure-pig = You reach out to pet {THE($target)}, but are met with irritated oinks and squeals!
-petting-failure-raccoon = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy raccooning around.
-petting-failure-sloth = You reach out to pet {THE($target)}, but {SUBJECT($target)} somehow { CONJUGATE-BASIC($target, "dodge", "dodges") } with ludicrous speed!
-petting-failure-holo = You reach out to pet {THE($target)}, but {POSS-ADJ($target)} spikes almost impale your hand!
-petting-failure-dragon = You raise your hand, but as {THE($target)} {CONJUGATE-BASIC($target, "roar", "roars")}, you decide you'd rather not be toasty carp food.
-petting-failure-hamster = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "attempt", "attempts")} to bite your finger and only your quick reflexes save you from an almost fatal injury.
-petting-failure-bear = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "growl", "growls")}, making you think twice.
-petting-failure-monkey = You reach out to pet {THE($target)}, but {SUBJECT($target)} almost {CONJUGATE-BASIC($target, "bite", "bites")} your fingers!
-petting-failure-nymph = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "move", "moves")} {POSS-ADJ($target)} branches away.
-petting-failure-shadow = You try to pet {THE($target)}, but your hand passes through the cold darkness of {POSS-ADJ($target)} body.
+petting-failure-bat = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}никак не даётся в руки!
+petting-failure-carp = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-POSS-ADJ($target)} острые зубы заставляют вас передумать.
+petting-failure-corrupted-corgi = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но вовремя одумываетесь.
+petting-failure-crab = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {CONJUGATE-BASIC($target, "щёлкают", "щёлкает")} {RU-POSS-ADJ($target)} клешнями прямо у вас перед носом!
+petting-failure-dehydrated-carp = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} сухой головке.
+petting-failure-goat = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} упрямо {CONJUGATE-BASIC($target, "отказываются", "отказывается")}!
+petting-failure-goose = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}слишком уж страшно выглядит!
+petting-failure-possum = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но в ответ слышите только шипение и рычание!
+petting-failure-pig = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но в ответ слышите недовольное хрюканье и визг!
+petting-failure-raccoon = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}занимается своими енотовыми делами.
+petting-failure-sloth = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} каким-то чудом { CONJUGATE-BASIC($target, "уворачиваются", "уворачивается") } с невероятной скоростью!
+petting-failure-holo = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-POSS-ADJ($target)} шипы чуть не пронзают вашу ладонь!
+petting-failure-dragon = Вы поднимаете руку, но тут {RU-THE($target)} {CONJUGATE-BASIC($target, "ревут", "ревёт")}. Пожалуй, становиться поджаренным кормом для карпов не стоит.
+petting-failure-hamster = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {CONJUGATE-BASIC($target, "пытаются", "пытается")} укусить вас за палец. Только молниеносная реакция спасает вас от почти смертельной раны.
+petting-failure-bear = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {CONJUGATE-BASIC($target, "рычат", "рычит")}, и вы передумываете.
+petting-failure-monkey = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} чуть не {CONJUGATE-BASIC($target, "откусывают", "откусывает")} вам пальцы!
+petting-failure-nymph = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {CONJUGATE-BASIC($target, "отводят", "отводит")} в сторону {RU-POSS-ADJ($target)} ветви.
+petting-failure-shadow = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но ваша рука проходит сквозь холодную тьму {RU-POSS-ADJ($target)} тела.
 
 ## Petting silicons
 
-petting-success-honkbot = You pet {THE($target)} on {POSS-ADJ($target)} slippery metal head.
-petting-success-mimebot = You pet {THE($target)} on {POSS-ADJ($target)} cold metal head.
-petting-success-cleanbot = You pet {THE($target)} on {POSS-ADJ($target)} damp metal head.
-petting-success-medibot = You pet {THE($target)} on {POSS-ADJ($target)} sterile metal head.
-petting-success-firebot = You pet {THE($target)} on {POSS-ADJ($target)} warm metal head.
-petting-success-generic-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} metal head.
-petting-success-salvage-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} dirty metal head.
-petting-success-engineer-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} reflective metal head.
-petting-success-janitor-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} damp metal head.
-petting-success-medical-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} sterile metal head.
-petting-success-service-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} dapper looking metal head.
-petting-success-syndicate-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} menacing metal head.
-petting-success-derelict-cyborg = You pet {THE($target)} on {POSS-ADJ($target)} rusty metal head.
-petting-success-recycler = You pet {THE($target)} on {POSS-ADJ($target)} mildly threatening steel exterior.
-petting-success-station-ai = You pet {THE($target)} on {POSS-ADJ($target)} cold, square screen.
+petting-success-honkbot = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} скользкой металлической голове.
+petting-success-mimebot = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} холодной металлической голове.
+petting-success-cleanbot = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} влажной металлической голове.
+petting-success-medibot = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} стерильной металлической голове.
+petting-success-firebot = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} тёплой металлической голове.
+petting-success-generic-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} металлической голове.
+petting-success-salvage-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} грязной металлической голове.
+petting-success-engineer-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} отполированной до блеска металлической голове.
+petting-success-janitor-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} влажной металлической голове.
+petting-success-medical-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} стерильной металлической голове.
+petting-success-service-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} щегольской металлической голове.
+petting-success-syndicate-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} устрашающей металлической голове.
+petting-success-derelict-cyborg = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} ржавой металлической голове.
+petting-success-recycler = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} слегка пугающему стальному корпусу.
+petting-success-station-ai = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} холодному квадратному экрану.
 
-petting-failure-honkbot = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "honk", "honks")} in refusal!
-petting-failure-cleanbot = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy mopping!
-petting-failure-mimebot = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy miming!
-petting-failure-medibot = You reach out to pet {THE($target)}, but {POSS-ADJ($target)} syringe nearly stabs your hand!
-petting-failure-firebot = You reach out to pet {THE($target)}, but {SUBJECT($target)} sprays you in the face before you can get close!
-petting-failure-generic-cyborg = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy stating laws!
-petting-failure-salvage-cyborg = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy drilling!
-petting-failure-engineer-cyborg = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy repairing!
-petting-failure-janitor-cyborg = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy cleaning!
-petting-failure-medical-cyborg = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy saving lives!
-petting-failure-service-cyborg = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy serving others!
-petting-failure-syndicate-cyborg = You reach out to pet {THE($target)}, but {POSS-ADJ($target)} treacherous affiliation makes you reconsider.
-petting-failure-derelict-cyborg = You reach out to pet {THE($target)}, but {POSS-ADJ($target)} rusty and jagged exterior makes you reconsider.
-petting-failure-station-ai = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "zap", "zaps")} your hand away.
+petting-failure-honkbot = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} в знак протеста {CONJUGATE-BASIC($target, "гудят", "гудит")}!
+petting-failure-cleanbot = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}моет пол!
+petting-failure-mimebot = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}показывает пантомиму!
+petting-failure-medibot = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-POSS-ADJ($target)} шприц чуть не пронзает вашу ладонь!
+petting-failure-firebot = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} обдаёт вас струёй воды прямо в лицо, не дав даже приблизиться!
+petting-failure-generic-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}перечисляет свои законы!
+petting-failure-salvage-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}что-то бурит!
+petting-failure-engineer-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}занимается ремонтом!
+petting-failure-janitor-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}наводит чистоту!
+petting-failure-medical-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}спасает жизни!
+petting-failure-service-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}обслуживает посетителей!
+petting-failure-syndicate-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-POSS-ADJ($target)} связи с Синдикатом заставляют вас передумать.
+petting-failure-derelict-cyborg = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-POSS-ADJ($target)} ржавый корпус с острыми зазубринами заставляет вас передумать.
+petting-failure-station-ai = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {CONJUGATE-BASIC($target, "бьют", "бьёт")} вас током по руке.
 
-petting-success-station-ai-others = { CAPITALIZE(THE($user)) } pets {THE($target)} on {POSS-ADJ($target)} cold, square screen.
+petting-success-station-ai-others = { CAPITALIZE(RU-THE($user)) } гладит {RU-THE($target)} по {RU-POSS-ADJ($target)} холодному квадратному экрану.
 
 ## Rattling fences
 
-fence-rattle-success = *rattle*
+fence-rattle-success = *дребезг*
 
 ## Hugging players
 
 # RMC14
-hugging-success-generic = You hug {$target}.
-hugging-success-generic-others = {$user} hugs {$target}.
-hugging-success-generic-target = {$user} hugs you.
+hugging-success-generic = Вы обнимаете {$target}.
+hugging-success-generic-others = {$user} обнимает {$target}.
+hugging-success-generic-target = {$user} обнимает вас.
 # RMC14
 
 ## Other
 
-petting-success-tesla = You pet {THE($target)}, violating the laws of nature and physics.
-petting-failure-tesla = You reach out towards {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BASIC($target, "zap", "zaps")} your hand away.
+petting-success-tesla = Вы гладите {RU-THE($target)}, нарушая все законы природы и физики.
+petting-failure-tesla = Вы тянетесь к {RU-THE($target)}, но {RU-SUBJECT($target)} {CONJUGATE-BASIC($target, "бьют", "бьёт")} вас током по руке.
 
-petting-success-mail-teleporter = You pet {THE($target)} on {POSS-ADJ($target)} dutiful, cold exterior.
-petting-failure-mail-teleporter = You reach out to pet {THE($target)}, but {SUBJECT($target)} {CONJUGATE-BE($target)} busy sorting mail!
+petting-success-mail-teleporter = Вы гладите {RU-THE($target)} по {RU-POSS-ADJ($target)} холодному корпусу. Почта в надёжных руках!
+petting-failure-mail-teleporter = Вы протягиваете руку, чтобы погладить {RU-THE($target)}, но {RU-SUBJECT($target)} {RU-CONJUGATE-BE($target)}сортирует почту!

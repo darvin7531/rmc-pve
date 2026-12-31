@@ -1,56 +1,56 @@
-﻿reagent-name-cmdylovene = Dylovene
-reagent-desc-cmdylovene = General use anti-toxin, that neutralizes most toxins in the bloodstream. Commonly used in many advanced chemicals. Can be used as a mild anti-hallucinogen and to reduce tiredness.
+﻿reagent-name-cmdylovene = Диловен
+reagent-desc-cmdylovene = Универсальное противоядие. Нейтрализует большинство токсинов в крови, ослабляет галлюцинации и утомление. Входит в состав многих сложных препаратов.
 
-reagent-name-cmethylredoxrazine = Ethylredoxrazine
-reagent-desc-cmethylredoxrazine = Neutralizes the effects of alcohol in the blood stream, by oxidizing it into water molecules. However, it does not stop immediate intoxication. Ethylredoxrazine being a powerful oxidizer, it becomes toxic in high doses.
+reagent-name-cmethylredoxrazine = Этилредоксразин
+reagent-desc-cmethylredoxrazine = Окисляет алкоголь в крови до воды. Не снимает опьянение мгновенно. В больших дозах токсичен.
 
-reagent-name-cmarithrazine = Arithrazine
-reagent-desc-cmarithrazine = A stabilized variant of dylovene. Its toxin-cleansing properties are weakened and there are harmful side effects, but it does not react with other compounds to create toxin.
+reagent-name-cmarithrazine = Аритразин
+reagent-desc-cmarithrazine = Стабилизированный вариант диловена. Хуже выводит токсины и имеет побочные эффекты, зато не образует яд при смешивании с другими веществами.
 
-reagent-name-cmbicaridine = Bicaridine
-reagent-desc-cmbicaridine = Bicaridine is an analgesic medication and can be used to treat severe external blunt trauma and to stabilize patients. Overdosing on Bicaridine will cause caustic burns and toxins.
+reagent-name-cmbicaridine = Бикаридин
+reagent-desc-cmbicaridine = Обезболивающее для лечения тяжёлых травм и стабилизации пострадавших. Передозировка вызывает химические ожоги и отравление.
 
-reagent-name-cmcryoxadone = Cryoxadone
-reagent-desc-cmcryoxadone = Industrial grade cryogenic medicine. Treats most types of tissue damage. Its main limitation is that the patient's body temperature must be under 170K to metabolise correctly.
+reagent-name-cmcryoxadone = Криоксадон
+reagent-desc-cmcryoxadone = Криогенный препарат промышленного класса. Восстанавливает большинство повреждённых тканей при температуре тела ниже 170 К.
 
-reagent-name-cmdermaline = Dermaline
-reagent-desc-cmdermaline = Advanced medicine used to treat severe burn trauma. Enables the body to restore even the direst heat-damaged tissue. Overdosing on dermaline can cause severe internal tissue damage.
+reagent-name-cmdermaline = Дермалин
+reagent-desc-cmdermaline = Восстанавливает ткани даже после тяжёлых ожогов. Передозировка опасна для внутренних органов.
 
-reagent-name-cmdexalin = Dexalin
-reagent-desc-cmdexalin = Dexalin is used in the treatment of oxygen deprivation by feeding oxygen to red blood cells directly inside the bloodstream. Used as an antidote to lexorin poisoning.
+reagent-name-cmdexalin = Дексалин
+reagent-desc-cmdexalin = Снабжает эритроциты кислородом прямо в кровотоке. Применяется при кислородном голодании и отравлении лексорином.
 
-reagent-name-cmdexalinplus = Dexalin Plus
-reagent-desc-cmdexalinplus = Dexalin Plus is an upgraded form of Dexalin with added iron and carbon to quicken the rate which oxygen binds to the hemoglobin in red blood cells.
+reagent-name-cmdexalinplus = Дексалин плюс
+reagent-desc-cmdexalinplus = Усовершенствованный дексалин. Железо и углерод в его составе ускоряют связывание кислорода с гемоглобином.
 
-reagent-name-cmepinephrine = Epinephrine
-reagent-desc-cmepinephrine = A natural muscle and heart stimulant. Useful for restarting the heart. Overdosing may stress the heart and cause tissue damage.
+reagent-name-cmepinephrine = Эпинефрин
+reagent-desc-cmepinephrine = Стимулирует мышцы и сердце. Помогает восстановить сердцебиение. Передозировка перегружает сердце и повреждает ткани.
 
-reagent-name-cminaprovaline = Inaprovaline
-reagent-desc-cminaprovaline = Inaprovaline is a synaptic stimulant and cardiostimulant. Commonly used to stabilize patients. If the lungs are functional, inaprovaline will allow respiration while under cardiac arrest. Acts as a weak painkiller. Overdosing may cause severe damage to cardiac tissue.
+reagent-name-cminaprovaline = Инапровалин
+reagent-desc-cminaprovaline = Стимулирует нервную систему и сердце, стабилизирует состояние пациента и немного притупляет боль. Если лёгкие работают, поддерживает дыхание даже при остановке сердца. Передозировка повреждает сердечную мышцу.
 
-reagent-name-cmkelotane = Kelotane
-reagent-desc-cmkelotane = Common medicine used to treat burns, caustic and corrosive trauma. Overdosing on kelotane can cause internal tissue damage.
+reagent-name-cmkelotane = Келотан
+reagent-desc-cmkelotane = Лечит термические и химические ожоги. Передозировка может повредить внутренние органы.
 
-reagent-name-cmleporazine = Leporazine
-reagent-desc-cmleporazine = A drug used to treat hypothermia and hyperthermia. Stabilizes patient body temperture. Prevents the use of cryogenics. Overdosing on leporazine can cause extreme drowsyness.
+reagent-name-cmleporazine = Лепоразин
+reagent-desc-cmleporazine = Стабилизирует температуру тела при переохлаждении и перегреве. Мешает криогенному лечению. Передозировка вызывает сильную сонливость.
 
-reagent-name-cmtricordrazine = Tricordrazine
-reagent-desc-cmtricordrazine = Tricordrazine is a highly potent stimulant, originally derived from cordrazine. Can be used to treat a wide range of injuries.
+reagent-name-cmtricordrazine = Трикордразин
+reagent-desc-cmtricordrazine = Сильный стимулятор на основе кордразина. Помогает при разных видах повреждений.
 
-reagent-name-rmcultrazine = Ultrazine
-reagent-desc-rmcultrazine = A highly-potent, long-lasting combination CNS and muscle stimulant. Extremely addictive.
+reagent-name-rmcultrazine = Ультразин
+reagent-desc-rmcultrazine = Мощный стимулятор длительного действия. Воздействует на мышцы и центральную нервную систему. Быстро вызывает зависимость.
 
-reagent-name-cmmeralyne = Meralyne
-reagent-desc-cmmeralyne = Advanced analgesic medication used to treat extremely severe blunt trauma. Allows the body to quickly repair damaged tissue. Overdosing on Meralyne can cause severe corrosion to cell membranes.
+reagent-name-cmmeralyne = Мералин
+reagent-desc-cmmeralyne = Сильное обезболивающее при особо тяжёлых травмах. Ускоряет восстановление тканей. Передозировка повреждает клеточные мембраны.
 
-reagent-name-cmimidazoline = Imidazoline
-reagent-desc-cmimidazoline = Used for treating non-genetic eye trauma. Generally prescribed as treatment for most cases of eye trauma instead of performing a surgical operation.
+reagent-name-cmimidazoline = Имидазолин
+reagent-desc-cmimidazoline = Лечит приобретённые повреждения глаз. Во многих случаях позволяет обойтись без операции.
 
-reagent-name-cmclonexadone = Clonexadone
-reagent-desc-cmclonexadone = Advanced cryogenic medicine made from cryoxadone. Treats most types of tissue damage. Requires temperatures below 170K to to metabolise correctly.
+reagent-name-cmclonexadone = Клонексадон
+reagent-desc-cmclonexadone = Криогенный препарат на основе криоксадона. Восстанавливает большинство повреждённых тканей. Действует при температуре тела ниже 170 К.
 
-reagent-name-rmcrussianred = Russian Red
-reagent-desc-rmcrussianred = An emergency radiation treatment. The list of potential side effects include retinal damage and unconsciousness.
+reagent-name-rmcrussianred = Русский красный
+reagent-desc-rmcrussianred = Средство экстренной помощи при облучении. Возможны повреждения сетчатки и потеря сознания.
 
 # Medical Icon Labels
 rmc-tricordazine-container-label-text = TI
@@ -73,28 +73,28 @@ rmc-iron-container-label-text = Fe
 rmc-custom-container-label-text = {$customLabel}
 
 # Set Icon Label Verb
-rmc-set-icon-label-verb = Set icon label
-rmc-set-icon-label-dialog-title = Set On-Sprite Label
-rmc-set-icon-label-dialog-prompt = Label text? ({$max} characters maximum)
-rmc-set-icon-label-cleared = You clear the label off {THE($item)}.
-rmc-set-icon-label-set = You label {THE($item)} with '{$label}' in big, blocky letters.
+rmc-set-icon-label-verb = Нанести маркировку
+rmc-set-icon-label-dialog-title = Маркировка предмета
+rmc-set-icon-label-dialog-prompt = Текст метки (до {$max} знаков)
+rmc-set-icon-label-cleared = Вы стираете метку. Предмет: {RU-THE($item)}.
+rmc-set-icon-label-set = Вы наносите метку «{$label}» крупными буквами. Предмет: {RU-THE($item)}.
 
 # Antidepressants
-reagent-name-rmcmethylphenidate = Methylphenidate
-reagent-desc-rmcmethylphenidate = A commonly prescribed psychostimulant that increases activity of the central nervous system. Often used to treat attention deficit hyperactivity disorder (ADHD) and narcolepsy. This drug improves performance primarily in the executive function in the prefrontal cortex (reasoning, inhibiting behaviors, organizing, problem solving, planning ect.)
+reagent-name-rmcmethylphenidate = Метилфенидат
+reagent-desc-rmcmethylphenidate = Психостимулятор, повышающий активность центральной нервной системы. Применяется при СДВГ и нарколепсии. Помогает сосредоточиться, контролировать импульсы и планировать действия.
 
-reagent-name-rmccitalopram = Citalopram
-reagent-desc-rmccitalopram = Citalopram is a drug used to treat depression, obsessive-compulsive disorder and panic disorder. It is considered safe for consumption and has been commonly available since 1998.
+reagent-name-rmccitalopram = Циталопрам
+reagent-desc-rmccitalopram = Антидепрессант для лечения депрессии, обсессивно-компульсивного и панического расстройств. Широко применяется с 1998 года.
 
-reagent-name-rmcparoxetine = Paroxetine
-reagent-desc-rmcparoxetine = Very powerful antidepressant used to treat: major depressive disorder (MDD), obsessive-compulsive disorder (OCD), social anxiety disorder (SAD), panic disorder, posttraumatic stress disorder (PTSD), generalized anxiety disorder (GAD) and prenmenstrual dysphoric disorder (PMDD). Prolonged use may have side effects.
+reagent-name-rmcparoxetine = Пароксетин
+reagent-desc-rmcparoxetine = Сильный антидепрессант. Применяется при депрессии, тревожных расстройствах, ОКР, ПТСР и предменструальном дисфорическом расстройстве. При длительном приёме возможны побочные эффекты.
 
-antidepressant-effect-rmcmethylphenidate = Your mind feels focused and undivided.
-antidepressant-effect-rmccitalopram = Your mind feels stable... a little stable.
-antidepressant-effect-rmcparoxetine = Your mind feels much more stable.
+antidepressant-effect-rmcmethylphenidate = Вам стало легче сосредоточиться.
+antidepressant-effect-rmccitalopram = На душе немного спокойнее.
+antidepressant-effect-rmcparoxetine = Вы чувствуете себя гораздо спокойнее.
 
-reagent-name-rmcantized = AntiZed
-reagent-desc-rmcantized = A chemical designed for use against Agent A0-3959X.91–15, colloquially known as the "Black Goo".
+reagent-name-rmcantized = Антизед
+reagent-desc-rmcantized = Средство против агента A0-3959X.91–15, известного как «чёрная жижа».
 
-reagent-name-rmclipozine = Lipozine
-reagent-desc-rmclipozine = Lowers satiation and reduces body weight by increasing ketosis and the rate of which fat is metabolized. Use to treat obesity. Large doses can cause extreme weight loss.
+reagent-name-rmclipozine = Липозин
+reagent-desc-rmclipozine = Ускоряет расщепление жиров и усиливает кетоз. Снижает сытость и массу тела. Применяется при ожирении. В больших дозах вызывает резкую потерю веса.

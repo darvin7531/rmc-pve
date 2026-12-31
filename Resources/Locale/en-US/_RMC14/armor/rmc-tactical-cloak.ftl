@@ -1,10 +1,10 @@
-﻿rmc-cloak-activate-self = You activate your cloak's camouflage.
-rmc-cloak-activate-others = {$user} vanishes into thin air!
-rmc-cloak-deactivate-self = Your cloak's camouflage has deactivated!
-rmc-cloak-deactivate-others = {$user} shimmers into existence!
-rmc-cloak-forced-deactivate-self = Your cloak fizzles out!
-rmc-cloak-forced-deactivate-others = {$user}'s cloak fizzles out!
+﻿rmc-cloak-activate-self = Вы включаете маскировку плаща.
+rmc-cloak-activate-others = {$user} растворяется в воздухе!
+rmc-cloak-deactivate-self = Маскировка плаща отключилась!
+rmc-cloak-deactivate-others = {$user} снова появляется в мерцающем свете!
+rmc-cloak-forced-deactivate-self = Ваш плащ искрит и отключается!
+rmc-cloak-forced-deactivate-others = У {$user} искрит и отключается плащ!
 
-rmc-cloak-attempt-shoot = Your cloak prevents you from shooting!
-rmc-cloak-attempt-prime = Your cloak prevents you from arming the grenade!
-rmc-cloak-attempt-mount-weapon = Your cloak prevents you from mounting the weapon!
+rmc-cloak-attempt-shoot = Плащ мешает вам стрелять!
+rmc-cloak-attempt-prime = Плащ мешает вам взвести гранату!
+rmc-cloak-attempt-mount-weapon = Плащ мешает вам установить оружие!

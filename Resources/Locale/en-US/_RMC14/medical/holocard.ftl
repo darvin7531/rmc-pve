@@ -1,20 +1,20 @@
-hc-none-description = Patient has no active holocard.
-hc-urgent-description = Patient needs non-urgent surgery.
-hc-emergency-description = Patient needs life-saving treatment.
-hc-permadead-description = Patient is permanently deceased.
-hc-xeno-description = Patient is infected with a xeno embryo.
+hc-none-description = Метка не установлена.
+hc-urgent-description = Требуется плановая операция.
+hc-emergency-description = Нужна срочная помощь.
+hc-permadead-description = Реанимация невозможна.
+hc-xeno-description = Обнаружен эмбрион ксеноморфа.
 
-hc-none-name = None
-hc-urgent-name = Surgery
-hc-emergency-name = Emergency
-hc-permadead-name = Permadead
-hc-xeno-name = Xeno Embryo
+hc-none-name = Нет
+hc-urgent-name = Операция
+hc-emergency-name = Срочно
+hc-permadead-name = Погиб
+hc-xeno-name = Эмбрион
 
-scannable-holocard-verb-text = Change Holocard
-scannable-holocard-verb-message = Change Holocard
-ui-holocard-change-title = Change Holocard
-ui-holocard-change-searchbar-placeholder = Holocard
-ui-health-scanner-holocard-change = Change
+scannable-holocard-verb-text = Изменить медицинскую метку
+scannable-holocard-verb-message = Изменить медицинскую метку
+ui-holocard-change-title = Медицинская метка
+ui-holocard-change-searchbar-placeholder = Поиск метки
+ui-health-scanner-holocard-change = Изменить
 
-ui-holocard-change-insufficient-skill = You have insufficient medical skill to apply a holocard
-ui-holocard-change-synth-invalid = Triage holocards only work on humans.
+ui-holocard-change-insufficient-skill = Не хватает медицинской подготовки для установки метки.
+ui-holocard-change-synth-invalid = Медицинские метки можно ставить только людям.

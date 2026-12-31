@@ -1,3 +1,3 @@
-shared-interaction-system-in-range-unobstructed-cannot-reach = You can't reach there!
-interaction-system-user-interaction-cannot-reach = You can't reach there!
-interaction-rate-limit-admin-announcement = Player { $player } breached interaction rate limits. They may be using macros, auto-clickers, or a modified client. Though they may just be spamming buttons or having network issues.
+shared-interaction-system-in-range-unobstructed-cannot-reach = Вам туда не дотянуться!
+interaction-system-user-interaction-cannot-reach = Вам туда не дотянуться!
+interaction-rate-limit-admin-announcement = Игрок { $player } выполняет слишком много действий подряд. Возможно, он использует макросы, автокликер или модифицированный клиент. Но дело может быть и в частых нажатиях клавиш или проблемах с сетью.

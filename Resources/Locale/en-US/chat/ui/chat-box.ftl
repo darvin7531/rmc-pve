@@ -1,42 +1,42 @@
-hud-chatbox-info = {$talk-key} to talk, {$cycle-key} to cycle channels.
-hud-chatbox-info-talk = {$talk-key} to talk.
-hud-chatbox-info-cycle = Click here to talk, {$cycle-key} to cycle channels.
-hud-chatbox-info-unbound = Click here to talk.
+hud-chatbox-info = Написать: {$talk-key}. Сменить канал: {$cycle-key}.
+hud-chatbox-info-talk = Написать: {$talk-key}.
+hud-chatbox-info-cycle = Нажмите здесь, чтобы написать. Сменить канал: {$cycle-key}.
+hud-chatbox-info-unbound = Нажмите здесь, чтобы написать.
 
 hud-chatbox-select-name-prefixed = {$prefix} {$name}
-hud-chatbox-select-channel-Admin = Admin
-hud-chatbox-select-channel-Console = Console
-hud-chatbox-select-channel-Dead = Dead
-hud-chatbox-select-channel-Emotes = Emotes
-hud-chatbox-select-channel-Local = Local
-hud-chatbox-select-channel-Whisper = Whisper
+hud-chatbox-select-channel-Admin = Админ
+hud-chatbox-select-channel-Console = Консоль
+hud-chatbox-select-channel-Dead = Мёртвые
+hud-chatbox-select-channel-Emotes = Эмоции
+hud-chatbox-select-channel-Local = Рядом
+hud-chatbox-select-channel-Whisper = Шёпот
 hud-chatbox-select-channel-LOOC = LOOC
 hud-chatbox-select-channel-OOC = OOC
-hud-chatbox-select-channel-Damage = Damage
-hud-chatbox-select-channel-Visual = Actions
-hud-chatbox-select-channel-Radio = Radio
+hud-chatbox-select-channel-Damage = Урон
+hud-chatbox-select-channel-Visual = Действия
+hud-chatbox-select-channel-Radio = Радио
 
-hud-chatbox-channel-Admin = Admin Misc
-hud-chatbox-channel-AdminAlert = Admin Alert
-hud-chatbox-channel-AdminChat = Admin Chat
-hud-chatbox-channel-Dead = Dead
-hud-chatbox-channel-Emotes = Emotes
-hud-chatbox-channel-Local = Local
-hud-chatbox-channel-Whisper = Whisper
+hud-chatbox-channel-Admin = Прочее для админов
+hud-chatbox-channel-AdminAlert = Оповещения для админов
+hud-chatbox-channel-AdminChat = Чат админов
+hud-chatbox-channel-Dead = Мёртвые
+hud-chatbox-channel-Emotes = Эмоции
+hud-chatbox-channel-Local = Рядом
+hud-chatbox-channel-Whisper = Шёпот
 hud-chatbox-channel-LOOC = LOOC
 hud-chatbox-channel-OOC = OOC
-hud-chatbox-channel-Radio = Radio
-hud-chatbox-channel-Notifications = Notifications
-hud-chatbox-channel-Server = Server
-hud-chatbox-channel-Visual = Actions
-hud-chatbox-channel-Damage = Damage
-hud-chatbox-channel-Unspecified = Unspecified
+hud-chatbox-channel-Radio = Радио
+hud-chatbox-channel-Notifications = Уведомления
+hud-chatbox-channel-Server = Сервер
+hud-chatbox-channel-Visual = Действия
+hud-chatbox-channel-Damage = Урон
+hud-chatbox-channel-Unspecified = Без категории
 
-hud-chatbox-highlights = Highlights:
-hud-chatbox-highlights-button = Submit
-hud-chatbox-highlights-tooltip = The words need to be separated by a newline,
-                                 if wrapped around " they will be highlighted
-                                 only if separated by spaces or punctuation.
-hud-chatbox-highlights-placeholder = McHands
-                                     "Judge"
-                                     Medical
+hud-chatbox-highlights = Подсветка слов:
+hud-chatbox-highlights-button = Применить
+hud-chatbox-highlights-tooltip = Вводите каждое слово с новой строки.
+                                 Если взять слово в прямые кавычки ("), оно подсветится,
+                                 только если отделено пробелами или знаками препинания.
+hud-chatbox-highlights-placeholder = МакХэндс
+                                     "Судья"
+                                     Медотдел

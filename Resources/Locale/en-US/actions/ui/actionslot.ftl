@@ -1,2 +1,2 @@
-ui-actionslot-charges = Uses left: {$charges}
-ui-actionslot-duration = [color=#a10505] {$duration} sec cooldown ({$timeLeft} sec remaining)[/color]
+ui-actionslot-charges = Осталось применений: {$charges}
+ui-actionslot-duration = [color=#a10505] Восстановление: {$duration} с (осталось {$timeLeft} с)[/color]

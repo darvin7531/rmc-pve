@@ -21,6 +21,27 @@ public sealed partial class RMCLocalizationManager
         _loc.AddFunction(culture, "GENDER", FuncGender);
         _loc.AddFunction(culture, "REFLEXIVE", FuncReflexive);
         _loc.AddFunction(culture, "PROPER", FuncProper);
+
+        // The same bundle still serves untranslated messages. Leave their English
+        // functions intact and preserve masked names by returning the supplied identity.
+        _loc.AddFunction(culture, "RU-THE", args => args.Args[0]);
+        _loc.AddFunction(culture, "RU-INDEFINITE", _ => new LocValueString(string.Empty));
+        _loc.AddFunction(culture, "RU-SUBJECT", args => Pronoun(args, "он", "она", "они", "оно"));
+        _loc.AddFunction(culture, "RU-DATIVE", args => Pronoun(args, "ему", "ей", "им", "ему"));
+        _loc.AddFunction(culture, "RU-POSS-ADJ", args => Pronoun(args, "его", "её", "их", "его"));
+        _loc.AddFunction(culture, "RU-CONJUGATE-BE", _ => new LocValueString(string.Empty));
+        _loc.AddFunction(culture, "RU-CONJUGATE-HAVE", _ => new LocValueString("имеет"));
+    }
+
+    private ILocValue Pronoun(LocArgs args, string male, string female, string plural, string neuter)
+    {
+        return new LocValueString(FuncGender(args).Value switch
+        {
+            "male" => male,
+            "female" => female,
+            "epicene" => plural,
+            _ => neuter,
+        });
     }
 
     private ILocValue FuncGender(LocArgs args)

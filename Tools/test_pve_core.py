@@ -191,9 +191,13 @@ squad, = yaml.safe_load((roles / 'Jobs/Departments/marine_department.yml').read_
 parents = {p['id']: p for p in yaml.safe_load((roles / 'cm_jobs_base.yml').read_text())}
 assert parents[squad['parent']]['isCM'] and jobs['availableJobs'].keys() <= set(squad['roles'])
 ftl = (resources / 'Locale/en-US/_RMCPvE/core.ftl').read_text()
-ids = [line.split(' = ', 1)[0] for path in (resources / 'Locale/en-US/_RMCPvE').glob('*.ftl')
+ids = [line.split(' = ', 1)[0] for path in (resources / 'Locale/en-US/_RMCPvE').rglob('*.ftl')
        for line in path.read_text().splitlines() if line and line[0].isalpha() and ' = ' in line]
 assert len(ids) == len(set(ids))
+# A translated shop card is separate from the equipment seen in a hand or locker.
+stock = {key.removeprefix('pve-stock-') for key in ids if key.startswith('pve-stock-')}
+assert stock and all('ent-' + item in ids for item in stock), sorted(item for item in stock if 'ent-' + item not in ids)
+print(f'PvE localization: {len(stock)} shop entries with physical item names')
 assert all(mode[key] + ' = ' in ftl for key in ('name', 'description'))
 assert 'rmc-pve-hub-personal-gear = ' in ftl
 assert all(f'cmd-pveraid-{key} = ' in ftl for key in ('desc', 'help', 'failed', 'invited', 'roster', 'board', 'flight'))

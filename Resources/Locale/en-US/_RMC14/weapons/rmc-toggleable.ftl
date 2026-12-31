@@ -1,11 +1,11 @@
-﻿rmc-toggleable-ammo-firing = Now firing {$ammo}
-rmc-toggleable-ammo-highly-precise = highly precise
-rmc-toggleable-ammo-armor-shredding = armor shredding
+﻿rmc-toggleable-ammo-firing = Выбраны боеприпасы: {$ammo}
+rmc-toggleable-ammo-highly-precise = высокоточные
+rmc-toggleable-ammo-armor-shredding = разрушающие броню
 
-rmc-toggleable-recoil-compensation-on = You enable {THE($gun)}'s recoil compensation.
-rmc-toggleable-recoil-compensation-off = You disable {THE($gun)}'s recoil compensation.
+rmc-toggleable-recoil-compensation-on = Вы включаете компенсацию отдачи на {RU-THE($gun)}.
+rmc-toggleable-recoil-compensation-off = Вы выключаете компенсацию отдачи на {RU-THE($gun)}.
 
-rmc-toggleable-autofire-requires-wielding = You need to wield {THE($gun)} to enable autofire.
+rmc-toggleable-autofire-requires-wielding = Чтобы включить автоогонь, возьмите {RU-THE($gun)} обеими руками.
 
-rmc-toggleable-motion-detector-on = You enable {THE($gun)}'s motion detector.
-rmc-toggleable-motion-detector-off = You disable {THE($gun)}'s motion detector.
+rmc-toggleable-motion-detector-on = Вы включаете датчик движения на {RU-THE($gun)}.
+rmc-toggleable-motion-detector-off = Вы выключаете датчик движения на {RU-THE($gun)}.
