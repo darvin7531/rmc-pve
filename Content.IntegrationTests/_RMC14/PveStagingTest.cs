@@ -662,7 +662,11 @@ public sealed partial class PveStagingTest
                 var preferences = pair.Client.ResolveDependency<Content.Client.Lobby.IClientPreferencesManager>();
                 var selected = preferences.Preferences!.SelectedCharacterIndex;
                 var current = (HumanoidCharacterProfile) preferences.Preferences.Characters[selected];
-                preferences.UpdateCharacter(current.WithName(russianName + "<>"), selected);
+                var look = new HumanoidCharacterAppearance("HumanHairMohawk", Color.Maroon,
+                    "HumanFacialHairFullbeard", Color.Brown, Color.Green, SkinColor.HumanSkinTone(65),
+                    [new("ScarEyeLeft", 1)]);
+                preferences.UpdateCharacter(current.WithName(russianName + "<>").WithAge(41)
+                    .WithSex(Sex.Male).WithCharacterAppearance(look), selected);
                 Assert.That(preferences.Preferences.Characters[selected].Name, Is.EqualTo(russianName));
             });
             await pair.RunTicksSync(10);
@@ -679,6 +683,8 @@ public sealed partial class PveStagingTest
             Assert.That(reloaded!.SelectedCharacter!.Name, Is.EqualTo(russianName));
             Assert.That(((HumanoidCharacterProfile) reloaded.SelectedCharacter).Training, Is.EqualTo(specialist.Training));
         }
+        HumanoidCharacterProfile selectedProfile = null!;
+        bool previewHelmet = false;
         var lobby = pair.Client.System<ClientGameTicker>();
         await pair.RunTicksSync(10);
         await pair.Client.WaitAssertion(() =>
@@ -729,6 +735,9 @@ public sealed partial class PveStagingTest
                 Press(save);
                 Assert.That(save.Disabled, Is.True);
             }
+            selectedProfile = tabs.Profile!;
+            previewHelmet = pair.Client.System<Content.Client.Inventory.ClientInventorySystem>()
+                .TryGetSlotEntity(tabs.PreviewDummy, "head", out _);
             Press(setup.CloseButton);
         });
         await pair.RunTicksSync(5);
@@ -820,6 +829,29 @@ public sealed partial class PveStagingTest
             await pair.RunTicksSync(12);
             await pair.Client.WaitAssertion(() => Assert.That(windows.WindowRoot.Children
                 .OfType<Content.Client.LateJoin.LateJoinGui>().Any(w => w.IsOpen), Is.False));
+        }
+        if (late || contract == "lv624")
+        {
+            await pair.RunTicksSync(5);
+            var spawned = pair.ToClientUid(pair.Player!.AttachedEntity!.Value);
+            await pair.Client.WaitAssertion(() =>
+            {
+                var body = pair.Client.EntMan.GetComponent<HumanoidAppearanceComponent>(spawned);
+                var profile = selectedProfile!;
+                Assert.That(body.Sex, Is.EqualTo(profile.Sex));
+                Assert.That(body.Age, Is.EqualTo(profile.Age));
+                Assert.That(body.SkinColor.ToHex(), Is.EqualTo(profile.Appearance.SkinColor.ToHex()));
+                Assert.That(body.EyeColor, Is.EqualTo(profile.Appearance.EyeColor));
+                if (!late)
+                {
+                    var markings = body.MarkingSet.GetForwardEnumerator().ToList();
+                    Assert.That(markings.Single(m => m.MarkingId == "HumanHairMohawk").MarkingColors[0], Is.EqualTo(Color.Maroon));
+                    Assert.That(markings.Single(m => m.MarkingId == "HumanFacialHairFullbeard").MarkingColors[0], Is.EqualTo(Color.Brown));
+                    Assert.That(markings.Any(m => m.MarkingId == "ScarEyeLeft"), Is.True);
+                }
+                Assert.That(previewHelmet, Is.EqualTo(pair.Client.System<Content.Client.Inventory.ClientInventorySystem>()
+                    .TryGetSlotEntity(spawned, "head", out _)), "Lobby helmet must match the actual Waypoint spawn");
+            });
         }
         if (contract == "free")
         {
