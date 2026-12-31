@@ -2,6 +2,7 @@ using System.Numerics;
 using Content.Server.NPC.Components;
 using Content.Shared._RMC14.Stealth;
 using Content.Shared._RMC14.Xenonids.Leap;
+using Content.Shared._RMCPvE;
 using Content.Shared.Damage;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Physics;
@@ -28,11 +29,12 @@ public sealed partial class PveRaidSystem
     [Dependency] private readonly DamageableSystem _hiveDamage = default!;
     [Dependency] private readonly MobThresholdSystem _thresholds = default!;
 
+    private bool IsPackmate(EntityUid id) => HasComp<PveXenoComponent>(id);
+
     private bool CanSpot(EntityUid mob, EntityUid marine, float distanceSquared) =>
         distanceSquared < 8 * 8 &&
         (distanceSquared <= 4 || !TryComp(marine, out EntityActiveInvisibleComponent? cloak) || cloak.Opacity >= 0.15f) &&
-        // Packmates block shots, not sight. Walls and all other opaque obstacles still count.
-        _interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque, e => HasComp<PveHunterComponent>(e));
+        _interaction.InRangeUnobstructed(mob, marine, 8f, CollisionGroup.Opaque, IsPackmate);
 
     private EntityUid? PickPrey(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,
         Vector2 here, out float distance)

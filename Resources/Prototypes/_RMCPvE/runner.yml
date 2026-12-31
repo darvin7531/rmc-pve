@@ -4,6 +4,7 @@
   abstract: true
   categories: [HideSpawnMenu]
   components:
+  - type: PveXeno
   - type: NpcFactionMember
     factions: [RMCXeno]
   - type: HTN
@@ -155,6 +156,8 @@
   parent: XenoSpitProjectile
   id: RMCPvEAcid
   name: acid spit
+  components:
+  - type: PveAcid
 
 - type: entity
   id: RMCPvEBroodMat

@@ -236,6 +236,7 @@ public sealed partial class PveRaidSystem
             var hunter = Comp<PveHunterComponent>(mob);
             hunter.Aiming = false;
             hunter.Maneuvering = false;
+            hunter.Screening = false;
             var target = PickPrey(root, raid, mob, hunter, here, out var distance);
             if (TryComp(mob, out NPCSteeringComponent? steering) && steering.Status == SteeringStatus.NoPath)
                 _steering.Unregister(mob, steering);
@@ -278,6 +279,7 @@ public sealed partial class PveRaidSystem
                 (distance > 2 * 2 || Vector2.DistanceSquared(hunter.Post!.Value, point) > 2 * 2))
             {
                 RemComp<NPCMeleeCombatComponent>(mob);
+                TryScreen(root, raid, mob, hunter, here, point, now);
                 continue;
             }
             if (hunter.Caste == "RMCPvERunner" && raid.Quest.Scenario == PveScenario.Colony &&
@@ -322,7 +324,7 @@ public sealed partial class PveRaidSystem
             if (hunter.Caste == "RMCPvEDefender")
             {
                 var post = hunter.Post!.Value;
-                if (Vector2.DistanceSquared(here, post) > 0.6f * 0.6f)
+                if (Vector2.DistanceSquared(here, post) > 0.6f * 0.6f && !GuardDanger(mob, here, post))
                     _steering.Register(mob, new EntityCoordinates(root, post)).Range = 0.4f;
                 else
                     _steering.Unregister(mob);

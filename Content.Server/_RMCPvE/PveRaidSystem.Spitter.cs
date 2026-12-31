@@ -40,7 +40,17 @@ public sealed partial class PveRaidSystem
         }
 
         hunter.Aiming = true;
-        if (!_interaction.InRangeUnobstructed(mob, seen, 6f, CollisionGroup.MobMask | CollisionGroup.Opaque))
+        var screened = false;
+        bool IgnoreAlly(EntityUid id)
+        {
+            if (!IsPackmate(id))
+                return false;
+            if (TryComp(id, out PveHunterComponent? ally) && ally.Caste == "RMCPvEDefender" && _mobs.IsAlive(id))
+                screened = true;
+            return true;
+        }
+        if (!_interaction.InRangeUnobstructed(mob, seen, 6f,
+                CollisionGroup.MobMask | CollisionGroup.Opaque | CollisionGroup.BulletImpassable, IgnoreAlly))
         {
             if (Strafe(root, mob, hunter, here, away))
                 return true;
@@ -50,10 +60,10 @@ public sealed partial class PveRaidSystem
             spit.Target = Transform(seen).Coordinates;
             _actions.PerformAction(mob, action, spit, predicted: false);
             hunter.Detour = null;
-            if (spit.Handled && Strafe(root, mob, hunter, here, away))
+            if (spit.Handled && !screened && Strafe(root, mob, hunter, here, away))
                 return true;
         }
-        else if (_actions.IsCooldownActive(action.Comp, now) && hunter.Detour is { } goal &&
+        else if (!screened && _actions.IsCooldownActive(action.Comp, now) && hunter.Detour is { } goal &&
                  Vector2.DistanceSquared(here, goal.Position) > 0.6f * 0.6f && MoveAside(mob, hunter, goal))
             return true;
 

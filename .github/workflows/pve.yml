@@ -34,6 +34,9 @@ jobs:
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveStagingTest.JoinStaging&Name~hive' --logger 'trx;LogFileName=hive.trx' --results-directory results -- NUnit.ConsoleOut=0
           grep 'PvE rescue:' results/hive.trx
+          grep 'PvE screen: native spit' results/hive.trx
+          grep 'PvE screen: exposed worker' results/hive.trx
+          grep 'PvE claws: no friendly damage' results/hive.trx
       - name: Check character profiles, class purchases, refueling and locker contents
         run: |
           dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClass|FullyQualifiedName~PveFuelTest' --logger 'trx;LogFileName=classes.trx' --results-directory results -- NUnit.ConsoleOut=0

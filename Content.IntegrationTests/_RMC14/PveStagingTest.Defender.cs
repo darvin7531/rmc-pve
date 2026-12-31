@@ -66,6 +66,7 @@ public sealed partial class PveStagingTest
             Assert.That(heat >= 5, Is.True, $"Spit must reach the marine behind the defender: {heat}");
             Assert.That(armor.TotalDamage, Is.EqualTo(initial.GetTotal()), "The defender must not take friendly fire");
             Assert.That(Vector2.Distance(At(guard).Position, lane.Position), Is.LessThan(0.65f), "Hold the firing screen");
+            Assert.That(At(shooter).Position.Y, Is.EqualTo(lane.Position.Y).Within(0.5f), "Do not strafe out of cover");
             TestContext.Out.WriteLine($"PvE screen: native spit through defender, {heat} heat on M3, no friendly damage");
             steering.Unregister(shooter);
             steering.Unregister(guard);

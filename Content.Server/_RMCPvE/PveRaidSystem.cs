@@ -97,6 +97,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnTargetDestroyed);
         SubscribeLocalEvent<PveHunterComponent, MobStateChangedEvent>(OnHunterState);
         SubscribeLocalEvent<PveHunterComponent, NPCSteeringEvent>(AvoidFire);
+        SubscribeLocalEvent<PveHunterComponent, Content.Shared.Damage.DamageChangedEvent>(OnGuardHit);
     }
 
     private bool CanTravel(EntityUid marine) => HasComp<ActorComponent>(marine) &&
