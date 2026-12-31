@@ -22,9 +22,9 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
         RobustXamlLoader.Load(this);
         IoCManager.InjectDependencies(this);
 
-        FitWindow();
         if (_settings.WindowSize is { } size)
             SetSize = size;
+        FitWindow();
 
         WindowHeader.Visible = false;
         WindowHeader.MinSize = Vector2.Zero;
@@ -56,7 +56,9 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
 
     private void FitWindow()
     {
-        MaxSize = Vector2.Max(MinSize, UserInterfaceManager.WindowRoot.Size);
+        var available = UserInterfaceManager.WindowRoot.Size;
+        if (available.X > 0 && available.Y > 0)
+            SetSize = Vector2.Min(SetSize, Vector2.Max(MinSize, available));
     }
 
     private void OnCloseRequested()
@@ -84,7 +86,7 @@ public sealed partial class TacticalMapWindow : RMCPopOutWindow
         if (_poppedOut || Width <= 0 || Height <= 0)
             return;
 
-        _settings.WindowSize = SetSize;
+        _settings.WindowSize = Size;
         _settings.WindowPosition = Position;
     }
 }
