@@ -1435,7 +1435,13 @@ public sealed partial class PveStagingTest
                     await Select(panel, "issue", "RMCSpaceCash1000");
                     Assert.That(deckHands.GetActiveItem(user), Is.Null, "Do not accept arbitrary prototypes");
                     if (terminal == "PveMed")
+                    {
+                        await server.WaitPost(() => server.System<Content.Server.Temperature.Systems.TemperatureSystem>()
+                            .ForceChangeTemperature(user, Atmospherics.T0C + 40f));
                         await Select(panel, "heal");
+                        await server.WaitAssertion(() => CheckClimate("Waypoint treatment",
+                            server.EntMan.GetComponent<TransformComponent>(user).GridUid!.Value, user));
+                    }
                     await Select(panel, "issue", item);
                     await server.WaitAssertion(() =>
                     {
@@ -2567,6 +2573,7 @@ public sealed partial class PveStagingTest
                 {
                     Assert.That(server.System<MobStateSystem>().IsAlive(team[3]), Is.True);
                     var landed = server.EntMan.GetComponent<TransformComponent>(team[3]);
+                    CheckClimate("Waypoint medevac", landed.GridUid!.Value, team[3]);
                     Assert.That(Vector2.Distance(landed.LocalPosition, new Vector2(40.5f, 19.5f)), Is.LessThan(1.5f));
                     Assert.That(server.EntMan.GetComponent<TransformComponent>(medicalCarrier).MapUid, Is.EqualTo(hubMap));
                     Assert.That(server.EntMan.GetComponent<Content.Shared.Foldable.FoldableComponent>(medicalCarrier).IsFolded, Is.True);

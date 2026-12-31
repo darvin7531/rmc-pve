@@ -1,6 +1,9 @@
 using System.Linq;
 using Content.Server.Jobs;
 using Content.Server.Temperature.Components;
+using Content.Server.Temperature.Systems;
+using Content.Shared.Atmos;
+using Content.Shared.Rejuvenate;
 using Content.Shared._RMC14.Weapons.Ranged.Whitelist;
 using Content.Shared._RMCPvE;
 using Content.Shared.GameTicking;
@@ -12,6 +15,7 @@ namespace Content.Server._RMCPvE;
 public sealed partial class PveClassSystem : EntitySystem
 {
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
+    [Dependency] private readonly TemperatureSystem _temperature = default!;
 
     private static readonly ProtoId<JobPrototype> Engineer = "CMCombatTech";
     private static readonly ProtoId<JobPrototype> Corpsman = "CMHospitalCorpsman";
@@ -20,6 +24,13 @@ public sealed partial class PveClassSystem : EntitySystem
     public override void Initialize()
     {
         SubscribeLocalEvent<PlayerSpawnCompleteEvent>(OnSpawn);
+        SubscribeLocalEvent<PveClassComponent, RejuvenateEvent>(OnRejuvenate, after: [typeof(TemperatureSystem)]);
+    }
+
+    private void OnRejuvenate(EntityUid uid, PveClassComponent component, RejuvenateEvent args)
+    {
+        // Rejuvenation defaults to room temperature, including at the med desk and after medevac.
+        _temperature.ForceChangeTemperature(uid, Atmospherics.T0C + Atmospherics.NormalBodyTemperature);
     }
 
     private void OnSpawn(PlayerSpawnCompleteEvent ev)
@@ -28,7 +39,7 @@ public sealed partial class PveClassSystem : EntitySystem
             return;
 
         // At 20 C and one atmosphere this sheds ~700 J/s, matching the human's net metabolism.
-        // Keep the native regulator, clothing, fire and medical effects; never reset body temperature.
+        // Keep the native regulator, clothing, fire and medical effects active during play.
         if (TryComp<TemperatureComponent>(ev.Mob, out var temperature))
             temperature.AtmosTemperatureTransferEfficiency = 0.028f;
 
