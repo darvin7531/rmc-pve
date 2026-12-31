@@ -21,7 +21,7 @@ public sealed partial class PveStagingTest
         var xf = server.System<SharedTransformSystem>();
         var damage = server.System<DamageableSystem>();
         EntityCoordinates At(EntityUid id) => em.GetComponent<TransformComponent>(id).Coordinates;
-        void Move(EntityUid id, int x, int y) => xf.SetCoordinates(id, new EntityCoordinates(root, x + 0.5f, y + 0.5f));
+        void Move(EntityUid id, float x, int y) => xf.SetCoordinates(id, new EntityCoordinates(root, x + 0.5f, y + 0.5f));
         EntityCoordinates Route(EntityUid id) => em.GetComponent<NPCSteeringComponent>(id).Coordinates;
         bool Fighting(EntityUid id) => em.HasComponent<NPCMeleeCombatComponent>(id);
         EntityUid Caste(string name) => raid.Patrols.First(p => em.GetComponent<MetaDataComponent>(p.Mob).EntityPrototype!.ID == name).Mob;
@@ -67,6 +67,33 @@ public sealed partial class PveStagingTest
         {
             Assert.That(At(left).Position.Y, Is.LessThan(-40.5f));
             Assert.That(At(right).Position.Y, Is.GreaterThan(-38.5f));
+        });
+
+        // Use fresh runners outside leap range, with the closest in the middle of the patrol order.
+        var pack = raid.Patrols.Skip(2).Take(4).Select(p => p.Mob).ToArray();
+        var positions = pack.ToDictionary(id => id, At);
+        var front = pack[1];
+        await server.WaitPost(() =>
+        {
+            Move(left, 6, -41);
+            Move(right, 6, -39);
+            Move(pack[0], 17, -41);
+            Move(front, 17.5f, -40);
+            Move(pack[2], 17, -39);
+            Move(pack[3], 16.5f, -40);
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(Fighting(front), Is.True, "The nearest runner must press the attack head-on");
+            Assert.That(em.GetComponent<NPCMeleeCombatComponent>(front).Target, Is.EqualTo(team[2]));
+            var lanes = pack.Where(id => !Fighting(id)).Select(id => Route(id).Position.Y).ToArray();
+            Assert.That(lanes, Has.Length.EqualTo(2), "Only two runners should flank");
+            Assert.That(lanes.Min(), Is.LessThan(-41));
+            Assert.That(lanes.Max(), Is.GreaterThan(-38));
+            foreach (var (id, position) in positions)
+                xf.SetCoordinates(id, position);
             xf.SetCoordinates(team[2], home[2]);
             xf.SetCoordinates(team[3], home[3]);
         });

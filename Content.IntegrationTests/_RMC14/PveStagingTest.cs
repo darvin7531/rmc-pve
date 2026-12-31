@@ -2222,6 +2222,7 @@ public sealed partial class PveStagingTest
                 {
                     await CheckRooms(pair, root, team);
                     await CheckResin(pair, root);
+                    await CheckSpitter(pair, root, team);
                     await CheckTactics(pair, root, team);
                     await CheckFireRescue(pair, root, team);
                     await CheckAbduction(pair, root, team);
