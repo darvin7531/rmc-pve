@@ -32,17 +32,12 @@
       components:
       - Xeno
   - type: CMItemSlots
-    count: 3
-    startingItems:
-    - RMCTankFlamerLarge
-    - RMCTankFlamerLargeB
-    - RMCTankFlamerLargeX
-    slot:
-      name: Tank
-      whitelist:
-        tags:
-        - RMCTankFlamer
-        - RMCTankFlamerLarge
+  - type: ContainerContainer
+    containers:
+      item: !type:ContainerSlot
+      Tank1: !type:ContainerSlot
+      Tank2: !type:ContainerSlot
+      Tank3: !type:ContainerSlot
   - type: ItemSlots
     slots:
       item:
@@ -54,6 +49,24 @@
         whitelist:
           tags:
           - RMCWeaponIncineratorM34T
+      Tank1:
+        name: Tank 1
+        startingItem: RMCTankFlamerLarge
+        swap: false
+        whitelist:
+          tags: [ RMCTankFlamer, RMCTankFlamerLarge ]
+      Tank2:
+        name: Tank 2
+        startingItem: RMCTankFlamerLargeB
+        swap: false
+        whitelist:
+          tags: [ RMCTankFlamer, RMCTankFlamerLarge ]
+      Tank3:
+        name: Tank 3
+        startingItem: RMCTankFlamerLargeX
+        swap: false
+        whitelist:
+          tags: [ RMCTankFlamer, RMCTankFlamerLarge ]
   - type: ItemCamouflage
     camouflageVariations: {}
   - type: RMCMagneticItemReceiver

@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           submodules: recursive
           persist-credentials: false
       - name: Check profile and engine revision
@@ -26,13 +27,41 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Connect the real locker writer and reader across builds
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Content.IntegrationTests/_RMC14/PveClassOutfitTest.cs")
+          src = p.read_text().replace('    [TestCase(true, false)]\n    [TestCase(true, true)]\n    [TestCase(false, true)]', '    [TestCase(true, true)]\n    [TestCase(false, true)]')
+          needle = '                    Assert.That(stash.Execute(SPlayer, ["take", key.ToString("N")]'
+          assert src.count(needle) == 1
+          src = src.replace(needle, """                    var legacyFile = Environment.GetEnvironmentVariable("BROILER_SAVE");
+                              var path = directory / $"{key:N}.yml";
+                              if (Environment.GetEnvironmentVariable("BROILER_WRITE") == "yes")
+                              {
+                                  System.IO.File.WriteAllText(legacyFile, files.ReadAllText(path));
+                                  return;
+                              }
+                              files.WriteAllText(path, System.IO.File.ReadAllText(legacyFile));
+          """ + needle)
+          p.write_text(src.replace('        async Task UsePack()', '        if (Environment.GetEnvironmentVariable("BROILER_WRITE") == "yes") return;\n        async Task UsePack()'))
+          PY
       - name: Build server, client and integration tests
         run: dotnet build SpaceStation14.slnx -c DebugOpt -m:4 -clp:ErrorsOnly
-      - name: Reproduce Broiler withdrawal, tank insertion and fire rescue on Waypoint
+      - name: Deposit with the deployed dynamic slots, withdraw with native slots
         env:
           DOTNET_gcServer: 1
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClassBroilerTest|FullyQualifiedName~PyroCanReinsertBroilerTanks|FullyQualifiedName~PveStagingTest.JoinStaging&Name~hive' --logger 'trx;LogFileName=cases.trx' --results-directory results -- NUnit.ConsoleOut=0
+          export BROILER_SAVE="$RUNNER_TEMP/old-broiler.yml"
+          function run_case() {
+            dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter "$1" --logger "trx;LogFileName=$2.trx" --results-directory results -- NUnit.ConsoleOut=0
+          }
+          path=Resources/Prototypes/_RMC14/Entities/Clothing/Back/broiler.yml
+          git show HEAD^:"$path" > "$path"
+          BROILER_WRITE=yes run_case 'FullyQualifiedName~PyroCanReinsertBroilerTanks' legacy
+          test -s "$BROILER_SAVE"
+          git restore -- "$path"
+          run_case 'FullyQualifiedName~PyroCanReinsertBroilerTanks' cases
       - uses: actions/upload-artifact@v4
         if: always()
         with:

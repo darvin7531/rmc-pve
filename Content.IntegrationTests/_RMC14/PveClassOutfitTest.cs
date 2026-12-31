@@ -116,6 +116,14 @@ public sealed class PveClassOutfitTest : InteractionTest
         });
     }
 
+    private void TrainPyro()
+    {
+        var role = SEntMan.EnsureComponent<PveClassComponent>(SPlayer);
+        role.Training = new(PveClass.Specialist, PveSpecialization.Pyro);
+        SEntMan.EnsureComponent<PyroWhitelistComponent>(SPlayer);
+        SEntMan.Dirty(SPlayer, role);
+    }
+
     [Test]
     public async Task PyroCanActivateProtectionAndSwitchTanks()
     {
@@ -129,9 +137,7 @@ public sealed class PveClassOutfitTest : InteractionTest
             role.Training = new(PveClass.Specialist, PveSpecialization.Grenadier);
             Assert.That(inventory.TryEquip(SPlayer, armor, "outerClothing"), Is.False);
             Assert.That(inventory.TryEquip(SPlayer, pack, "back"), Is.False);
-            role.Training = new(PveClass.Specialist, PveSpecialization.Pyro);
-            SEntMan.EnsureComponent<PyroWhitelistComponent>(SPlayer);
-            SEntMan.Dirty(SPlayer, role);
+            TrainPyro();
             Assert.That(inventory.TryEquip(SPlayer, armor, "outerClothing"), Is.True);
             Assert.That(inventory.TryEquip(SPlayer, pack, "back"), Is.True);
             SEntMan.EventBus.RaiseLocalEvent(armor, new FirewalkActivateActionEvent { Performer = SPlayer });
@@ -168,15 +174,16 @@ public sealed class PveClassOutfitTest : InteractionTest
             await Server.WaitAssertion(() =>
             {
                 SEntMan.EnsureComponent<PveHubMapComponent>(MapData.MapUid);
-                var role = SEntMan.EnsureComponent<PveClassComponent>(SPlayer);
-                role.Training = new(PveClass.Specialist, PveSpecialization.Pyro);
-                SEntMan.EnsureComponent<PyroWhitelistComponent>(SPlayer);
-                SEntMan.Dirty(SPlayer, role);
+                TrainPyro();
                 pack = SEntMan.SpawnEntity("RMCBackpackBroiler", SEntMan.GetCoordinates(PlayerCoords));
                 count = SEntMan.Count<RMCFlamerTankComponent>();
                 var blue = Tank("Tank2");
-                Assert.That(solutions.TryGetSolution(blue, "rmc_flamer_tank", out var fuel, out _), Is.True);
-                solutions.SplitSolution(fuel!.Value, FixedPoint2.New(125));
+                // Distinct fuel levels identify the selected tank through the gun's ammo counter.
+                foreach (var (name, amount) in new[] { ("Tank2", 125), ("Tank3", 50) })
+                {
+                    Assert.That(solutions.TryGetSolution(Tank(name), "rmc_flamer_tank", out var fuel, out _), Is.True);
+                    solutions.SplitSolution(fuel!.Value, FixedPoint2.New(amount));
+                }
                 if (fromLocker)
                 {
                     // Leave a vacancy before saving so the first click tests insertion, not ejection.
@@ -199,65 +206,6 @@ public sealed class PveClassOutfitTest : InteractionTest
                 tanks = [Tank("Tank1"), blue, Tank("Tank3")];
                 Assert.That(tanks.Select(t => SEntMan.GetComponent<MetaDataComponent>(t).EntityPrototype!.ID),
                     Is.EqualTo(new[] { "RMCTankFlamerLarge", "RMCTankFlamerLargeB", "RMCTankFlamerLargeX" }));
-                if (fromLocker)
-                    Assert.That(HandSys.TryPickup(SPlayer, blue), Is.True);
-            });
-
-            async Task UsePack()
-            {
-                if (worn)
-                {
-                    await RunTicks(3);
-                    await Client.WaitPost(() => clientInventory.UIInventoryActivate("back"));
-                    await RunTicks(3);
-                }
-                else
-                    await Server.WaitPost(() => InteractSys.UserInteraction(SPlayer,
-                        SEntMan.GetComponent<TransformComponent>(pack).Coordinates, pack));
-            }
-
-            foreach (var index in new[] { 1, 0, 2 })
-            {
-                var name = names[index];
-                await Server.WaitAssertion(() =>
-                {
-                    if (!fromLocker || index != 1)
-                    {
-                        Assert.That(slots.TryGetSlot(pack, name, out var slot), Is.True, name);
-                        Assert.That(slots.TryEjectToHands(pack, slot!, SPlayer), Is.True, name);
-                    }
-                    Assert.That(HandSys.GetActiveItem(SPlayer), Is.EqualTo(tanks[index]), name);
-                    Assert.That(containers.TryGetContainer(pack, name, out var before) && before.Count > 0, Is.False, name);
-                });
-                await UsePack();
-                await Server.WaitAssertion(() =>
-                {
-                    Assert.That(containers.TryGetContainer(pack, name, out var after) && after.ContainedEntities is [var item] && item == tanks[index],
-                        Is.True, $"{name}: registered={slots.TryGetSlot(pack, name, out _)}, held={HandSys.GetActiveItem(SPlayer)}");
-                    Assert.That(names.Select(Tank), Is.EqualTo(tanks));
-                    Assert.That(HandSys.EnumerateHeld(SPlayer), Is.Empty);
-                    Assert.That(SEntMan.Count<RMCFlamerTankComponent>(), Is.EqualTo(count));
-                });
-            }
-
-            var spare = await PlaceInHands("RMCTankFlamerLarge");
-            await UsePack();
-            await Server.WaitAssertion(() =>
-            {
-                Assert.That(HandSys.GetActiveItem(SPlayer), Is.EqualTo(SEntMan.GetEntity(spare)));
-                Assert.That(names.Select(Tank), Is.EqualTo(tanks));
-                Assert.That(HandSys.TryDrop(SPlayer), Is.True);
-                if (!worn)
-                    Assert.That(inventory.TryEquip(SPlayer, pack, "back"), Is.True);
-                var gun = SEntMan.SpawnEntity("RMCWeaponFlamerSpec", SEntMan.GetCoordinates(PlayerCoords));
-                Assert.That(HandSys.TryPickup(SPlayer, gun), Is.True);
-                foreach (var expected in new[] { 125, 250, 250 })
-                {
-                    SEntMan.EventBus.RaiseLocalEvent(pack, new RMCBroilerActionEvent { Performer = SPlayer });
-                    var ammo = new GetAmmoCountEvent();
-                    SEntMan.EventBus.RaiseLocalEvent(gun, ref ammo);
-                    Assert.That(ammo.Count, Is.EqualTo(expected));
-                }
             });
         }
         finally
@@ -265,6 +213,63 @@ public sealed class PveClassOutfitTest : InteractionTest
             if (files.IsDir(directory))
                 files.Delete(directory);
         }
+
+        async Task UsePack()
+        {
+            if (worn)
+            {
+                await RunTicks(3);
+                await Client.WaitPost(() => clientInventory.UIInventoryActivate("back"));
+                await RunTicks(3);
+            }
+            else
+                await Server.WaitPost(() => InteractSys.UserInteraction(SPlayer,
+                    SEntMan.GetComponent<TransformComponent>(pack).Coordinates, pack));
+        }
+
+        foreach (var index in new[] { 1, 0, 2 })
+        {
+            var name = names[index];
+            await Server.WaitAssertion(() =>
+            {
+                if (fromLocker && index == 1)
+                    Assert.That(HandSys.TryPickup(SPlayer, tanks[index]), Is.True);
+                else
+                {
+                    Assert.That(slots.TryGetSlot(pack, name, out var slot), Is.True, name);
+                    Assert.That(slots.TryEjectToHands(pack, slot!, SPlayer), Is.True, name);
+                }
+                Assert.That(HandSys.GetActiveItem(SPlayer), Is.EqualTo(tanks[index]), name);
+                Assert.That(slots.GetItemOrNull(pack, name), Is.Null, name);
+            });
+            await UsePack();
+            await Server.WaitAssertion(() =>
+            {
+                Assert.That(HandSys.EnumerateHeld(SPlayer), Is.Empty, name);
+                Assert.That(names.Select(Tank), Is.EqualTo(tanks), name);
+                Assert.That(SEntMan.Count<RMCFlamerTankComponent>(), Is.EqualTo(count));
+            });
+        }
+
+        var spare = await PlaceInHands("RMCTankFlamerLarge");
+        await UsePack();
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(HandSys.GetActiveItem(SPlayer), Is.EqualTo(SEntMan.GetEntity(spare)));
+            Assert.That(names.Select(Tank), Is.EqualTo(tanks));
+            Assert.That(HandSys.TryDrop(SPlayer), Is.True);
+            if (!worn)
+                Assert.That(inventory.TryEquip(SPlayer, pack, "back"), Is.True);
+            var gun = SEntMan.SpawnEntity("RMCWeaponFlamerSpec", SEntMan.GetCoordinates(PlayerCoords));
+            Assert.That(HandSys.TryPickup(SPlayer, gun), Is.True);
+            foreach (var expected in new[] { 125, 200, 250 })
+            {
+                SEntMan.EventBus.RaiseLocalEvent(pack, new RMCBroilerActionEvent { Performer = SPlayer });
+                var ammo = new GetAmmoCountEvent();
+                SEntMan.EventBus.RaiseLocalEvent(gun, ref ammo);
+                Assert.That(ammo.Count, Is.EqualTo(expected));
+            }
+        });
     }
 
     [Test]
