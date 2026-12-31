@@ -135,7 +135,26 @@ public sealed partial class PveRaidSystem
         if (raid.Placement == _placements.Count && WithinBudget(start))
         {
             raid.Placement = -1;
-            _tactical.ChartSector(root, "LV-624", new());
+            _tactical.ChartSector(root, "LV-624", new()
+            {
+                [new(-50, 16)] = "Пост UNMC",
+                [new(-24, 15)] = "Медпункт",
+                [new(7, 7)] = "Высадка",
+                [new(27, 11)] = "Теплица",
+                [new(52, 24)] = "Солнечные панели",
+                [new(80, 22)] = "Пещеры",
+                [new(-51, -6)] = "Фермы",
+                [new(6, -5)] = "Офисы",
+                [new(37, -21)] = "Администрация",
+                [new(-51, -30)] = "Энергоцех",
+                [new(96, -28)] = "Буровая",
+                [new(63, -40)] = "Южное шоссе",
+                [new(-46, -52)] = "Западный склад",
+                [new(-16, -52)] = "Госпиталь",
+                [new(4, -52)] = "Общежитие",
+                [new(23, -52)] = "Столовая",
+                [new(44, -54)] = "Грузовой терминал",
+            });
             SpawnSalvage(root);
             PopulateRooms(root);
             StartPatrols(root, raid);
