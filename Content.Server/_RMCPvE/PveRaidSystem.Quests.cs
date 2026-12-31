@@ -254,9 +254,15 @@ public sealed partial class PveRaidSystem
 
     private void OnHunterState(Entity<PveHunterComponent> hunter, ref MobStateChangedEvent args)
     {
+        if (args.NewMobState is MobState.Critical or MobState.Dead)
+            StopHunter(hunter.Owner, hunter.Comp);
+        else
+            hunter.Comp.Rescued = false;
+        if (args.NewMobState != MobState.Critical && _pulling.GetPuller(hunter.Owner) is { } rescuer &&
+            TryComp(rescuer, out PveHunterComponent? helper) && helper.Casualty == hunter.Owner)
+            ReleaseCasualty(rescuer, helper);
         if (args.NewMobState != MobState.Dead)
             return;
-        ReleaseCaptive(hunter.Owner, hunter.Comp);
         Score(hunter.Owner);
         if (HasComp<PveFieldTargetComponent>(hunter) && TryComp(Transform(hunter).MapUid, out PveRaidMapComponent? raid))
         {

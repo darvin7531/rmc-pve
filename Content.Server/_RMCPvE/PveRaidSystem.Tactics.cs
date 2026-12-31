@@ -81,7 +81,8 @@ public sealed partial class PveRaidSystem
 
     private bool MoveAside(EntityUid mob, PveHunterComponent hunter, EntityCoordinates site)
     {
-        if (!ClearTile(site) || !_interaction.InRangeUnobstructed(mob, site, 10f, CollisionGroup.MobMask))
+        if (!ClearTile(site) || !_interaction.InRangeUnobstructed(mob, site, 10f, CollisionGroup.MobMask) ||
+            FireAcross(mob, _transform.GetWorldPosition(mob), site.Position))
             return false;
         RemComp<NPCMeleeCombatComponent>(mob);
         _steering.Register(mob, site).Range = 0.6f;
@@ -104,6 +105,20 @@ public sealed partial class PveRaidSystem
             injury.Value < 0.7f)
             return false;
 
+        if (MoveAway(root, mob, hunter, here, enemy) is not { } site)
+            return false;
+        hunter.Retreat = site;
+        hunter.RetreatUntil = now + TimeSpan.FromSeconds(2.5);
+        hunter.Detour = null;
+        hunter.NextRetreat = now + TimeSpan.FromSeconds(9);
+        hunter.NextFlank = hunter.NextRetreat;
+        hunter.Trail = null;
+        return true;
+    }
+
+    private EntityCoordinates? MoveAway(EntityUid root, EntityUid mob, PveHunterComponent hunter,
+        Vector2 here, Vector2 enemy)
+    {
         var away = here == enemy ? Vector2.UnitX : Vector2.Normalize(here - enemy);
         var side = new Vector2(-away.Y, away.X);
         ReadOnlySpan<Vector2> directions = [away, Vector2.Normalize(away + side), Vector2.Normalize(away - side), side, -side];
@@ -111,17 +126,10 @@ public sealed partial class PveRaidSystem
         foreach (var direction in directions)
         {
             var site = new EntityCoordinates(root, here + direction * length);
-            if (!MoveAside(mob, hunter, site))
-                continue;
-            hunter.Retreat = site;
-            hunter.RetreatUntil = now + TimeSpan.FromSeconds(2.5);
-            hunter.Detour = null;
-            hunter.NextRetreat = now + TimeSpan.FromSeconds(9);
-            hunter.NextFlank = hunter.NextRetreat;
-            hunter.Trail = null;
-            return true;
+            if (MoveAside(mob, hunter, site))
+                return site;
         }
-        return false;
+        return null;
     }
 
     private bool TryFlank(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,

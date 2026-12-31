@@ -14,8 +14,14 @@
     damage:
       types:
         Slash: 22.5
+  - type: Puller
+    needsHands: false
   - type: MobState
-    allowedStates: [Alive, Dead]
+    allowedStates: [Alive, Critical, Dead]
+  - type: DamageMobState
+    critDamage:
+      groups:
+        Brute: 1.25
   - type: Physics
   - type: Fixtures
     fixtures:
@@ -34,6 +40,8 @@
     states:
       Alive:
         Base: alive
+      Critical:
+        Base: crit
       Dead:
         Base: dead
 
@@ -48,6 +56,7 @@
   - type: MobThresholds
     thresholds:
       0: Alive
+      36: Critical
       45: Dead
   - type: XenoLeap
     delay: 0
@@ -67,9 +76,8 @@
   - type: MobThresholds
     thresholds:
       0: Alive
+      60: Critical
       75: Dead
-  - type: Puller
-    needsHands: false
   - type: MovementSpeedModifier
     baseWalkSpeed: 2.5
     baseSprintSpeed: 4.5
@@ -88,6 +96,7 @@
   - type: MobThresholds
     thresholds:
       0: Alive
+      52: Critical
       65: Dead
   - type: MeleeWeapon
     damage:
@@ -108,6 +117,7 @@
   - type: MobThresholds
     thresholds:
       0: Alive
+      96: Critical
       120: Dead
   - type: MeleeWeapon
     attackRate: 0.8
@@ -129,6 +139,7 @@
   - type: MobThresholds
     thresholds:
       0: Alive
+      44: Critical
       55: Dead
   - type: XenoPlasma
     plasma: 200

@@ -71,6 +71,8 @@ public sealed partial class PveStagingTest
             Assert.That(em.HasComponent<XenoLeapingComponent>(runner.Mob), Is.False, "Do not leap through napalm");
             Assert.That(em.HasComponent<NPCMeleeCombatComponent>(runner.Mob), Is.False, "Do not charge through napalm");
             Assert.That(states.IsCritical(patient), Is.True, "Damage must put a living PvE defender into critical state");
+            Assert.That(em.HasComponent<NPCMeleeCombatComponent>(patient), Is.False);
+            Assert.That(em.HasComponent<NPCSteeringComponent>(patient), Is.False, "A critical guard cannot return to its post");
             Assert.That(pulls.GetPuller(patient), Is.EqualTo(hunter.Mob), "Pull the casualty before fighting the marine");
             Assert.That(Distance(), Is.LessThan(2.5f), "Grabbing must not teleport the casualty");
             Assert.That(fire.IsOnFire(patient), Is.True, "Do not extinguish beside the marine");
@@ -93,6 +95,13 @@ public sealed partial class PveStagingTest
             Assert.That(pulls.IsPulled(patient), Is.False);
             Assert.That(states.IsCritical(patient), Is.True, "Extinguishing must not heal or kill the casualty");
             Assert.That(runnerHealth.TotalDamage, Is.EqualTo(before), "The runner must avoid the burning tile");
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(pulls.IsPulled(patient), Is.False, "Leave the rescued casualty in cover");
+            TestContext.Out.WriteLine($"PvE rescue: avoided napalm, towed and extinguished a critical ally {Distance():F1} tiles from the marine");
             em.DeleteEntity(napalm);
             damage.SetDamage(patient, health, original);
             foreach (var (id, position) in home)

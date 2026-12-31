@@ -4,6 +4,7 @@ using Content.Server.GameTicking;
 using Content.Shared.Destructible;
 using Content.Shared.Mobs;
 using Content.Server.Mind;
+using Content.Server.NPC.Events;
 using Content.Server.Shuttles.Systems;
 using Content.Shared.Ghost;
 using Robust.Shared.Network;
@@ -95,6 +96,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         SubscribeLocalEvent<PveTerminalComponent, PveSelect>(OnSelect);
         SubscribeLocalEvent<PveStrikeTargetComponent, DestructionEventArgs>(OnTargetDestroyed);
         SubscribeLocalEvent<PveHunterComponent, MobStateChangedEvent>(OnHunterState);
+        SubscribeLocalEvent<PveHunterComponent, NPCSteeringEvent>(AvoidFire);
     }
 
     private bool CanTravel(EntityUid marine) => HasComp<ActorComponent>(marine) &&

@@ -76,7 +76,7 @@ public sealed partial class PveRaidSystem
         var radius = MathF.Min(maxDistance, mover.Sprinting ? 12f : 5f);
         foreach (var (mob, _, _) in raid.Patrols)
         {
-            if (!TryComp(mob, out PveHunterComponent? hunter) || Transform(mob).MapUid != step.EntityId ||
+            if (!TryComp(mob, out PveHunterComponent? hunter) || !_mobs.IsAlive(mob) || Transform(mob).MapUid != step.EntityId ||
                 !hunter.InTerritory(ambush.Position) ||
                 Vector2.DistanceSquared(_transform.GetWorldPosition(mob), step.Position) > radius * radius)
                 continue;
@@ -181,6 +181,15 @@ public sealed partial class PveRaidSystem
         return mob;
     }
 
+    private void StopHunter(EntityUid mob, PveHunterComponent hunter)
+    {
+        ReleaseCaptive(mob, hunter);
+        ReleaseCasualty(mob, hunter);
+        RemComp<NPCMeleeCombatComponent>(mob);
+        RemCompDeferred<XenoLeapingComponent>(mob);
+        _steering.Unregister(mob);
+    }
+
     private void StopPatrols(PveRaidMapComponent raid)
     {
         raid.AmbushAt = null;
@@ -189,7 +198,7 @@ public sealed partial class PveRaidSystem
         {
             if (Exists(mob))
             {
-                ReleaseCaptive(mob, Comp<PveHunterComponent>(mob));
+                StopHunter(mob, Comp<PveHunterComponent>(mob));
                 Del(mob); // Includes pursuers that boarded the departing ship.
             }
         }
@@ -203,22 +212,31 @@ public sealed partial class PveRaidSystem
         if (now >= raid.ForgetAt)
             raid.Contact = null;
 
+        List<EntityUid>? casualties = null;
+        foreach (var (ally, _, _) in raid.Patrols)
+        {
+            if (!TerminatingOrDeleted(ally) && _mobs.IsCritical(ally) && !EntityManager.IsQueuedForDeletion(ally) &&
+                Transform(ally).ParentUid == root && !_buckle.IsBuckled(ally) &&
+                (!Comp<PveHunterComponent>(ally).Rescued || _fire.IsOnFire(ally)))
+                (casualties ??= new()).Add(ally);
+        }
+
         // Only the spotter may track a live target. The hive receives a fixed grid position.
         var closest = float.MaxValue;
         for (var i = raid.Patrols.Count - 1; i >= 0; i--)
         {
             var mob = raid.Patrols[i].Mob;
-            if (!Exists(mob) || Transform(mob).MapUid != root || !_mobs.IsAlive(mob))
+            if (TerminatingOrDeleted(mob) || EntityManager.IsQueuedForDeletion(mob) ||
+                Transform(mob).MapUid != root || _mobs.IsDead(mob))
             {
-                if (Exists(mob))
-                {
-                    ReleaseCaptive(mob, Comp<PveHunterComponent>(mob));
-                    RemComp<NPCMeleeCombatComponent>(mob);
-                    _steering.Unregister(mob);
-                }
+                if (!TerminatingOrDeleted(mob))
+                    StopHunter(mob, Comp<PveHunterComponent>(mob));
                 raid.Patrols.RemoveAt(i);
                 continue;
             }
+            // Critical patrol members remain available for rescue, never for combat or patrol orders.
+            if (!_mobs.IsAlive(mob))
+                continue;
 
             // Patrol waypoints are map-local, even when a hunter boards the Alamo.
             var here = _transform.GetWorldPosition(mob);
@@ -238,11 +256,15 @@ public sealed partial class PveRaidSystem
                 raid.ForgetAt = now + TimeSpan.FromSeconds(8);
             }
             Vector2? threat = target is { } enemy ? Transform(enemy).LocalPosition : null;
-            if (raid.Quest.Scenario == PveScenario.Colony && TryRetreat(root, mob, hunter, here, threat, now))
+            if (hunter.Casualty == null && raid.Quest.Scenario == PveScenario.Colony &&
+                TryRetreat(root, mob, hunter, here, threat, now))
             {
                 ReleaseCaptive(mob, hunter);
                 continue;
             }
+            if (hunter.Captive == null && (casualties != null || hunter.Casualty != null) &&
+                TryRescue(root, raid, mob, hunter, here, now, casualties))
+                continue;
             if (hunter.Caste == "RMCPvEHunter" && TryAbduct(root, raid, mob, hunter, here, now))
                 continue;
 
@@ -269,6 +291,7 @@ public sealed partial class PveRaidSystem
                 hunter.Trail = Transform(seen).Coordinates;
                 hunter.TrailUntil = now + TimeSpan.FromSeconds(5);
             }
+            var blocked = FireAcross(mob, here, point);
             if (hunter.Ability is { } ability && distance >= 2.5f * 2.5f && distance <= 6 * 6 &&
                 _blocker.CanMove(mob) && _interaction.InRangeUnobstructed(mob, seen, 6f, CollisionGroup.MobMask) &&
                 _actions.GetAction(ability) is { } action)
@@ -285,22 +308,32 @@ public sealed partial class PveRaidSystem
                         _actions.PerformAction(mob, action, spit, predicted: false);
                     }
                 }
-                else if (attack is XenoLeapActionEvent leap && _actions.ValidAction(action) &&
+                else if (!blocked && attack is XenoLeapActionEvent leap && _actions.ValidAction(action) &&
                          !_standing.IsDown(seen) && !HasComp<LeapIncapacitatedComponent>(seen))
                 {
                     leap.Target = Transform(seen).Coordinates;
                     _actions.PerformAction(mob, action, leap, predicted: false);
                 }
             }
-            if (!hunter.Aiming)
-                EnsureComp<NPCMeleeCombatComponent>(mob).Target = seen;
+            if (hunter.Aiming)
+                continue;
+            if (blocked)
+            {
+                if (_blocker.CanMove(mob) && MoveAway(root, mob, hunter, here, point) != null)
+                    continue;
+                RemComp<NPCMeleeCombatComponent>(mob);
+                _steering.Unregister(mob);
+                hunter.Maneuvering = true;
+                continue;
+            }
+            EnsureComp<NPCMeleeCombatComponent>(mob).Target = seen;
         }
 
         for (var i = 0; i < raid.Patrols.Count; i++)
         {
             var (mob, start, end) = raid.Patrols[i];
             var hunter = Comp<PveHunterComponent>(mob);
-            if (hunter.Aiming || hunter.Maneuvering || HasComp<NPCMeleeCombatComponent>(mob))
+            if (!_mobs.IsAlive(mob) || hunter.Aiming || hunter.Maneuvering || HasComp<NPCMeleeCombatComponent>(mob))
                 continue;
             var here = _transform.GetWorldPosition(mob);
             if (hunter.Caste == "RMCPvEDefender")
