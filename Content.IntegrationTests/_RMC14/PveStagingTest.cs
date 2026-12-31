@@ -837,7 +837,7 @@ public sealed partial class PveStagingTest
             await pair.Client.WaitAssertion(() =>
             {
                 var body = pair.Client.EntMan.GetComponent<HumanoidAppearanceComponent>(spawned);
-                var profile = selectedProfile!;
+                var profile = selectedProfile;
                 Assert.That(body.Sex, Is.EqualTo(profile.Sex));
                 Assert.That(body.Age, Is.EqualTo(profile.Age));
                 Assert.That(body.SkinColor.ToHex(), Is.EqualTo(profile.Appearance.SkinColor.ToHex()));
@@ -2223,6 +2223,7 @@ public sealed partial class PveStagingTest
                     await CheckRooms(pair, root, team);
                     await CheckResin(pair, root);
                     await CheckTactics(pair, root, team);
+                    await CheckFireRescue(pair, root, team);
                     await CheckAbduction(pair, root, team);
                     TestContext.Out.WriteLine("PvE tactics: resin, pursuit, physical recovery and nest delivery passed");
                 }

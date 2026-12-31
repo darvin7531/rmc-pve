@@ -1,0 +1,105 @@
+#nullable enable
+using System.Linq;
+using System.Numerics;
+using Content.Server._RMC14.Atmos;
+using Content.Server._RMCPvE;
+using Content.Server.NPC.Components;
+using Content.Server.NPC.Systems;
+using Content.Shared._RMC14.Xenonids.Leap;
+using Content.Shared.Damage;
+using Content.Shared.Mobs;
+using Content.Shared.Mobs.Systems;
+using Content.Shared.Movement.Pulling.Systems;
+using Robust.Shared.GameObjects;
+using Robust.Shared.Map;
+using Robust.UnitTesting;
+
+namespace Content.IntegrationTests._RMC14;
+
+public sealed partial class PveStagingTest
+{
+    private static async Task CheckFireRescue(Pair.TestPair pair, EntityUid root, EntityUid[] team)
+    {
+        var server = pair.Server;
+        var em = server.EntMan;
+        var raid = em.GetComponent<PveRaidMapComponent>(root);
+        var xf = server.System<SharedTransformSystem>();
+        var steering = server.System<NPCSteeringSystem>();
+        var pulls = server.System<PullingSystem>();
+        var fire = server.System<RMCFlammableSystem>();
+        var damage = server.System<DamageableSystem>();
+        var states = server.System<MobStateSystem>();
+        var patrols = raid.Patrols.ToArray();
+        var runner = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvERunner");
+        var hunter = patrols.First(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEHunter");
+        var guard = patrols.Last(p => em.GetComponent<PveHunterComponent>(p.Mob).Caste == "RMCPvEDefender");
+        var patient = guard.Mob;
+        var marine = team[3];
+        var health = em.GetComponent<DamageableComponent>(patient);
+        var original = new DamageSpecifier(health.Damage);
+        var runnerHealth = em.GetComponent<DamageableComponent>(runner.Mob);
+        var before = runnerHealth.TotalDamage;
+        EntityCoordinates At(EntityUid id) => em.GetComponent<TransformComponent>(id).Coordinates;
+        EntityCoordinates Road(int x) => new(root, x + 0.5f, -39.5f);
+        float Distance() => Vector2.Distance(At(patient).Position, At(marine).Position);
+        var home = new[] { runner.Mob, hunter.Mob, patient, marine }.ToDictionary(id => id, At);
+        EntityUid napalm = default;
+        await server.WaitPost(() =>
+        {
+            foreach (var (mob, _, _) in patrols)
+            {
+                em.RemoveComponent<NPCMeleeCombatComponent>(mob);
+                steering.Unregister(mob);
+            }
+            raid.Patrols.Clear();
+            raid.Patrols.AddRange([runner, hunter, guard]);
+            xf.SetCoordinates(runner.Mob, Road(20));
+            napalm = em.SpawnEntity("RMCTileFireNapalmBase", Road(22));
+            xf.SetCoordinates(marine, Road(24));
+            xf.SetCoordinates(patient, Road(26));
+            xf.SetCoordinates(hunter.Mob, Road(27));
+            var critical = new DamageSpecifier(original);
+            var threshold = server.System<MobThresholdSystem>().GetThresholdForState(patient, MobState.Critical);
+            critical.DamageDict["Blunt"] += threshold + 1 - health.TotalDamage;
+            damage.SetDamage(patient, health, critical);
+            fire.Ignite(patient, 1, 20, 20);
+            raid.NextScan = default;
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() => Assert.Multiple(() =>
+        {
+            Assert.That(em.HasComponent<XenoLeapingComponent>(runner.Mob), Is.False, "Do not leap through napalm");
+            Assert.That(em.HasComponent<NPCMeleeCombatComponent>(runner.Mob), Is.False, "Do not charge through napalm");
+            Assert.That(states.IsCritical(patient), Is.True, "Damage must put a living PvE defender into critical state");
+            Assert.That(pulls.GetPuller(patient), Is.EqualTo(hunter.Mob), "Pull the casualty before fighting the marine");
+            Assert.That(Distance(), Is.LessThan(2.5f), "Grabbing must not teleport the casualty");
+            Assert.That(fire.IsOnFire(patient), Is.True, "Do not extinguish beside the marine");
+        }));
+        for (var i = 0; i < 40 && Distance() < 3; i++)
+            await pair.RunTicksSync(5);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(Distance(), Is.InRange(3f, 4.5f), "Drag the casualty away along the road");
+            Assert.That(pulls.GetPuller(patient), Is.EqualTo(hunter.Mob));
+            Assert.That(fire.IsOnFire(patient), Is.True, "Stay on the move until clear of the marine");
+        });
+        for (var i = 0; i < 60 && fire.IsOnFire(patient); i++)
+            await pair.RunTicksSync(5);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(At(patient).EntityId, Is.EqualTo(root));
+            Assert.That(Distance(), Is.GreaterThanOrEqualTo(5f));
+            Assert.That(fire.IsOnFire(patient), Is.False, "Extinguish in safety");
+            Assert.That(pulls.IsPulled(patient), Is.False);
+            Assert.That(states.IsCritical(patient), Is.True, "Extinguishing must not heal or kill the casualty");
+            Assert.That(runnerHealth.TotalDamage, Is.EqualTo(before), "The runner must avoid the burning tile");
+            em.DeleteEntity(napalm);
+            damage.SetDamage(patient, health, original);
+            foreach (var (id, position) in home)
+                xf.SetCoordinates(id, position);
+            raid.Patrols.Clear();
+            raid.Patrols.AddRange(patrols);
+            raid.NextScan = default;
+        });
+    }
+}
