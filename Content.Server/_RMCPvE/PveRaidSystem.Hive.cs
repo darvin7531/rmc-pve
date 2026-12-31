@@ -212,7 +212,7 @@ public sealed partial class PveRaidSystem
         if (now >= raid.ForgetAt)
             raid.Contact = null;
 
-        var rescues = AssignRescuers(root, raid, now);
+        AssignRescuers(root, raid, now);
 
         // Only the spotter may track a live target. The hive receives a fixed grid position.
         var closest = float.MaxValue;
@@ -257,7 +257,7 @@ public sealed partial class PveRaidSystem
             }
             if (hunter.Casualty != null && CarryToSafety(root, raid, mob, hunter, here, now))
                 continue;
-            if (rescues != null && rescues.TryGetValue(mob, out var rescue))
+            if (hunter.RespondTo is { } rescue)
             {
                 StartRescue(mob, hunter, rescue, now);
                 continue;

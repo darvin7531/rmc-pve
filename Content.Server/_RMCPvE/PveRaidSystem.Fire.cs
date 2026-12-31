@@ -14,6 +14,9 @@ namespace Content.Server._RMCPvE;
 public sealed partial class PveHunterComponent
 {
     public EntityUid? Casualty;
+    public EntityUid? RespondTo;
+    public EntityCoordinates? Approach;
+    public bool Responding => RespondTo != null || Casualty != null;
     public Vector2 GrabPosition;
     public TimeSpan RescueDeadline;
     public bool Rescued;
@@ -107,16 +110,19 @@ public sealed partial class PveRaidSystem
             _pulling.TryStopPull(patient, pullable);
     }
 
-    private readonly record struct Rescue(EntityUid Patient, EntityCoordinates? Approach);
-
     private bool CanCarry(EntityUid root, EntityUid mob) =>
         Transform(mob).ParentUid == root && _blocker.CanMove(mob) && !_standing.IsDown(mob) &&
         !_pulling.IsPulled(mob) && !HasComp<XenoLeapingComponent>(mob);
 
     // Choose one responder before anyone moves. Reassess until the physical pull takes over.
-    private Dictionary<EntityUid, Rescue>? AssignRescuers(EntityUid root, PveRaidMapComponent raid, TimeSpan now)
+    private void AssignRescuers(EntityUid root, PveRaidMapComponent raid, TimeSpan now)
     {
-        Dictionary<EntityUid, Rescue>? orders = null;
+        foreach (var (mob, _, _) in raid.Patrols)
+        {
+            if (TryComp(mob, out PveHunterComponent? hunter))
+                hunter.RespondTo = null;
+        }
+
         foreach (var (patient, _, _) in raid.Patrols)
         {
             if (TerminatingOrDeleted(patient) || !_mobs.IsCritical(patient) || EntityManager.IsQueuedForDeletion(patient) ||
@@ -130,15 +136,14 @@ public sealed partial class PveRaidSystem
             var closest = 8f * 8f;
             foreach (var (mob, _, _) in raid.Patrols)
             {
-                if (TerminatingOrDeleted(mob) || EntityManager.IsQueuedForDeletion(mob) || !_mobs.IsAlive(mob) ||
-                    orders?.ContainsKey(mob) == true)
+                if (TerminatingOrDeleted(mob) || EntityManager.IsQueuedForDeletion(mob) || !_mobs.IsAlive(mob))
                     continue;
                 var here = Transform(mob).LocalPosition;
                 var distance = Vector2.DistanceSquared(here, point);
                 if (distance >= closest)
                     continue;
                 var hunter = Comp<PveHunterComponent>(mob);
-                if (hunter.Captive != null || hunter.Casualty != null || now < hunter.RetreatUntil ||
+                if (hunter.Captive != null || hunter.Responding || now < hunter.RetreatUntil ||
                     !hunter.InTerritory(point) || !CanCarry(root, mob) || _pulling.IsPulling(mob) ||
                     _thresholds.TryGetDeadPercentage(mob, Comp<DamageableComponent>(mob).TotalDamage, out var injury) && injury.Value >= 0.7f ||
                     !CanSpot(mob, patient, distance) || !_interaction.InRangeUnobstructed(mob, patient, 8f, GrabMask) ||
@@ -157,10 +162,12 @@ public sealed partial class PveRaidSystem
                 closest = distance;
                 approach = edge;
             }
-            if (nearest is { } rescuer)
-                (orders ??= new()).Add(rescuer, new Rescue(patient, approach));
+            if (nearest is not { } rescuer)
+                continue;
+            var helper = Comp<PveHunterComponent>(rescuer);
+            helper.RespondTo = patient;
+            helper.Approach = approach;
         }
-        return orders;
     }
 
     private bool CarryToSafety(EntityUid root, PveRaidMapComponent raid, EntityUid mob, PveHunterComponent hunter,
@@ -191,20 +198,19 @@ public sealed partial class PveRaidSystem
         return true;
     }
 
-    private void StartRescue(EntityUid mob, PveHunterComponent hunter, Rescue rescue, TimeSpan now)
+    private void StartRescue(EntityUid mob, PveHunterComponent hunter, EntityUid target, TimeSpan now)
     {
         RemComp<NPCMeleeCombatComponent>(mob);
         hunter.Maneuvering = true;
         hunter.Trail = null;
         hunter.Ambush = null;
-        if (rescue.Approach is { } approach)
+        if (hunter.Approach is { } approach)
         {
             _steering.Register(mob, approach).Range = 0.2f;
             return;
         }
 
         _steering.Unregister(mob);
-        var target = rescue.Patient;
         if (!_pulling.IsPulled(target) && _pulling.TryStartPull(mob, target) && _pulling.GetPuller(target) == mob)
         {
             hunter.Casualty = target;
