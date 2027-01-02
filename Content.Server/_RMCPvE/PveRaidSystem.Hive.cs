@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using Content.Server.Interaction;
 using Content.Server.NPC.Components;
@@ -154,16 +155,19 @@ public sealed partial class PveRaidSystem
         }
     }
 
-    private void StartPatrols(EntityUid root, PveRaidMapComponent raid)
+    private bool StartPatrols(EntityUid root, PveRaidMapComponent raid, long? budgetStart = null)
     {
-        foreach (var (caste, x, y, endX, endY) in PatrolRoutes(raid.Quest.Scenario, raid.Accounts.Count))
+        foreach (var (caste, x, y, endX, endY) in PatrolRoutes(raid.Quest.Scenario, raid.Accounts.Count).Skip(raid.Patrols.Count))
         {
+            if (budgetStart is { } timer && !WithinBudget(timer))
+                return false;
             var start = new Vector2(x + 0.5f, y + 0.5f);
             var mob = SpawnHunter(root, raid, caste, start, new Vector2(endX + 0.5f, endY + 0.5f));
             BindTarget(raid, mob, caste, PveObjectiveKind.Eliminate);
             if (BindTarget(raid, mob, caste, PveObjectiveKind.Sample))
                 AddComp<PveFieldTargetComponent>(mob);
         }
+        return true;
     }
 
     private EntityUid SpawnHunter(EntityUid root, PveRaidMapComponent raid, string caste, Vector2 start, Vector2 end)

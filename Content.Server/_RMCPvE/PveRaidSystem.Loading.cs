@@ -134,7 +134,6 @@ public sealed partial class PveRaidSystem
         }
         if (raid.Placement == _placements.Count && WithinBudget(start))
         {
-            raid.Placement = -1;
             _tactical.ChartSector(root, "LV-624", new()
             {
                 [new(-50, 16)] = "Пост UNMC",
@@ -155,9 +154,18 @@ public sealed partial class PveRaidSystem
                 [new(23, -52)] = "Столовая",
                 [new(44, -54)] = "Грузовой терминал",
             });
+            raid.Placement++;
+        }
+        // Finalization shares the same budget as scenery. Never spawn the entire hive in one burst.
+        if (raid.Placement == _placements.Count + 1 && WithinBudget(start))
+        {
             SpawnSalvage(root);
             PopulateRooms(root);
-            StartPatrols(root, raid);
+            raid.Placement++;
+        }
+        if (raid.Placement == _placements.Count + 2 && WithinBudget(start) && StartPatrols(root, raid, start))
+        {
+            raid.Placement = -1;
             return;
         }
 

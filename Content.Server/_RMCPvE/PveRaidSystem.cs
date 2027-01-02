@@ -453,7 +453,7 @@ public sealed partial class PveRaidSystem : EntitySystem
                         }
                         if (raid.Placement >= 0)
                             Populate(root, raid, start, frameTime);
-                        if (raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
+                        if (raid.Placement < 0 && raid.Patrols.Count > 0 && _timing.CurTime >= raid.NextScan)
                             UpdatePatrols(root, raid);
                         if (raid.AmbushAt is { } time && _timing.CurTime >= time)
                         {
