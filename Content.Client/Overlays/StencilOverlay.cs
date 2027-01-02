@@ -60,6 +60,13 @@ public sealed partial class StencilOverlay : Overlay
         _entLookup = entLookup;
     }
 
+    protected override void DisposeBehavior()
+    {
+        base.DisposeBehavior();
+        _blep?.Dispose();
+        _shader.Dispose();
+    }
+
     protected override void Draw(in OverlayDrawArgs args)
     {
         var mapUid = _map.GetMapOrInvalid(args.MapId);

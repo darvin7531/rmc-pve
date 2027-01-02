@@ -28,7 +28,7 @@ public sealed partial class PlanetLightSystem : EntitySystem
             }
             else
             {
-                _overlayMan.RemoveOverlay<AmbientOcclusionOverlay>();
+                RemoveOverlay<AmbientOcclusionOverlay>();
             }
         }
     }
@@ -41,10 +41,7 @@ public sealed partial class PlanetLightSystem : EntitySystem
 
         SubscribeLocalEvent<GetClearColorEvent>(OnClearColor);
 
-        _cfgManager.OnValueChanged(CCVars.AmbientOcclusion, val =>
-        {
-            AmbientOcclusion = val;
-        }, true);
+        Subs.CVar(_cfgManager, CCVars.AmbientOcclusion, val => AmbientOcclusion = val, true);
 
         _overlayMan.AddOverlay(new BeforeLightTargetOverlay());
         _overlayMan.AddOverlay(new RoofOverlay(EntityManager));
@@ -52,6 +49,13 @@ public sealed partial class PlanetLightSystem : EntitySystem
         _overlayMan.AddOverlay(new LightBlurOverlay());
         _overlayMan.AddOverlay(new SunShadowOverlay());
         _overlayMan.AddOverlay(new AfterLightTargetOverlay());
+    }
+
+    // Robust removes the overlay from the draw list but does not dispose its render targets.
+    private void RemoveOverlay<T>() where T : Overlay
+    {
+        if (_overlayMan.TryGetOverlay<T>(out var overlay) && _overlayMan.RemoveOverlay(overlay))
+            overlay.Dispose();
     }
 
     private void OnClearColor(ref GetClearColorEvent ev)
@@ -62,11 +66,12 @@ public sealed partial class PlanetLightSystem : EntitySystem
     public override void Shutdown()
     {
         base.Shutdown();
-        _overlayMan.RemoveOverlay<BeforeLightTargetOverlay>();
-        _overlayMan.RemoveOverlay<RoofOverlay>();
-        _overlayMan.RemoveOverlay<TileEmissionOverlay>();
-        _overlayMan.RemoveOverlay<LightBlurOverlay>();
-        _overlayMan.RemoveOverlay<SunShadowOverlay>();
-        _overlayMan.RemoveOverlay<AfterLightTargetOverlay>();
+        AmbientOcclusion = false;
+        RemoveOverlay<BeforeLightTargetOverlay>();
+        RemoveOverlay<RoofOverlay>();
+        RemoveOverlay<TileEmissionOverlay>();
+        RemoveOverlay<LightBlurOverlay>();
+        RemoveOverlay<SunShadowOverlay>();
+        RemoveOverlay<AfterLightTargetOverlay>();
     }
 }

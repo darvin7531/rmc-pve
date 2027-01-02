@@ -23,6 +23,12 @@ public sealed partial class LightBlurOverlay : Overlay
         ZIndex = ContentZIndex;
     }
 
+    protected override void DisposeBehavior()
+    {
+        base.DisposeBehavior();
+        _blurTarget?.Dispose();
+    }
+
     protected override void Draw(in OverlayDrawArgs args)
     {
         if (args.Viewport.Eye == null)
@@ -33,6 +39,7 @@ public sealed partial class LightBlurOverlay : Overlay
 
         if (_blurTarget?.Size != size)
         {
+            _blurTarget?.Dispose();
             _blurTarget = _clyde
                 .CreateRenderTarget(size, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb), name: "enlarged-light-blur");
         }

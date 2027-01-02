@@ -51,22 +51,24 @@ namespace Content.Client.Gameplay
             _overlayManager.AddOverlay(new ShowHandItemOverlay());
 
             // FPS counter.
-            // yeah this can just stay here, whatever
             _fpsCounter = new FpsCounter(_gameTiming);
             UserInterfaceManager.PopupRoot.AddChild(_fpsCounter);
-            _fpsCounter.Visible = _configurationManager.GetCVar(CCVars.HudFpsCounterVisible);
-            _configurationManager.OnValueChanged(CCVars.HudFpsCounterVisible, (show) => { _fpsCounter.Visible = show; });
+            _configurationManager.OnValueChanged(CCVars.HudFpsCounterVisible, ShowFps, true);
 
             // Version number watermark.
             _version = new Label();
             _version.FontColorOverride = Color.FromHex("#FFFFFF20");
             _version.Text = _changelog.GetClientVersion();
             UserInterfaceManager.PopupRoot.AddChild(_version);
-            _configurationManager.OnValueChanged(CCVars.HudVersionWatermark, (show) => { _version.Visible = VersionVisible(); }, true);
-            _configurationManager.OnValueChanged(CCVars.ForceClientHudVersionWatermark, (show) => { _version.Visible = VersionVisible(); }, true);
+            _configurationManager.OnValueChanged(CCVars.HudVersionWatermark, UpdateVersion, true);
+            _configurationManager.OnValueChanged(CCVars.ForceClientHudVersionWatermark, UpdateVersion);
             // TODO make this centered or something
             LayoutContainer.SetPosition(_version, new Vector2(70, 0));
         }
+
+        private void ShowFps(bool show) => _fpsCounter.Visible = show;
+
+        private void UpdateVersion(bool _) => _version.Visible = VersionVisible();
 
         // This allows servers to force the watermark on clients
         private bool VersionVisible()
@@ -78,12 +80,17 @@ namespace Content.Client.Gameplay
 
         protected override void Shutdown()
         {
-            _overlayManager.RemoveOverlay<ShowHandItemOverlay>();
+            _configurationManager.UnsubValueChanged(CCVars.HudFpsCounterVisible, ShowFps);
+            _configurationManager.UnsubValueChanged(CCVars.HudVersionWatermark, UpdateVersion);
+            _configurationManager.UnsubValueChanged(CCVars.ForceClientHudVersionWatermark, UpdateVersion);
+            if (_overlayManager.TryGetOverlay<ShowHandItemOverlay>(out var hands) && _overlayManager.RemoveOverlay(hands))
+                hands.Dispose();
 
             base.Shutdown();
             // Clear viewport to some fallback, whatever.
             _eyeManager.MainViewport = UserInterfaceManager.MainViewport;
             _fpsCounter.Dispose();
+            _version.Dispose();
             _uiManager.ClearWindows();
             _configurationManager.UnsubValueChanged(CCVars.UILayout, ReloadMainScreenValueChange);
             UnloadMainScreen();

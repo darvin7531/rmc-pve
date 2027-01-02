@@ -82,8 +82,6 @@ namespace Content.Client.UserInterface.Systems.Alerts.Controls
                 HorizontalAlignment = HAlignment.Left
             };
 
-            SetupIcon();
-
             Children.Add(_icon);
             _cooldownGraphic = new CooldownGraphic
             {
@@ -132,9 +130,6 @@ namespace Content.Client.UserInterface.Systems.Alerts.Controls
 
         private void SetupIcon()
         {
-            if (!_entityManager.Deleted(_spriteViewEntity))
-                _entityManager.QueueDeleteEntity(_spriteViewEntity);
-
             _spriteViewEntity = _entityManager.Spawn(Alert.AlertViewEntity);
             if (_entityManager.TryGetComponent<SpriteComponent>(_spriteViewEntity, out var sprite))
             {
@@ -158,14 +153,7 @@ namespace Content.Client.UserInterface.Systems.Alerts.Controls
 
             if (!_entityManager.Deleted(_spriteViewEntity))
                 _entityManager.QueueDeleteEntity(_spriteViewEntity);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-
-            if (!_entityManager.Deleted(_spriteViewEntity))
-                _entityManager.QueueDeleteEntity(_spriteViewEntity);
+            _spriteViewEntity = default;
         }
     }
 

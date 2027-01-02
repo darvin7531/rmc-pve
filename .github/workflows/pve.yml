@@ -48,7 +48,8 @@ jobs:
           counts = results.find('.//{*}Counters').attrib
           assert int(counts['total']) >= 21 and counts['passed'] == counts['total'], counts
           assert any(r.get('testName') == 'TestNoManualEntityLocStrings' for r in results.findall('.//{*}UnitTestResult'))
-          for case in ('PickingPreservesOrderAndFadeThroughOverlappingSprites', 'ClosedChartReleased', 'CorpsmanIcons'):
+          for case in ('PickingPreservesOrderAndFadeThroughOverlappingSprites', 'ClosedChartReleased', 'CorpsmanIcons',
+                       'ReopeningHudDoesNotAccumulateHandlers', 'ReuseViewportAndReleaseHiddenGraphics'):
               assert any(r.get('testName') == case for r in results.findall('.//{*}UnitTestResult')), case
           for scenario in ('LockerReturnsWornBroilerWithUsableSlots', 'PyroCanReinsertBroilerTanks'):
               cases = [r.get('testName') for r in results.findall('.//{*}UnitTestResult') if r.get('testName').startswith(scenario)]

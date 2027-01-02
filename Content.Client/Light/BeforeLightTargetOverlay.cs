@@ -29,6 +29,12 @@ public sealed partial class BeforeLightTargetOverlay : Overlay
         ZIndex = ContentZIndex;
     }
 
+    protected override void DisposeBehavior()
+    {
+        base.DisposeBehavior();
+        EnlargedLightTarget?.Dispose();
+    }
+
     protected override void Draw(in OverlayDrawArgs args)
     {
         // Code is weird but I don't think engine should be enlarging the lighting render target arbitrarily either, maybe via cvar?
@@ -39,6 +45,7 @@ public sealed partial class BeforeLightTargetOverlay : Overlay
         // This just exists to copy the lightrendertarget and write back to it.
         if (EnlargedLightTarget?.Size != size)
         {
+            EnlargedLightTarget?.Dispose();
             EnlargedLightTarget = _clyde
                 .CreateRenderTarget(size, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb), name: "enlarged-light-copy");
         }

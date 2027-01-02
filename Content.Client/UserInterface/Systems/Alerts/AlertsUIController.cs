@@ -34,7 +34,7 @@ public sealed partial class AlertsUIController : UIController, IOnStateEntered<G
         if (widget != null)
         {
             widget.AlertPressed -= OnAlertPressed;
-            widget.AlertAltPressed += OnAlertAltPressed;
+            widget.AlertAltPressed -= OnAlertAltPressed;
         }
 
     }

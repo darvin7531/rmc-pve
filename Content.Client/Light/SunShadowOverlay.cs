@@ -24,6 +24,7 @@ public sealed partial class SunShadowOverlay : Overlay
 
     private readonly HashSet<Entity<SunShadowCastComponent>> _shadows = new();
 
+    private readonly Vector2[] _indices = new Vector2[PhysicsConstants.MaxPolygonVertices * 2];
     private IRenderTexture? _blurTarget;
     private IRenderTexture? _target;
 
@@ -38,15 +39,23 @@ public sealed partial class SunShadowOverlay : Overlay
 
     private List<Entity<MapGridComponent>> _grids = new();
 
+    protected override void DisposeBehavior()
+    {
+        base.DisposeBehavior();
+        _target?.Dispose();
+        _blurTarget?.Dispose();
+    }
+
     protected override void Draw(in OverlayDrawArgs args)
     {
         var viewport = args.Viewport;
         var eye = viewport.Eye;
 
-        if (eye == null)
+        _grids.Clear();
+        _shadows.Clear();
+        if (eye == null || _entManager.Count<SunShadowComponent>() == 0)
             return;
 
-        _grids.Clear();
         _mapSys.FindGridsIntersecting(args.MapId,
             args.WorldBounds.Enlarged(SunShadowComponent.MaxLength),
             ref _grids);
@@ -94,7 +103,7 @@ public sealed partial class SunShadowOverlay : Overlay
                 {
                     var invMatrix =
                         _target.GetWorldToLocalMatrix(eye, scale);
-                    var indices = new Vector2[PhysicsConstants.MaxPolygonVertices * 2];
+                    var indices = _indices;
 
                     // Go through shadows in range.
 
