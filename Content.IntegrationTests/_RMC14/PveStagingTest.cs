@@ -653,15 +653,18 @@ public sealed partial class PveStagingTest
             cfg.LoadFromTomlStream(file);
             ticker.SetGamePreset(cfg.GetCVar(CCVars.GameLobbyDefaultPreset));
         });
-        if (contract == "lv624")
+        // The pool connected before loading pve.toml. Both editor paths validate on the client.
+        if (late || contract == "lv624")
         {
-            // The pool connected before loading pve.toml. Broadcast both rules before client validation.
             await server.WaitPost(() =>
             {
                 cfg.SetCVar(CCVars.AllowRussianNames, cfg.GetCVar(CCVars.AllowRussianNames));
                 cfg.SetCVar(CCVars.ICHumansOnly, cfg.GetCVar(CCVars.ICHumansOnly));
             });
             await pair.RunTicksSync(10);
+        }
+        if (contract == "lv624")
+        {
             const string russianName = "Семён Ёлкин-Соловьёв";
             await pair.Client.WaitAssertion(() =>
             {
@@ -717,7 +720,12 @@ public sealed partial class PveStagingTest
             {
                 var prefs = pair.Client.ResolveDependency<Content.Client.Lobby.IClientPreferencesManager>();
                 var current = (HumanoidCharacterProfile) prefs.Preferences!.SelectedCharacter!;
-                prefs.UpdateCharacter(current.WithJobPriority(Rifleman, JobPriority.Never), prefs.Preferences.SelectedCharacterIndex);
+                Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.ICHumansOnly), Is.True);
+                var legacy = current.WithSpecies("Arachnid").WithSex(Sex.Unsexed);
+                prefs.UpdateCharacter(legacy.WithJobPriority(Rifleman, JobPriority.Never), prefs.Preferences.SelectedCharacterIndex);
+                var normalized = (HumanoidCharacterProfile) prefs.Preferences.SelectedCharacter!;
+                Assert.That(normalized.Species, Is.EqualTo(SharedHumanoidAppearanceSystem.DefaultSpecies));
+                Assert.That(normalized.Sex, Is.Not.EqualTo(Sex.Unsexed));
             }
             Press(screen.CharacterPreview.CharacterSetupButton);
         });
@@ -747,7 +755,9 @@ public sealed partial class PveStagingTest
                 Assert.That(Choice("Снайпер").VisibleInTree, Is.False);
                 Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Боевой инженер"));
                 Press(Controls(tabs).OfType<Button>().Single(b => b.Text == "Случайный персонаж"));
-                Assert.That(tabs.Profile!.Training, Is.EqualTo(new PveTraining(PveClass.Engineer)));
+                Assert.That(tabs.Profile!.Species, Is.EqualTo(SharedHumanoidAppearanceSystem.DefaultSpecies));
+                Assert.That(tabs.Profile.Sex, Is.Not.EqualTo(Sex.Unsexed));
+                Assert.That(tabs.Profile.Training, Is.EqualTo(new PveTraining(PveClass.Engineer)));
                 Assert.That(tabs.Profile!.JobPriorities.GetValueOrDefault(Rifleman), Is.EqualTo(JobPriority.Never));
                 Press(save);
                 Assert.That(save.Disabled, Is.True);
