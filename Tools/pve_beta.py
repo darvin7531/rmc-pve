@@ -97,7 +97,7 @@ if __name__ == '__main__':
         settings = json.loads(runtime.read_text(encoding='utf-8-sig'))
         options = settings['runtimeOptions']['configProperties']
         assert options['System.GC.Server'] is True
-        options['System.GC.Gen0MaxBudget'] = 16 * 1024 * 1024
+        options['System.GC.Gen0MaxBudget'] = 12 * 1024 * 1024
         runtime.write_text(json.dumps(settings, indent=2) + '\n')
         (folder / 'server_config.toml').write_text(configure())
         shutil.copy('PVE_BETA.md', folder)

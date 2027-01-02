@@ -6,10 +6,13 @@ namespace Content.Server._RMCPvE;
 
 public sealed partial class PveRaidSystem
 {
-    // One synchronous map/ship operation per tick, shared by terminals and console commands.
+    // Leave a simulation tick between queued map loads so combat can catch up.
     private sealed record Flight(EntityUid Pilot, EntityUid Map, PveService Service, EntityUid? Terminal);
     private readonly List<Flight> _flights = new();
     private GameTick? _lastFlight;
+
+    private bool CanDispatch(PveService service) => _lastFlight is not { } last ||
+        (_timing.CurTick != last && (service != PveService.Launch || _timing.CurTick != last + 1));
 
     internal bool RequestFlight(EntityUid pilot, PveService service, EntityUid? terminal = null)
     {
@@ -18,7 +21,7 @@ public sealed partial class PveRaidSystem
             return false;
 
         var flight = new Flight(pilot, map, service, terminal);
-        if (_flights.Count == 0 && _lastFlight != _timing.CurTick)
+        if (_flights.Count == 0 && CanDispatch(service))
             return Fly(flight);
 
         if (!Fly(flight, checkOnly: true))
@@ -30,7 +33,7 @@ public sealed partial class PveRaidSystem
 
     private void ProcessFlight()
     {
-        if (_flights.Count == 0 || _lastFlight == _timing.CurTick)
+        if (_flights.Count == 0 || !CanDispatch(_flights[0].Service))
             return;
 
         var flight = _flights[0];
