@@ -96,9 +96,12 @@ public sealed partial class PathfindingSystem
             var pathfinding = new Entity<GridPathfindingComponent>(uid, comp);
             // Only slice unfinished colonies. Live grids still process door and terrain changes normally.
             TryComp(uid, out Content.Server._RMCPvE.PveRaidMapComponent? raid);
+            // CloseRoster already stopped every patrol. Removing walls must not rebuild the departing map.
+            if (raid is { Closed: true })
+                continue;
             if (raid is { Placement: >= 0 })
             {
-                if (raid.Closed || !raid.PreparingNavigation || loadingBudget == 0)
+                if (!raid.PreparingNavigation || loadingBudget == 0)
                     continue;
                 if (comp.DirtyChunks.Count == 0)
                     raid.PreparingNavigation = false;
@@ -636,8 +639,7 @@ public sealed partial class PathfindingSystem
                         (Vector2) (poly.TopRight + Vector2i.One) / SubStep + polyOffset);
                     var polyData = points[poly.Left * SubStep + poly.Bottom];
 
-                    var neighbors = new HashSet<PathPoly>();
-                    tilePoly.Add(new PathPoly(grid, chunk.Origin, GetIndex(x, y), box, polyData, neighbors));
+                    tilePoly.Add(new PathPoly(grid, chunk.Origin, GetIndex(x, y), box, polyData));
                 }
             }
         }
@@ -766,7 +768,8 @@ public sealed partial class PathfindingSystem
                     {
                         for (var iy = -1; iy <= 1; iy++)
                         {
-                            if (ix != 0 && iy != 0)
+                            // Same-tile pairs were linked above; a polygon must not be its own neighbor.
+                            if (Math.Abs(ix) + Math.Abs(iy) != 1)
                                 continue;
 
                             var neighborX = x + ix;
@@ -841,7 +844,11 @@ public sealed partial class PathfindingSystem
     {
         DebugTools.Assert((polyA.Data.Flags & PathfindingBreadcrumbFlag.Invalid) == 0x0);
         DebugTools.Assert((polyB.Data.Flags & PathfindingBreadcrumbFlag.Invalid) == 0x0);
-        polyA.Neighbors.Add(polyB);
-        polyB.Neighbors.Add(polyA);
+        if (polyA == polyB)
+            return;
+        if (!polyA.Neighbors.Contains(polyB))
+            polyA.Neighbors.Add(polyB);
+        if (!polyB.Neighbors.Contains(polyA))
+            polyB.Neighbors.Add(polyA);
     }
 }

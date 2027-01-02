@@ -21,16 +21,16 @@ public sealed class PathPoly : IEquatable<PathPoly>
     public PathfindingData Data;
 
     [ViewVariables]
-    public readonly HashSet<PathPoly> Neighbors;
+    // The usual four adjacent tiles fit in one list allocation.
+    public readonly List<PathPoly> Neighbors = new();
 
-    public PathPoly(EntityUid graphUid, Vector2i chunkOrigin, byte tileIndex, Box2 vertices, PathfindingData data, HashSet<PathPoly> neighbors)
+    public PathPoly(EntityUid graphUid, Vector2i chunkOrigin, byte tileIndex, Box2 vertices, PathfindingData data)
     {
         GraphUid = graphUid;
         ChunkOrigin = chunkOrigin;
         TileIndex = tileIndex;
         Box = vertices;
         Data = data;
-        Neighbors = neighbors;
     }
 
     public bool IsValid()

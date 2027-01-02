@@ -2181,8 +2181,9 @@ public sealed partial class PveStagingTest
                         var right = navigation.GetPoly(new EntityCoordinates(sector, 8.5f, 10.5f));
                         Assert.That(left, Is.Not.Null);
                         Assert.That(right, Is.Not.Null);
-                        Assert.That(left!.Neighbors, Does.Contain(right), "Landing route crosses a navigation chunk boundary");
-                        Assert.That(right!.Neighbors, Does.Contain(left));
+                        Assert.That(left!.Neighbors.Count(node => node == right), Is.EqualTo(1), "Landing route crosses a navigation chunk boundary");
+                        Assert.That(right!.Neighbors.Count(node => node == left), Is.EqualTo(1));
+                        Assert.That(left.Neighbors, Does.Not.Contain(left));
                     }
                     Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(18));
                     foreach (var (caste, squadCount, soloCount) in new[]
