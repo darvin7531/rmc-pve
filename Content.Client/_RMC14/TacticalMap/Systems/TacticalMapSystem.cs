@@ -41,7 +41,14 @@ public sealed partial class TacticalMapSystem : SharedTacticalMapSystem
         SubscribeLocalEvent<TacticalMapSnapshotComponent, AfterAutoHandleStateEvent>(OnBlipsChanged);
         SubscribeLocalEvent<TacticalMapObjectivesComponent, AfterAutoHandleStateEvent>(OnChanged);
         SubscribeLocalEvent<TacticalMapUserComponent, AfterAutoHandleStateEvent>(OnUserState);
+        SubscribeLocalEvent<TacticalMapUserComponent, ComponentShutdown>(OnUserShutdown);
         SubscribeLocalEvent<TacticalMapComputerComponent, AfterAutoHandleStateEvent>(OnChanged);
+    }
+
+    private void OnUserShutdown(Entity<TacticalMapUserComponent> ent, ref ComponentShutdown args)
+    {
+        if (_userHashes.Remove(ent))
+            Revision++;
     }
 
     // user state also carries self position every move, only do a full rebuild when channels change
@@ -114,6 +121,8 @@ public sealed partial class TacticalMapSystem : SharedTacticalMapSystem
     private void OnMapShutdown(Entity<TacticalMapComponent> ent, ref ComponentShutdown args)
     {
         Revision++;
+        // Closed controls no longer receive BaseMapChanged, but the texture cache is shared.
+        Controls.TacticalMapControl.ReleaseBaseMap(ent);
         BaseMapChanged?.Invoke(ent, true);
     }
 

@@ -53,9 +53,10 @@ public sealed partial class StatusIconSystem : SharedStatusIconSystem
             _overlay.AddOverlay(new StatusIconOverlay());
     }
 
-    public List<StatusIconData> GetStatusIcons(EntityUid uid, MetaDataComponent? meta = null)
+    public List<StatusIconData> GetStatusIcons(EntityUid uid, MetaDataComponent? meta = null, List<StatusIconData>? buffer = null)
     {
-        var list = new List<StatusIconData>();
+        var list = buffer ?? new List<StatusIconData>();
+        list.Clear();
         if (!Resolve(uid, ref meta))
             return list;
 

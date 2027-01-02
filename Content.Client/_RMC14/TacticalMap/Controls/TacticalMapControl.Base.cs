@@ -80,23 +80,18 @@ public sealed partial class TacticalMapControl
     {
         base.ExitedTree();
         _tacticalMapSystem.BaseMapChanged -= OnBaseMapChanged;
+        ClearBase();
         ClearHeatTexture();
     }
 
     private void OnBaseMapChanged(EntityUid map, bool removed)
     {
-        if (removed)
-        {
-            if (BaseCache.Remove(map, out var cached))
-                DisposeCache(cached);
-
-            if (_map == map)
-                ClearBase();
-
+        if (_map != map)
             return;
-        }
 
-        if (_map == map)
+        if (removed)
+            ClearBase();
+        else
             RefreshBaseMap();
     }
 
@@ -140,10 +135,13 @@ public sealed partial class TacticalMapControl
         }
 
         foreach (var uid in stale)
-        {
-            if (BaseCache.Remove(uid, out var cached))
-                DisposeCache(cached);
-        }
+            ReleaseBaseMap(uid);
+    }
+
+    internal static void ReleaseBaseMap(EntityUid map)
+    {
+        if (BaseCache.Remove(map, out var cached))
+            DisposeCache(cached);
     }
 
     private static void DisposeCache(BaseMapCache cache)

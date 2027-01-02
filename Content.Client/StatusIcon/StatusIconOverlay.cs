@@ -19,6 +19,7 @@ public sealed partial class StatusIconOverlay : Overlay
     [Dependency] private IPrototypeManager _prototype = default!;
     [Dependency] private IGameTiming _timing = default!;
 
+    private readonly List<StatusIconData> _icons = new();
     private readonly SpriteSystem _sprite;
     private readonly TransformSystem _transform;
     private readonly StatusIconSystem _statusIcon;
@@ -59,7 +60,7 @@ public sealed partial class StatusIconOverlay : Overlay
             if (!bounds.Translated(worldPos).Intersects(args.WorldAABB))
                 continue;
 
-            var icons = _statusIcon.GetStatusIcons(uid, meta);
+            var icons = _statusIcon.GetStatusIcons(uid, meta, _icons);
             if (icons.Count == 0)
                 continue;
 
