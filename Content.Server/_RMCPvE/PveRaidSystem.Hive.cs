@@ -249,8 +249,6 @@ public sealed partial class PveRaidSystem
             hunter.Aiming = false;
             hunter.Maneuvering = false;
             hunter.Screening = false;
-            if (raid.Contact != null)
-                hunter.PatrolUntil = now + TimeSpan.FromSeconds(5);
             var target = PickPrey(root, raid, mob, hunter, here, out var distance);
             if (TryComp(mob, out NPCSteeringComponent? steering) && steering.Status == SteeringStatus.NoPath)
                 _steering.Unregister(mob, steering);
@@ -360,6 +358,8 @@ public sealed partial class PveRaidSystem
             if (raid.Contact is { } report && hunter.InTerritory(report.Position) &&
                 Vector2.DistanceSquared(here, report.Position) <= 26 * 26)
             {
+                // Only responders linger after losing contact, not every patrol on the map.
+                hunter.PatrolUntil = now + TimeSpan.FromSeconds(5);
                 _steering.Register(mob, report).Range = 1.2f;
                 continue;
             }

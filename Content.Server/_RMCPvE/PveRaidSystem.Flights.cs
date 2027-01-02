@@ -48,15 +48,16 @@ public sealed partial class PveRaidSystem
                 !_interaction.InRangeUnobstructed(pilot, panel)))
             return false;
 
-        if (!checkOnly)
-            _lastFlight = _timing.CurTick;
-        return flight.Service switch
+        var accepted = flight.Service switch
         {
             PveService.Launch => TryDeploy(pilot, out _, checkOnly),
             PveService.Call => TryCall(pilot, checkOnly),
             PveService.Return => TryReturn(pilot, checkOnly),
             _ => false,
         };
+        if (accepted && !checkOnly)
+            _lastFlight = _timing.CurTick;
+        return accepted;
     }
 
     private void CancelLaunch(EntityUid leader)
