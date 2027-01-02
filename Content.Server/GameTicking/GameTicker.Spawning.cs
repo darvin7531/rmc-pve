@@ -94,6 +94,12 @@ namespace Content.Server.GameTicking
             }
 
             var spawnableStations = GetSpawnableStations();
+            // Assign the only Waypoint job without changing saved character preferences.
+            if (IsWaypoint)
+            {
+                foreach (var player in readyPlayers)
+                    profiles[player.UserId] = profiles[player.UserId].WithJobPriorities([new(FallbackOverflowJob, JobPriority.High)]);
+            }
             var assignedJobs = _stationJobs.AssignJobs(profiles, spawnableStations);
 
             _stationJobs.AssignOverflowJobs(ref assignedJobs, playerNetIds, profiles, spawnableStations);
@@ -187,7 +193,14 @@ namespace Content.Server.GameTicking
             }
 
             string speciesId;
-            if (_randomizeCharacters)
+            if (_cfg.GetCVar(CCVars.ICHumansOnly))
+            {
+                if (_randomizeCharacters)
+                    character = HumanoidCharacterProfile.RandomWithSpecies();
+                else if (character.Species != SharedHumanoidAppearanceSystem.DefaultSpecies)
+                    character = character.WithSpecies(SharedHumanoidAppearanceSystem.DefaultSpecies);
+            }
+            else if (_randomizeCharacters)
             {
                 var weightId = _cfg.GetCVar(CCVars.ICRandomSpeciesWeights);
 
@@ -276,7 +289,9 @@ namespace Content.Server.GameTicking
 
             _mind.TransferTo(newMind, mob);
 
-            _roles.MindAddJobRole(newMind, silent: silent, jobPrototype: jobId);
+            // The Waypoint overflow job is a spawn slot, not the mercenary's chosen class.
+            var mercenary = CurrentPreset?.ID == "RMCPvE" && jobId == FallbackOverflowJob.Id;
+            _roles.MindAddJobRole(newMind, silent: silent || mercenary, jobPrototype: jobId);
             var jobName = _jobs.MindTryGetJobName(newMind);
             _admin.UpdatePlayerList(player);
 
@@ -335,6 +350,7 @@ namespace Content.Server.GameTicking
             if (!silent && TryComp(station, out MetaDataComponent? metaData))
             {
                 _chatManager.DispatchServerMessage(player,
+                    mercenary ? Loc.GetString("rmc-pve-welcome-chat", ("role", character.Training.Validated().Name)) :
                     Loc.GetString("job-greet-station-name", ("stationName", metaData.EntityName)));
             }
 

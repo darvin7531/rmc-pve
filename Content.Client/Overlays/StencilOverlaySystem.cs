@@ -26,6 +26,7 @@ public sealed partial class StencilOverlaySystem : EntitySystem
     public override void Shutdown()
     {
         base.Shutdown();
-        _overlay.RemoveOverlay<StencilOverlay>();
+        if (_overlay.TryGetOverlay<StencilOverlay>(out var stencil) && _overlay.RemoveOverlay(stencil))
+            stencil.Dispose();
     }
 }

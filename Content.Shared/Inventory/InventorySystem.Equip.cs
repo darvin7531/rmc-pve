@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Content.Shared._RMC14.Admin.AdminGhost;
 using Content.Shared._RMC14.Hands;
+using Content.Shared._RMCPvE;
 using Content.Shared.Armor;
 using Content.Shared.Clothing.Components;
 using Content.Shared.DoAfter;
@@ -231,6 +232,11 @@ public abstract partial class InventorySystem
             HasComp<HandsComponent>(actor);
     }
 
+    private string? RequiredSlot(EntityUid wearer, SlotDefinition slot) =>
+        slot.Name == "belt" && slot.DependsOn == "jumpsuit" && HasComp<PveClassComponent>(wearer)
+            ? null
+            : slot.DependsOn;
+
     public bool CanEquip(EntityUid uid, EntityUid itemUid, string slot, [NotNullWhen(false)] out string? reason,
         SlotDefinition? slotDefinition = null, InventoryComponent? inventory = null,
         ClothingComponent? clothing = null, ItemComponent? item = null, bool doRangeCheck = true) =>
@@ -252,9 +258,9 @@ public abstract partial class InventorySystem
             return true;
 
         DebugTools.Assert(slotDefinition.Name == slot);
-        if (slotDefinition.DependsOn != null)
+        if (RequiredSlot(target, slotDefinition) is { } requiredSlot)
         {
-            if (!TryGetSlotEntity(target, slotDefinition.DependsOn, out EntityUid? slotEntity, inventory))
+            if (!TryGetSlotEntity(target, requiredSlot, out EntityUid? slotEntity, inventory))
                 return false;
 
             if (slotDefinition.DependsOnComponents is { } componentRegistry)
@@ -469,7 +475,7 @@ public abstract partial class InventorySystem
 
         foreach (var slotDef in inventory.Slots)
         {
-            if (slotDef != slotDefinition && slotDef.DependsOn == slotDefinition.Name)
+            if (slotDef != slotDefinition && RequiredSlot(target, slotDef) == slotDefinition.Name)
             {
                 //this recursive call might be risky
                 TryUnequip(actor, target, slotDef.Name, out _, ref itemsDropped, true, true, predicted, inventory, reparent: reparent);

@@ -1,6 +1,9 @@
 using System.Numerics;
 using Content.Shared._RMC14.ParaDrop;
 using Content.Shared._RMC14.Sprite;
+using Content.Shared._RMCPvE;
+using Content.Client._RMCPvE;
+using Robust.Client.Player;
 using Robust.Client.Animations;
 using Robust.Client.ComponentTrees;
 using Robust.Client.GameObjects;
@@ -15,6 +18,9 @@ public sealed partial class ParaDropSystem : SharedParaDropSystem
 {
     [Dependency] private AnimationPlayerSystem _animPlayer = default!;
     [Dependency] private IEyeManager _eye = default!;
+    [Dependency] private IPlayerManager _players = default!;
+    [Dependency] private IOverlayManager _overlays = default!;
+    private PveDepartureOverlay? _departure;
     [Dependency] private SpriteSystem _sprite = default!;
     [Dependency] private SpriteTreeSystem _spriteTree = default!;
     [Dependency] private TransformSystem _transform = default!;
@@ -37,6 +43,10 @@ public sealed partial class ParaDropSystem : SharedParaDropSystem
 
     private void OnSkyFallingState(Entity<SkyFallingComponent> ent, ref AfterAutoHandleStateEvent args)
     {
+        // The Waypoint cabin is stationary. Skip the free-fall animation for everyone on deck.
+        if (HasComp<PveHubMapComponent>(Transform(ent).MapUid))
+            return;
+
         if (ent.Comp.OriginalScale != null || ent.Comp.RemainingTime <= 0 ||
             !TryComp<SpriteComponent>(ent, out var sprite) ||
             TerminatingOrDeleted(ent))
@@ -218,9 +228,32 @@ public sealed partial class ParaDropSystem : SharedParaDropSystem
         }
     }
 
+    public override void Shutdown()
+    {
+        if (_departure != null)
+            _overlays.RemoveOverlay<PveDepartureOverlay>();
+        base.Shutdown();
+    }
+
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
+
+        var local = _players.LocalEntity;
+        var departing = local is { } marine && HasComp<SkyFallingComponent>(marine) &&
+            HasComp<PveHubMapComponent>(Transform(marine).MapUid);
+        if (_departure != null && (_departure.Marine != local || !departing && _departure.Opacity <= frameTime * 2f))
+        {
+            _overlays.RemoveOverlay<PveDepartureOverlay>();
+            _departure = null;
+        }
+        if (departing && _departure == null)
+        {
+            _departure = new PveDepartureOverlay(local!.Value);
+            _overlays.AddOverlay(_departure);
+        }
+        if (_departure != null)
+            _departure.Opacity = Math.Min(1f, _departure.Opacity + frameTime * (departing ? 4f : -2f));
 
         _pendingFallAnimations.Clear();
         var query = EntityQueryEnumerator<ParaDroppingComponent, ParaDroppableComponent, TransformComponent>();

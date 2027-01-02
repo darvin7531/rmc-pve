@@ -1,16 +1,16 @@
 
-verb-trigger-timer-set = {$time} Seconds
-verb-trigger-timer-set-current = {$time} Seconds (current)
-verb-trigger-timer-cycle = Cycle Time Delay
+verb-trigger-timer-set = {$time} с
+verb-trigger-timer-set-current = {$time} с (выбрано)
+verb-trigger-timer-cycle = Изменить задержку
 
-examine-trigger-timer = The timer is set to {$time} seconds.
+examine-trigger-timer = Таймер установлен на {$time} с.
 
-popup-trigger-timer-set = Timer set to {$time} seconds.
+popup-trigger-timer-set = Таймер установлен на {$time} с.
 
-verb-start-detonation = Start detonation
+verb-start-detonation = Начать отсчёт до взрыва
 
-verb-toggle-start-on-stick = Toggle auto-activation
-popup-start-on-stick-off = The device will no longer activate automatically when planted
-popup-start-on-stick-on = The device will now activate automatically when planted
+verb-toggle-start-on-stick = Переключить автоактивацию
+popup-start-on-stick-off = Теперь устройство не будет включаться автоматически при установке.
+popup-start-on-stick-on = Теперь устройство будет включаться автоматически при установке.
 
-trigger-activated = You activate {THE($device)}.
+trigger-activated = Вы активируете {RU-THE($device)}.

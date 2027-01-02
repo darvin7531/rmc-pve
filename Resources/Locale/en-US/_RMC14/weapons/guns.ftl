@@ -1,78 +1,78 @@
-cm-gun-unskilled = You don't seem to know how to use {THE($gun)}
-cm-gun-no-ammo-message = You don't have any ammo left!
-cm-gun-use-delay = You need to wait {$seconds} seconds before shooting again!
-cm-gun-pump-examine = [bold]Press your [color=cyan]unique action[/color] keybind (Spacebar by default) to pump before shooting.[/bold]
-cm-gun-pump-first-with = You need to pump the gun with {$key} first!
-cm-gun-pump-first = You need to pump the gun first!
+cm-gun-unskilled = Похоже, вы не умеете обращаться с {RU-THE($gun)}.
+cm-gun-no-ammo-message = Боеприпасы закончились!
+cm-gun-use-delay = До следующего выстрела осталось {$seconds} с!
+cm-gun-pump-examine = [bold]Перед выстрелом передёрните цевьё клавишей [color=cyan]«Уникальное действие»[/color] (по умолчанию пробел).[/bold]
+cm-gun-pump-first-with = Сначала передёрните цевьё клавишей {$key}!
+cm-gun-pump-first = Сначала передёрните цевьё!
 
-rmc-breech-loaded-open-shoot-attempt = You need to close the breech first!
-rmc-breech-loaded-not-ready-to-shoot = You need to open and close the breech first!
-rmc-breech-loaded-closed-load-attempt = You need to open the breech first!
-rmc-breech-loaded-closed-extract-attempt = You need to open the breech first!
-rmc-breech-loaded-toggle-attempt-cooldown = You must wait before {$action} the chamber again!
-rmc-breech-loaded-open = opening
-rmc-breech-loaded-close = closing
+rmc-breech-loaded-open-shoot-attempt = Сначала закройте затвор!
+rmc-breech-loaded-not-ready-to-shoot = Сначала откройте и закройте затвор!
+rmc-breech-loaded-closed-load-attempt = Сначала откройте затвор!
+rmc-breech-loaded-closed-extract-attempt = Сначала откройте затвор!
+rmc-breech-loaded-toggle-attempt-cooldown = Подождите немного, прежде чем снова {$action} затвор!
+rmc-breech-loaded-open = открыть
+rmc-breech-loaded-close = закрыть
 
-rmc-wield-use-delay = You need to wait {$seconds} seconds before wielding {THE($wieldable)}!
-rmc-shoot-use-delay = You need to wait {$seconds} seconds before shooting {THE($wieldable)}!
+rmc-wield-use-delay = Подождите {$seconds} с, прежде чем взять {RU-THE($wieldable)} обеими руками!
+rmc-shoot-use-delay = Подождите {$seconds} с, прежде чем стрелять из {RU-THE($wieldable)}!
 
-rmc-shoot-harness-required = Harness required
-rmc-wear-smart-gun-required = You must have your smart gun equipped to wear these.
-rmc-gun-arc-blocked = You cannot fire outside of the weapon's firing arc.
+rmc-shoot-harness-required = Нужна подвесная система
+rmc-wear-smart-gun-required = Сначала экипируйте смартган.
+rmc-gun-arc-blocked = Цель вне сектора обстрела.
 
-rmc-shoot-id-lock-unauthorized = Trigger locked. Unauthorized user.
-rmc-id-lock-unauthorized = Action denied. Unauthorized user.
-rmc-id-lock-authorization = You pick up the {$gun}, registering yourself as its owner.
-rmc-id-lock-authorization-combat = The {$gun} beeps, registering yourself as its owner.
-rmc-id-lock-toggle-lock = You {$action} the id lock on the {$gun}.
+rmc-shoot-id-lock-unauthorized = Спуск заблокирован. Нет доступа.
+rmc-id-lock-unauthorized = Действие запрещено. Нет доступа.
+rmc-id-lock-authorization = Вы поднимаете {$gun} и регистрируетесь как владелец.
+rmc-id-lock-authorization-combat = {$gun} издаёт звуковой сигнал. Теперь вы зарегистрированы как владелец.
+rmc-id-lock-toggle-lock = Вы {$action} блокировку по ID на {$gun}.
 
 rmc-id-lock-color-unauthorized = red
 rmc-id-lock-color-authorized = chartreuse
-rmc-id-lock-toggle-on = lock
-rmc-id-lock-toggle-off = unlock
+rmc-id-lock-toggle-on = включаете
+rmc-id-lock-toggle-off = отключаете
 
-rmc-iff-toggle = You {$action} the IFF on the {$gun}.
-rmc-iff-toggle-off = disable
-rmc-iff-toggle-on = enable
+rmc-iff-toggle = Вы {$action} систему «свой-чужой» (IFF) на {$gun}.
+rmc-iff-toggle-off = отключаете
+rmc-iff-toggle-on = включаете
 
-rmc-revolver-spin = You spin the cylinder.
+rmc-revolver-spin = Вы раскручиваете барабан.
 
-rmc-examine-text-weapon-accuracy = The current accuracy multiplier is [color={$colour}]{TOSTRING($accuracy, "F2")}[/color].
+rmc-examine-text-weapon-accuracy = Множитель точности: [color={$colour}]{TOSTRING($accuracy, "F2")}[/color].
 
-rmc-examine-text-scatter-max = Current maximum scatter is [color={$colour}]{TOSTRING($scatter, "F1")}[/color] degrees.
-rmc-examine-text-scatter-min = Current minimum scatter is [color={$colour}]{TOSTRING($scatter, "F1")}[/color] degrees.
-rmc-examine-text-shots-to-max-scatter = It takes [color={$colour}]{$shots}[/color] shots to reach maximum scatter.
-rmc-examine-text-iff = [color=cyan]This gun will ignore and shoot past friendlies![/color]
-rmc-examine-text-id-lock-no-user = [color=chartreuse]It's unregistered. Pick it up to register yourself as its owner.[/color]
-rmc-examine-text-id-lock = [color=chartreuse]It is registered to [/color][color={$color}]{$name}[/color][color=chartreuse].[/color]
-rmc-examine-text-id-lock-unlocked = [color=chartreuse]It is registered to [/color][color={$color}]{$name}[/color][color=chartreuse], but has its fire restrictions unlocked.[/color]
-rmc-examine-text-execute = [color=red]This gun can be used to execute people with the right skill![/color]
+rmc-examine-text-scatter-max = Максимальный разброс: [color={$colour}]{TOSTRING($scatter, "F1")}[/color]°.
+rmc-examine-text-scatter-min = Минимальный разброс: [color={$colour}]{TOSTRING($scatter, "F1")}[/color]°.
+rmc-examine-text-shots-to-max-scatter = Выстрелов до максимального разброса: [color={$colour}]{$shots}[/color].
+rmc-examine-text-iff = [color=cyan]Выстрелы из этого оружия проходят сквозь союзников, не задевая их![/color]
+rmc-examine-text-id-lock-no-user = [color=chartreuse]Оружие не зарегистрировано. Поднимите его, чтобы стать владельцем.[/color]
+rmc-examine-text-id-lock = [color=chartreuse]Владелец: [/color][color={$color}]{$name}[/color][color=chartreuse].[/color]
+rmc-examine-text-id-lock-unlocked = [color=chartreuse]Владелец: [/color][color={$color}]{$name}[/color][color=chartreuse]. Стрелять может кто угодно.[/color]
+rmc-examine-text-execute = [color=red]При наличии нужного навыка этим оружием можно казнить людей![/color]
 
-rmc-gun-rack-examine = [bold]Press your [color=cyan]unique action[/color] keybind (Spacebar by default) to rack before shooting.[/bold]
-rmc-gun-rack-first-with = You need to rack the gun with {$key} first!
-rmc-gun-rack-first = You need to rack the gun first!
+rmc-gun-rack-examine = [bold]Перед выстрелом передёрните затвор клавишей [color=cyan]«Уникальное действие»[/color] (по умолчанию пробел).[/bold]
+rmc-gun-rack-first-with = Сначала передёрните затвор клавишей {$key}!
+rmc-gun-rack-first = Сначала передёрните затвор!
 
-rmc-assisted-reload-fail-angle = You must be standing behind {$target} in order to reload {POSS-ADJ($target)} weapon!
-rmc-assisted-reload-fail-full = {CAPITALIZE(POSS-ADJ($target))} {$weapon} is already loaded.
-rmc-assisted-reload-fail-mismatch = The {$ammo} can't be loaded into a {$weapon}!
-rmc-assisted-reload-start-user = You begin reloading {$target}'s {$weapon}! Hold still...
-rmc-assisted-reload-start-target = {$reloader} begins reloading your {$weapon} with the {$ammo}! Hold still...
+rmc-assisted-reload-fail-angle = Встаньте позади {$target}, чтобы перезарядить {RU-POSS-ADJ($target)} оружие!
+rmc-assisted-reload-fail-full = {CAPITALIZE(RU-POSS-ADJ($target))} оружие ({$weapon}) уже заряжено.
+rmc-assisted-reload-fail-mismatch = Боеприпасы {$ammo} не подходят для {$weapon}!
+rmc-assisted-reload-start-user = Вы помогаете {$target} перезарядить {$weapon}. Не двигайтесь...
+rmc-assisted-reload-start-target = {$reloader} начинает перезаряжать ваше оружие ({$weapon}). Боеприпасы: {$ammo}. Не двигайтесь...
 
-rmc-gun-stacks-hit-single = Bullseye!
-rmc-gun-stacks-hit-multiple = Bullseye! {$hits} hits in a row!
-rmc-gun-stacks-reset = The {$weapon} beeps as it loses its targeting data, and returns to normal firing procedures.
+rmc-gun-stacks-hit-single = В яблочко!
+rmc-gun-stacks-hit-multiple = В яблочко! Попаданий подряд: {$hits}!
+rmc-gun-stacks-reset = {$weapon} издаёт звуковой сигнал. Данные о цели потеряны, восстановлен обычный режим стрельбы.
 
-rmc-gun-shoot-air-self = YOU FIRE YOUR { CAPITALIZE($weapon) } INTO THE AIR!
-rmc-gun-shoot-air-other = { CAPITALIZE(THE($user)) } FIRES { CAPITALIZE(THE($weapon)) } INTO THE AIR!
-rmc-gun-shoot-air-blocked = The roof above you is too dense.
-rmc-gun-shoot-air-examine = [bold]Press your [color=cyan]unique action[/color] keybind (Spacebar by default){$harm ->
-    [true] {" while in harm mode"}
+rmc-gun-shoot-air-self = ВЫ СТРЕЛЯЕТЕ ИЗ { CAPITALIZE($weapon) } В ВОЗДУХ!
+rmc-gun-shoot-air-other = { CAPITALIZE(RU-THE($user)) } СТРЕЛЯЕТ ИЗ { CAPITALIZE(RU-THE($weapon)) } В ВОЗДУХ!
+rmc-gun-shoot-air-blocked = Крыша над вами слишком прочная.
+rmc-gun-shoot-air-examine = [bold]Нажмите клавишу [color=cyan]«Уникальное действие»[/color] (по умолчанию пробел){$harm ->
+    [true] {" в боевом режиме"}
     *[false] {""}
-    } to fire into the air.[/bold]
+    } для выстрела в воздух.[/bold]
 
-rmc-flare-gun-examine = The last signal flare fired has the designation: [color=#ad3b98][bold]{$id}[/bold][/color]
+rmc-flare-gun-examine = Метка последней выпущенной сигнальной ракеты: [color=#ad3b98][bold]{$id}[/bold][/color]
 
-expendable-light-starshell-ash-empty-name = extinguished star shell ash
-expendable-light-starshell-ash-empty-desc = Burnt out remains of a star shell
-rmc-heavy-revolver-buildup = We struggle to remain on our feet!
-rmc-heavy-revolver-knockdown = The massive impact knocks us off balance!
+expendable-light-starshell-ash-empty-name = пепел осветительного снаряда
+expendable-light-starshell-ash-empty-desc = Всё, что осталось от сгоревшего осветительного снаряда.
+rmc-heavy-revolver-buildup = Мы едва держимся на ногах!
+rmc-heavy-revolver-knockdown = От мощного удара мы теряем равновесие!

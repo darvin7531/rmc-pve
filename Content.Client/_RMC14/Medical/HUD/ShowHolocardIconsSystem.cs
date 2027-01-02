@@ -29,46 +29,34 @@ public sealed partial class ShowHolocardIconsSystem : EquipmentHudSystem<Holocar
         if (!IsActive)
             return;
 
-        var holocardIcons = GetIcons(entity);
-
-        args.StatusIcons.AddRange(holocardIcons);
+        if (TryGetHolocardData(entity.Comp.HolocardStatus, out var data) && data.HolocardIcon is { } icon)
+            args.StatusIcons.Add(_prototypes.Index(icon));
     }
 
-    public IReadOnlyList<StatusIconData> GetIcons(Entity<HolocardStateComponent> entity)
-    {
-        var icons = new List<StatusIconData>();
-        if (TryGetHolocardData(entity.Comp.HolocardStatus, out var holocardData) && holocardData.HolocardIcon != null)
-        {
-            var holocardIconPrototype = _prototypes.Index(holocardData.HolocardIcon.Value);
-            icons.Add(holocardIconPrototype);
-        }
-        return icons;
-    }
-
-    public bool TryGetHolocardData(HolocardStatus holocardStatus, out HolocardData data)
+    private static bool TryGetHolocardData(HolocardStatus holocardStatus, out HolocardData data)
     {
         data = new HolocardData();
         switch (holocardStatus)
         {
             case HolocardStatus.None:
                 data.HolocardIcon = null;
-                data.Description = Loc.GetString("hc-none-description");
+                data.Description = "hc-none-description";
                 break;
             case HolocardStatus.Urgent:
                 data.HolocardIcon = Urgent;
-                data.Description = Loc.GetString("hc-urgent-description");
+                data.Description = "hc-urgent-description";
                 break;
             case HolocardStatus.Emergency:
                 data.HolocardIcon = Emergency;
-                data.Description = Loc.GetString("hc-emergency-description");
+                data.Description = "hc-emergency-description";
                 break;
             case HolocardStatus.Xeno:
                 data.HolocardIcon = Xeno;
-                data.Description = Loc.GetString("hc-xeno-description");
+                data.Description = "hc-xeno-description";
                 break;
             case HolocardStatus.Permadead:
                 data.HolocardIcon = Permadead;
-                data.Description = Loc.GetString("hc-permadead-description");
+                data.Description = "hc-permadead-description";
                 break;
             default:
                 data = default;
@@ -143,7 +131,7 @@ public sealed partial class ShowHolocardIconsSystem : EquipmentHudSystem<Holocar
         description = null;
         if (TryGetHolocardData(entity.Comp.HolocardStatus, out var holocardData))
         {
-            description = holocardData.Description;
+            description = Loc.GetString(holocardData.Description);
             return true;
         }
         return false;

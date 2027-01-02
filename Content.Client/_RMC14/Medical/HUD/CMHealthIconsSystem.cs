@@ -22,13 +22,12 @@ public sealed partial class CMHealthIconsSystem : EntitySystem
         return _prototype.Index<HealthIconPrototype>(BaseDeadIcon);
     }
 
-    public IReadOnlyList<StatusIconData> GetIcons(Entity<DamageableComponent> damageable)
+    public StatusIconData? GetIcon(Entity<DamageableComponent> damageable)
     {
-        var icons = new List<StatusIconData>();
         var icon = RMCHealthIconTypes.Healthy;
 
         if (!TryComp<RMCHealthIconsComponent>(damageable, out var iconsComp))
-            return icons;
+            return null;
 
         if (_mobState.IsDead(damageable))
         {
@@ -45,9 +44,6 @@ public sealed partial class CMHealthIconsSystem : EntitySystem
                 icon = RMCHealthIconTypes.DeadAlmost;
         }
 
-        if (iconsComp.Icons.TryGetValue(icon, out var iconToUse))
-            icons.Add(_prototype.Index(iconToUse));
-
-        return icons;
+        return iconsComp.Icons.TryGetValue(icon, out var iconToUse) ? _prototype.Index(iconToUse) : null;
     }
 }

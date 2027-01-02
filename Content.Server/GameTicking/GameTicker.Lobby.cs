@@ -40,6 +40,8 @@ namespace Content.Server.GameTicking
             RaiseNetworkEvent(GetInfoMsg(), Filter.Empty().AddPlayers(_playerManager.NetworkedSessions));
         }
 
+        private bool IsWaypoint => (CurrentPreset ?? Preset)?.ID == "RMCPvE";
+
         private string GetInfoText()
         {
             var preset = CurrentPreset ?? Preset;
@@ -48,8 +50,8 @@ namespace Content.Server.GameTicking
                 return string.Empty;
             }
 
-            if (preset.ID == "RMCPvE")
-                return Loc.GetString(preset.ModeTitle) + "\n" + Loc.GetString(preset.Description);
+            if (IsWaypoint)
+                return Loc.GetString(preset.Description);
 
             var playerCount = $"{_playerManager.PlayerCount}";
             var readyCount = _playerGameStatuses.Values.Count(x => x == PlayerGameStatus.ReadyToPlay);
@@ -113,7 +115,7 @@ namespace Content.Server.GameTicking
 
         private TickerLobbyInfoEvent GetInfoMsg()
         {
-            return new (GetInfoText());
+            return new (GetInfoText(), IsWaypoint);
         }
 
         private void UpdateLateJoinStatus()

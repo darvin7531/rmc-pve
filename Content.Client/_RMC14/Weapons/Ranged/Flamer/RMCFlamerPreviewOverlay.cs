@@ -12,7 +12,6 @@ using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
 using Robust.Shared.Map;
-using Robust.Shared.Map.Components;
 using Robust.Shared.Maths;
 using Robust.Shared.Configuration;
 
@@ -26,7 +25,8 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
     private const float OutlineAlpha = 0.45f;
     private const float OutlineThickness = 0.04f;
 
-    private readonly IEntityManager _ents;
+    private readonly Dictionary<EntityUid, (float TileSize, HashSet<Vector2i> Tiles)> _tilesByGrid = new();
+    private readonly HashSet<Vector2i> _firstGridTiles = new();
     private readonly IInputManager _input;
     private readonly IEyeManager _eye;
     private readonly IPlayerManager _player;
@@ -42,7 +42,6 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
 
     public RMCFlamerPreviewOverlay(IEntityManager ents)
     {
-        _ents = ents;
         _input = IoCManager.Resolve<IInputManager>();
         _eye = IoCManager.Resolve<IEyeManager>();
         _player = IoCManager.Resolve<IPlayerManager>();
@@ -66,7 +65,7 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
         if (player == null)
             return;
 
-        if (!_guns.TryGetGun(player.Value, out var gunUid, out _))
+        if (!_guns.TryGetGun(player.Value, out var gunUid, out _) || !_flamerQ.TryComp(gunUid, out var flamer))
             return;
 
         var wielded = false;
@@ -84,14 +83,10 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
         if (!wielded)
             return;
 
-        if (!_flamerQ.TryComp(gunUid, out var flamer))
-            return;
-
         var mousePos = _eye.PixelToMap(_input.MouseScreenPosition);
         if (mousePos.MapId == MapId.Nullspace)
             return;
 
-        var coordinateEntity = player.Value;
         if (!_xformQ.TryComp(player.Value, out var xform))
             return;
 
@@ -109,7 +104,9 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
         baseColor = baseColor.WithAlpha(1f);
         var outlineColor = baseColor.WithAlpha(OutlineAlpha);
 
-        var tilesByGrid = new Dictionary<EntityUid, TileSet>();
+        // Reuse storage, never the footprint: obstacles and the aim point can change every frame.
+        _tilesByGrid.Clear();
+        _firstGridTiles.Clear();
         foreach (var tile in tiles)
         {
             if (tile.Coordinates.MapId != args.MapId)
@@ -119,31 +116,29 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
                 continue;
 
             var indices = _mapSystem.CoordinatesToTile(gridUid, grid, tile.Coordinates);
-            if (!tilesByGrid.TryGetValue(gridUid, out var set))
+            if (!_tilesByGrid.TryGetValue(gridUid, out var set))
             {
-                set = new TileSet(grid);
-                tilesByGrid.Add(gridUid, set);
+                set = (grid.TileSize, _tilesByGrid.Count == 0 ? _firstGridTiles : new HashSet<Vector2i>());
+                _tilesByGrid.Add(gridUid, set);
             }
 
             set.Tiles.Add(indices);
         }
 
-        if (tilesByGrid.Count == 0)
-            return;
-
         var handle = args.WorldHandle;
-        foreach (var (gridUid, set) in tilesByGrid)
+        foreach (var (gridUid, set) in _tilesByGrid)
         {
-            var tileSize = set.Grid.TileSize;
+            var matrix = _transform.GetWorldMatrix(gridUid);
+            var tileSize = set.TileSize;
             var tileSizeVec = new Vector2(tileSize, tileSize);
 
             foreach (var indices in set.Tiles)
             {
                 var baseLocal = new Vector2(indices.X * tileSize, indices.Y * tileSize);
-                var p00 = _transform.ToMapCoordinates(new EntityCoordinates(gridUid, baseLocal)).Position;
-                var p10 = _transform.ToMapCoordinates(new EntityCoordinates(gridUid, baseLocal + new Vector2(tileSize, 0f))).Position;
-                var p11 = _transform.ToMapCoordinates(new EntityCoordinates(gridUid, baseLocal + tileSizeVec)).Position;
-                var p01 = _transform.ToMapCoordinates(new EntityCoordinates(gridUid, baseLocal + new Vector2(0f, tileSize))).Position;
+                var p00 = Vector2.Transform(baseLocal, matrix);
+                var p10 = Vector2.Transform(baseLocal + new Vector2(tileSize, 0f), matrix);
+                var p11 = Vector2.Transform(baseLocal + tileSizeVec, matrix);
+                var p01 = Vector2.Transform(baseLocal + new Vector2(0f, tileSize), matrix);
 
                 if (!set.Tiles.Contains(new Vector2i(indices.X, indices.Y + 1)))
                     DrawLine(handle, p01, p11, outlineColor);
@@ -179,16 +174,5 @@ public sealed class RMCFlamerPreviewOverlay : Overlay
         handle.DrawLine(from, to, color);
         handle.DrawLine(from + offset, to + offset, color);
         handle.DrawLine(from - offset, to - offset, color);
-    }
-
-    private sealed class TileSet
-    {
-        public readonly MapGridComponent Grid;
-        public readonly HashSet<Vector2i> Tiles = new();
-
-        public TileSet(MapGridComponent grid)
-        {
-            Grid = grid;
-        }
     }
 }

@@ -11,7 +11,6 @@ using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics.Systems;
 using Robust.Shared.Physics;
-using Robust.Client.Graphics;
 using Content.Shared.Ghost;
 using Robust.Shared.GameObjects;
 
@@ -33,9 +32,9 @@ public sealed partial class RMCSpriteFadeSystem : EntitySystem
     [Dependency] private IInputManager _inputManager = default!;
     [Dependency] private SharedPhysicsSystem _physics = default!;
     [Dependency] private SpriteSystem _sprite = default!;
-    [Dependency] private IEyeManager _eyeManager = default!;
 
-    private List<(MapCoordinates Point, bool ExcludeBoundingBox)> _points = new();
+    private readonly List<(MapCoordinates Point, bool ExcludeBoundingBox)> _points = new();
+    private readonly List<EntityUid> _targets = new();
     private readonly HashSet<RMCFadingSpriteComponent> _comps = new();
     private EntityQuery<SpriteComponent> _spriteQuery;
     private EntityQuery<RMCSpriteFadeComponent> _fadeQuery;
@@ -99,9 +98,10 @@ public sealed partial class RMCSpriteFadeSystem : EntitySystem
 
             foreach (var (mapPos, excludeBB) in _points)
             {
-                foreach (var ent in state.GetClickableEntities(mapPos, _eyeManager.CurrentEye, excludeFaded: false, ignoreInteractionTransparency: true))
+                state.GetFadeTargets(mapPos, _fadeQuery, _targets, ignoreInteractionTransparency: true);
+                foreach (var ent in _targets)
                 {
-                    if (ent == player || !_fadeQuery.HasComponent(ent) || !_spriteQuery.TryGetComponent(ent, out var sprite))
+                    if (ent == player || !_fadeQuery.TryComp(ent, out var fadeComponent) || !_spriteQuery.TryGetComponent(ent, out var sprite))
                         continue;
 
                     if (!playerIsGhost && sprite.DrawDepth < playerSprite.DrawDepth)
@@ -123,7 +123,6 @@ public sealed partial class RMCSpriteFadeSystem : EntitySystem
                         if (collided) continue;
                     }
 
-                    var fadeComponent = _fadeQuery.GetComponent(ent);
                     // If reactToMouse == false and this is a mouse hover - skip fade
                     if (excludeBB && fadeComponent.ReactToMouse == false)
                         continue;

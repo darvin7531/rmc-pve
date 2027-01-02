@@ -1,0 +1,174 @@
+- type: entity
+  abstract: true
+  parent: BaseItem
+  id: PveSalvageBase
+  categories: [HideSpawnMenu]
+  components:
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageTape
+  name: кассета диспетчерской
+  description: На коробке от руки написано «Учения. И. Вейл». На самой кассете наклейка диспетчерской LV-624.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Devices/cassette_player.rsi
+    state: cassette_weya
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageChip
+  name: чип навигации
+  description: Над разъёмом выгравирован бортовой номер челнока. На чипе хранятся схемы посадки и журнал рейсов.
+  components:
+  - type: Sprite
+    sprite: Objects/Devices/cartridge.rsi
+    state: cart-nav
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageSample
+  name: герметичная проба
+  description: Ампула с водой из колониального водопровода. На синей пломбе Ве-Я выбит номер партии.
+  components:
+  - type: Sprite
+    sprite: Objects/Misc/sample_tubes.rsi
+    state: stabilizer
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageLedger
+  name: журнал смены
+  description: Вместо закладки между страницами зажат короткий карандаш. Последняя графа на развороте отведена под сверхурочные.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/Books/Other/WEYA.rsi
+    state: icon
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageRelay
+  name: реле радиомаяка
+  description: На крышке схема подключения к аварийному маяку. Кто-то карандашом дорисовал второй вариант, для обычной рации.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/stock_parts.rsi
+    state: subspace_transmitter
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageFilter
+  name: фильтр воздухоочистителя
+  description: Угольный фильтр для жилых отсеков. Упаковка цела, даже уголки не замялись.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/shuttle_console.rsi
+    state: air_filter
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageCell
+  name: силовая ячейка
+  description: На корпусе выцвела надпись «Только для аварийной связи». Индикатор горит зелёным.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Power/cells.rsi
+    state: hcell
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageValve
+  name: пневматический клапан
+  description: Латунный клапан стыковочного рукава. На резьбе ещё держится полоска белой уплотнительной ленты.
+  components:
+  - type: Sprite
+    sprite: Structures/Piping/Atmospherics/pneumaticvalve.rsi
+    state: "on"
+    scale: 0.65, 0.65
+
+- type: entity
+  parent: PveSalvageBase
+  id: PveSalvageCopy
+  name: копия посадочного талона
+  description: Копирка испачкала пальцы. Сквозь штамп «В посадке отказано» виден номер кресла, на обороте несколько цифр через точку.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/paper.rsi
+    layers:
+    - state: paper
+    - state: paper_words
+
+# Each pool shares its ID with the physical item. Coordinates are tiles, not offsets.
+- type: pveSalvage
+  id: PveSalvageTape
+  price: 90
+  sites:
+  - -54, 17
+  - 63, -53
+  - -33, -29
+
+- type: pveSalvage
+  id: PveSalvageChip
+  price: 140
+  sites:
+  - -48, -51
+  - 28, 25
+  - 41, -54
+
+- type: pveSalvage
+  id: PveSalvageSample
+  price: 180
+  sites:
+  - -54, -6
+  - -25, 15
+  - 20, -6
+
+- type: pveSalvage
+  id: PveSalvageLedger
+  price: 120
+  sites:
+  - -19, -53
+  - 3, -53
+  - 21, -53
+
+- type: pveSalvage
+  id: PveSalvageRelay
+  price: 80
+  sites:
+  - -46, 16
+  - 49, 24
+  - 69, -53
+
+- type: pveSalvage
+  id: PveSalvageFilter
+  price: 100
+  sites:
+  - -46, -31
+  - 95, -5
+  - 99, -29
+
+- type: pveSalvage
+  id: PveSalvageCell
+  price: 160
+  sites:
+  - -53, -31
+  - 48, -54
+  - 94, -29
+
+- type: pveSalvage
+  id: PveSalvageValve
+  price: 120
+  sites:
+  - -34, -7
+  - 94, -53
+  - 99, -6
+
+- type: pveSalvage
+  id: PveSalvageCopy
+  price: 110
+  sites:
+  - -38, 3
+  - 60, -15
+  - 39, -40

@@ -1,0 +1,4 @@
+- files: ["lv624-briefing.png"]
+  license: "CC-BY-SA-4.0"
+  copyright: "RMC PvE contributors. Waypoint planning chart drawn from the LV-624 terrain and structure layout."
+  source: "https://github.com/darvin7531/rmc-pve/blob/feat/pve-group-beta/Resources/Maps/_RMCPvE/lv624.yml"

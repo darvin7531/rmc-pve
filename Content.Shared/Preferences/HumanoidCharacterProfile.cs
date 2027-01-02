@@ -4,6 +4,7 @@ using Content.Shared._RMC14.Marines.Roles.Ranks;
 using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared._RMC14.NamedItems;
 using Content.Shared._RMC14.Xenonids.Name;
+using Content.Shared._RMCPvE;
 using Content.Shared.CCVar;
 using Content.Shared.GameTicking;
 using Content.Shared.Humanoid;
@@ -30,6 +31,7 @@ namespace Content.Shared.Preferences
     public sealed partial class HumanoidCharacterProfile : ICharacterProfile
     {
         private static readonly Regex RestrictedNameRegex = new(@"[^A-Za-z0-9 '\-]");
+        private static readonly Regex RussianNameRegex = new(@"[^A-Za-zА-Яа-яЁё0-9 '\-]");
         private static readonly Regex ICNameCaseRegex = new(@"^(?<word>\w)|\b(?<word>\w)(?=\w*$)");
 
         /// <summary>
@@ -116,6 +118,9 @@ namespace Content.Shared.Preferences
         [DataField]
         public ArmorPreference ArmorPreference { get; private set; }
 
+        [DataField]
+        public PveTraining Training { get; private set; }
+
         /// <summary>
         /// <see cref="_rankPreferences"/>
         /// </summary>
@@ -181,7 +186,8 @@ namespace Content.Shared.Preferences
             SharedRMCNamedItems namedItems,
             bool playtimePerks,
             string xenoPrefix,
-            string xenoPostfix)
+            string xenoPostfix,
+            PveTraining training = default)
         {
             Name = name;
             FlavorText = flavortext;
@@ -218,6 +224,7 @@ namespace Content.Shared.Preferences
             PlaytimePerks = playtimePerks;
             XenoPrefix = xenoPrefix;
             XenoPostfix = xenoPostfix;
+            Training = training;
         }
 
         /// <summary>Copy constructor</summary>
@@ -241,7 +248,8 @@ namespace Content.Shared.Preferences
                 other.NamedItems,
                 other.PlaytimePerks,
                 other.XenoPrefix,
-                other.XenoPostfix)
+                other.XenoPostfix,
+                other.Training)
         {
         }
 
@@ -274,6 +282,9 @@ namespace Content.Shared.Preferences
         {
             var prototypeManager = IoCManager.Resolve<IPrototypeManager>();
             var random = IoCManager.Resolve<IRobustRandom>();
+
+            if (IoCManager.Resolve<IConfigurationManager>().GetCVar(CCVars.ICHumansOnly))
+                return RandomWithSpecies();
 
             var species = random.Pick(prototypeManager
                 .EnumeratePrototypes<SpeciesPrototype>()
@@ -368,6 +379,11 @@ namespace Content.Shared.Preferences
         public HumanoidCharacterProfile WithArmorPreference(ArmorPreference armorPreference)
         {
             return new(this) { ArmorPreference = armorPreference };
+        }
+
+        public HumanoidCharacterProfile WithTraining(PveTraining value)
+        {
+            return new(this) { Training = value };
         }
 
         public HumanoidCharacterProfile WithRankPreference(ProtoId<JobPrototype> jobId, ProtoId<RankPrototype>? rankId)
@@ -571,6 +587,7 @@ namespace Content.Shared.Preferences
             if (FlavorText != other.FlavorText) return false;
             if (NamedItems != other.NamedItems) return false;
             if (ArmorPreference != other.ArmorPreference) return false;
+            if (Training != other.Training) return false;
             if (!_rankPreferences.SequenceEqual(other._rankPreferences)) return false;
             if (PlaytimePerks != other.PlaytimePerks) return false;
             if (XenoPrefix != other.XenoPrefix) return false;
@@ -584,7 +601,8 @@ namespace Content.Shared.Preferences
             var prototypeManager = collection.Resolve<IPrototypeManager>();
             var compFactory = collection.Resolve<IComponentFactory>();
 
-            if (!prototypeManager.TryIndex(Species, out var speciesPrototype) || speciesPrototype.RoundStart == false)
+            if (!prototypeManager.TryIndex(Species, out var speciesPrototype) || !speciesPrototype.RoundStart ||
+                configManager.GetCVar(CCVars.ICHumansOnly) && Species != SharedHumanoidAppearanceSystem.DefaultSpecies)
             {
                 Species = SharedHumanoidAppearanceSystem.DefaultSpecies;
                 speciesPrototype = prototypeManager.Index(Species);
@@ -632,7 +650,8 @@ namespace Content.Shared.Preferences
 
             if (configManager.GetCVar(CCVars.RestrictedNames))
             {
-                name = RestrictedNameRegex.Replace(name, string.Empty);
+                var invalidChars = configManager.GetCVar(CCVars.AllowRussianNames) ? RussianNameRegex : RestrictedNameRegex;
+                name = invalidChars.Replace(name, string.Empty).Trim();
             }
 
             if (configManager.GetCVar(CCVars.ICNameCase))
@@ -724,6 +743,8 @@ namespace Content.Shared.Preferences
             };
 
             ArmorPreference = armorPreference;
+
+            Training = Training.Validated();
 
             var ranks = new Dictionary<ProtoId<JobPrototype>, ProtoId<RankPrototype>?>(RankPreferences
                 .Where(p => prototypeManager.TryIndex<JobPrototype>(p.Key, out var job) && job.SetRankPreference && p.Value != null));
@@ -910,6 +931,7 @@ namespace Content.Shared.Preferences
             hashCode.Add(Appearance);
             hashCode.Add((int)SpawnPriority);
             hashCode.Add((int)ArmorPreference);
+            hashCode.Add(Training);
             hashCode.Add(_rankPreferences);
             hashCode.Add(SquadPreference);
             hashCode.Add((int)PreferenceUnavailable);

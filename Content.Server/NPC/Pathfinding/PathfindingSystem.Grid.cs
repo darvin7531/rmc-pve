@@ -89,14 +89,27 @@ public sealed partial class PathfindingSystem
         // We defer chunk updates because rebuilding a navmesh is hella costly
         // Still run even when paused.
         var query = AllEntityQuery<GridPathfindingComponent>();
+        var loadingBudget = 12;
 
         while (query.MoveNext(out var uid, out var comp))
         {
             var pathfinding = new Entity<GridPathfindingComponent>(uid, comp);
-            // TODO: Dump all this shit and just do it live it's probably fast enough.
-            if (comp.DirtyChunks.Count == 0 ||
-                curTime < comp.NextUpdate ||
-                !_gridQuery.TryGetComponent(uid, out var mapGridComp))
+            // Only slice unfinished colonies. Live grids still process door and terrain changes normally.
+            TryComp(uid, out Content.Server._RMCPvE.PveRaidMapComponent? raid);
+            // CloseRoster already stopped every patrol. Removing walls must not rebuild the departing map.
+            if (raid is { Closed: true })
+                continue;
+            if (raid is { Placement: >= 0 })
+            {
+                if (!raid.PreparingNavigation || loadingBudget == 0)
+                    continue;
+                if (comp.DirtyChunks.Count == 0)
+                    raid.PreparingNavigation = false;
+            }
+            else if (curTime < comp.NextUpdate)
+                continue;
+
+            if (comp.DirtyChunks.Count == 0 || !_gridQuery.TryGetComponent(uid, out var mapGridComp))
             {
                 continue;
             }
@@ -104,16 +117,18 @@ public sealed partial class PathfindingSystem
             var dirtyPortals = comp.DirtyPortals;
             dirtyPortals.Clear();
 
-            // TODO: Often we invalidate the entire chunk when it might be something as simple as an airlock change
-            // Would be better to handle that though this was safer and max it's taking is like 1-2ms every half-second.
-            var dirt = new GridPathfindingChunk[comp.DirtyChunks.Count];
+            var count = raid is { PreparingNavigation: true }
+                ? Math.Min(loadingBudget, comp.DirtyChunks.Count)
+                : comp.DirtyChunks.Count;
+            var dirt = new GridPathfindingChunk[count];
             var idx = 0;
 
             foreach (var origin in comp.DirtyChunks)
             {
                 var chunk = GetChunk(origin, uid, pathfinding);
-                dirt[idx] = chunk;
-                idx++;
+                dirt[idx++] = chunk;
+                if (idx == count)
+                    break;
             }
 
             // We force clear portals in a single-threaded context to be safe
@@ -214,7 +229,15 @@ public sealed partial class PathfindingSystem
                 AddNeighbors(polyA, polyB);
             }
 
-            comp.DirtyChunks.Clear();
+            if (raid is { PreparingNavigation: true })
+            {
+                loadingBudget -= count;
+                foreach (var chunk in dirt)
+                    comp.DirtyChunks.Remove(chunk.Origin);
+                raid.PreparingNavigation = comp.DirtyChunks.Count > 0;
+            }
+            else
+                comp.DirtyChunks.Clear();
         }
     }
 
@@ -235,8 +258,17 @@ public sealed partial class PathfindingSystem
         return false;
     }
 
+    // Tile fires are soft sensors. Hunters already avoid them via live steering;
+    // they never contribute a hard fixture to the terrain graph.
+    private bool IsFireSensor(EntityUid uid) =>
+        HasComp<Content.Shared._RMC14.Atmos.TileFireComponent>(uid) &&
+        _fixturesQuery.TryGetComponent(uid, out var fixtures) && !IsBodyRelevant(fixtures);
+
     private void OnCollisionChange(ref CollisionChangeEvent ev)
     {
+        if (IsFireSensor(ev.BodyUid))
+            return;
+
         var xform = Transform(ev.BodyUid);
 
         if (xform.GridUid == null)
@@ -260,7 +292,7 @@ public sealed partial class PathfindingSystem
 
     private void OnBodyTypeChange(ref PhysicsBodyTypeChangedEvent ev)
     {
-        if (TryComp(ev.Entity, out TransformComponent? xform) &&
+        if (!IsFireSensor(ev.Entity) && TryComp(ev.Entity, out TransformComponent? xform) &&
             xform.GridUid != null)
         {
             var aabb = _lookup.GetAABBNoContainer(ev.Entity, xform.Coordinates.Position, xform.LocalRotation);
@@ -270,7 +302,8 @@ public sealed partial class PathfindingSystem
 
     private void OnMoveEvent(ref MoveEvent ev)
     {
-        if (!_fixturesQuery.TryGetComponent(ev.Sender, out var fixtures) ||
+        if (HasComp<Content.Server._RMCPvE.PveHunterComponent>(ev.Sender) ||
+            !_fixturesQuery.TryGetComponent(ev.Sender, out var fixtures) ||
             !IsBodyRelevant(fixtures) ||
             _gridQuery.HasComponent(ev.Sender))
         {
@@ -402,7 +435,8 @@ public sealed partial class PathfindingSystem
     {
         var sw = new Stopwatch();
         sw.Start();
-        var points = chunk.Points;
+        // Only this tile is needed to form the polygons; do not retain samples per live grid.
+        Span<PathfindingData> points = stackalloc PathfindingData[SubStep * SubStep];
         var gridOrigin = chunk.Origin * ChunkSize;
         var tileEntities = new ValueList<EntityUid>();
         var chunkPolys = chunk.BufferPolygons;
@@ -434,8 +468,9 @@ public sealed partial class PathfindingSystem
 
                 foreach (var ent in available)
                 {
-                    // Irrelevant for pathfinding
-                    if (!_fixturesQuery.TryGetComponent(ent, out var fixtures) ||
+                    // PvE patrols avoid each other via local steering, not persistent terrain.
+                    if (HasComp<Content.Server._RMCPvE.PveHunterComponent>(ent) ||
+                        !_fixturesQuery.TryGetComponent(ent, out var fixtures) ||
                         !IsBodyRelevant(fixtures))
                     {
                         continue;
@@ -456,9 +491,6 @@ public sealed partial class PathfindingSystem
                 {
                     for (var subY = 0; subY < SubStep; subY++)
                     {
-                        var xOffset = x * SubStep + subX;
-                        var yOffset = y * SubStep + subY;
-
                         // Subtile
                         var localPos = new Vector2(StepOffset + gridOrigin.X + x + (float) subX / SubStep, StepOffset + gridOrigin.Y + y + (float) subY / SubStep);
                         var collisionMask = 0x0;
@@ -542,18 +574,12 @@ public sealed partial class PathfindingSystem
                         }
                         */
 
-                        var crumb = new PathfindingBreadcrumb()
-                        {
-                            Coordinates = new Vector2i(xOffset, yOffset),
-                            Data = new PathfindingData(flags, collisionLayer, collisionMask, damage),
-                        };
-
-                        points[xOffset, yOffset] = crumb;
+                        points[subX * SubStep + subY] = new PathfindingData(flags, collisionLayer, collisionMask, damage);
                     }
                 }
 
                 // Now we got tile data and we can get the polys
-                var data = points[x * SubStep, y * SubStep].Data;
+                var data = points[0];
                 var start = Vector2i.Zero;
 
                 for (var i = 0; i < SubStep * SubStep; i++)
@@ -566,14 +592,14 @@ public sealed partial class PathfindingSystem
 
                     // End point
                     if (iy == SubStep - 1 ||
-                        !points[x * SubStep + nextX, y * SubStep + nextY].Data.Equals(data))
+                        !points[i + 1].Equals(data))
                     {
                         tilePolys.Add(new Box2i(start, new Vector2i(ix, iy)));
 
                         if (i < (SubStep * SubStep) - 1)
                         {
                             start = new Vector2i(nextX, nextY);
-                            data = points[x * SubStep + nextX, y * SubStep + nextY].Data;
+                            data = points[i + 1];
                         }
                     }
                 }
@@ -588,12 +614,12 @@ public sealed partial class PathfindingSystem
                     for (var i = 0; i < tilePolys.Count; i++)
                     {
                         var poly = tilePolys[i];
-                        data = points[x * SubStep + poly.Left, y * SubStep + poly.Bottom].Data;
+                        data = points[poly.Left * SubStep + poly.Bottom];
 
                         for (var j = i + 1; j < tilePolys.Count; j++)
                         {
                             var nextPoly = tilePolys[j];
-                            var nextData = points[x * SubStep + nextPoly.Left, y * SubStep + nextPoly.Bottom].Data;
+                            var nextData = points[nextPoly.Left * SubStep + nextPoly.Bottom];
 
                             // Oh no, Combine
                             if (poly.Bottom == nextPoly.Bottom &&
@@ -620,16 +646,15 @@ public sealed partial class PathfindingSystem
                 {
                     var box = new Box2((Vector2) poly.BottomLeft / SubStep + polyOffset,
                         (Vector2) (poly.TopRight + Vector2i.One) / SubStep + polyOffset);
-                    var polyData = points[x * SubStep + poly.Left, y * SubStep + poly.Bottom].Data;
+                    var polyData = points[poly.Left * SubStep + poly.Bottom];
 
-                    var neighbors = new HashSet<PathPoly>();
-                    tilePoly.Add(new PathPoly(grid, chunk.Origin, GetIndex(x, y), box, polyData, neighbors));
+                    tilePoly.Add(new PathPoly(grid, chunk.Origin, GetIndex(x, y), box, polyData));
                 }
             }
         }
 
         // Log.Debug($"Built breadcrumbs in {sw.Elapsed.TotalMilliseconds}ms");
-        SendBreadcrumbs(chunk, grid);
+        SendBreadcrumbs(chunk, grid, chunkPolys);
     }
 
     /// <summary>
@@ -695,11 +720,15 @@ public sealed partial class PathfindingSystem
                     }
 
                     if (isEquivalent)
+                    {
+                        polys.Clear();
                         continue;
+                    }
                 }
 
                 ClearTilePolys(existing);
                 existing.AddRange(polys);
+                polys.Clear();
             }
         }
     }
@@ -748,7 +777,8 @@ public sealed partial class PathfindingSystem
                     {
                         for (var iy = -1; iy <= 1; iy++)
                         {
-                            if (ix != 0 && iy != 0)
+                            // Same-tile pairs were linked above; a polygon must not be its own neighbor.
+                            if (Math.Abs(ix) + Math.Abs(iy) != 1)
                                 continue;
 
                             var neighborX = x + ix;
@@ -823,7 +853,11 @@ public sealed partial class PathfindingSystem
     {
         DebugTools.Assert((polyA.Data.Flags & PathfindingBreadcrumbFlag.Invalid) == 0x0);
         DebugTools.Assert((polyB.Data.Flags & PathfindingBreadcrumbFlag.Invalid) == 0x0);
-        polyA.Neighbors.Add(polyB);
-        polyB.Neighbors.Add(polyA);
+        if (polyA == polyB)
+            return;
+        if (!polyA.Neighbors.Contains(polyB))
+            polyA.Neighbors.Add(polyB);
+        if (!polyB.Neighbors.Contains(polyA))
+            polyB.Neighbors.Add(polyA);
     }
 }

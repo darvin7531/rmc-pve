@@ -1,0 +1,441 @@
+# Only the server resolves targets and coordinates. Tactical maps never receive them.
+- type: pveObjective
+  id: ArchiveLog
+  kind: Extract
+  target: RMCPvEFlightLog
+  sites:
+  - 42.5, -28.5
+  - -42.5, 20.5
+  - 70.5, -49.5
+  - -27.5, -26.5
+  - 56.5, 26.5
+  pending: pve-log-pending
+  done: pve-log-done
+
+- type: pveObjective
+  id: BroodCore
+  kind: Destroy
+  target: RMCPvEBroodCore
+  pending: pve-core-pending
+  done: pve-core-done
+
+- type: pveObjective
+  id: RunnerPatrol
+  kind: Eliminate
+  target: RMCPvERunner
+  count: 3
+  gmBonus: 200
+  task: pve-gm-runners
+  pending: pve-patrol-pending
+  done: pve-patrol-done
+
+- type: pveObjective
+  id: EngineerLog
+  kind: Extract
+  target: PveFieldJournal
+  sites:
+  - -22.5, 17.5
+  - 30.5, 26.5
+  - -12.5, -48.5
+  - 8.5, -49.5
+  task: pve-field-engineerlog-task
+  pending: pve-field-engineerlog-pending
+  done: pve-field-engineerlog-done
+
+- type: pveObjective
+  id: DronePair
+  kind: Eliminate
+  target: RMCPvEDrone
+  count: 2
+  gmBonus: 200
+  task: pve-field-dronepair-task
+  pending: pve-field-dronepair-pending
+  done: pve-field-dronepair-done
+
+- type: pveObjective
+  id: Acid
+  kind: Eliminate
+  target: RMCPvESpitter
+  gmBonus: 150
+  task: pve-field-acid-task
+  pending: pve-field-acid-pending
+  done: pve-field-acid-done
+
+- type: pveObjective
+  id: Tags
+  kind: Extract
+  target: PveFieldTag
+  count: 3
+  sites:
+  - -46.5, -57.5
+  - -12.5, -55.5
+  - -22.5, 11.5
+  - 0.5, -38.5
+  - 30.5, -28.5
+  - 75.5, -38.5
+  - 33.5, -38.5
+  - -51.5, -38.5
+  - 14.5, -42.5
+  - 58.5, -42.5
+  - 90.5, -42.5
+  - 56.5, 24.5
+  pending: pve-field-tags-pending
+  done: pve-field-tags-done
+
+- type: pveObjective
+  id: Recorder
+  kind: Recover
+  target: RMCPropVehicleMonoSupronOrangeDamaged1Flipped
+  sites:
+  - 42.5, 0.5
+  - -30.5, -38.5
+  - 6.5, -41.5
+  - 39.5, -37.5
+  - 68.5, -41.5
+  - 96.5, -38.5
+  tool: PveFieldDriver
+  product: PveFieldRecorder
+  action: pve-field-recorder-action
+  task: pve-hint-recorder
+  pending: pve-field-recorder-pending
+  done: pve-field-recorder-done
+
+- type: pveObjective
+  id: Grid
+  kind: Power
+  target: RMCPropGenerator
+  sites:
+  - -54.5, -25.5
+  - 50.5, -55.5
+  - 91.5, -31.5
+  - 94.5, -7.5
+  - -44.5, 19.5
+  - 55.5, 21.5
+  tool: PveFieldDriver
+  action: pve-field-grid-action
+  task: pve-hint-grid
+  pending: pve-field-grid-pending
+  done: pve-field-grid-done
+
+- type: pveObjective
+  id: Uplink
+  kind: Relay
+  target: RMCPropComputerLargeDark
+  sites:
+  - 64.5, -49.5
+  - -33.5, -26.5
+  - 48.5, 26.5
+  - -52.5, 20.5
+  tool: PveFieldTuner
+  action: pve-field-uplink-action
+  task: pve-hint-uplink
+  pending: pve-field-uplink-pending
+  done: pve-field-uplink-done
+
+- type: pveObjective
+  id: Air
+  kind: Defend
+  target: RMCPropComputerLargeDark
+  sites:
+  - 64.5, -49.5
+  - -33.5, -26.5
+  - 48.5, 26.5
+  seconds: 120
+  action: pve-field-air-action
+  task: pve-hint-air
+  pending: pve-field-air-pending
+  done: pve-field-air-done
+
+- type: pveObjective
+  id: Plants
+  kind: Recover
+  target: RMCBushJungle1
+  count: 2
+  sites:
+  - -43.5, -13.5
+  - -28.5, 7.5
+  - -23.5, 0.5
+  - -19.5, 5.5
+  - 27.5, -34.5
+  tool: PveFieldProbe
+  product: PveFieldBud
+  action: pve-field-plants-action
+  task: pve-hint-plants
+  pending: pve-field-plants-pending
+  done: pve-field-plants-done
+
+- type: pveObjective
+  id: SampleRunner
+  kind: Sample
+  target: RMCPvERunner
+  tool: PveFieldProbe
+  product: PveFieldRunner
+  task: pve-hint-tissue
+  pending: pve-field-samplerunner-pending
+  done: pve-field-samplerunner-done
+
+- type: pveObjective
+  id: SampleDrone
+  kind: Sample
+  target: RMCPvEDrone
+  tool: PveFieldProbe
+  product: PveFieldDrone
+  task: pve-hint-tissue
+  pending: pve-field-sampledrone-pending
+  done: pve-field-sampledrone-done
+
+- type: pveObjective
+  id: PackHunt
+  kind: Eliminate
+  target: RMCPvERunner
+  count: 6
+  pending: pve-field-packhunt-pending
+  done: pve-field-packhunt-done
+
+- type: pveObjective
+  id: Guards
+  kind: Eliminate
+  target: RMCPvEDefender
+  count: 2
+  gmBonus: 300
+  task: pve-gm-guards
+  pending: pve-field-guards-pending
+  done: pve-field-guards-done
+
+- type: pveObjective
+  id: Depot
+  kind: Deliver
+  target: RMCPropTentSupply
+  sites:
+  - -56.5, -16.5
+  - 103.5, -18.5
+  tool: PveFieldPack
+  action: pve-field-depot-action
+  task: pve-hint-depot
+  pending: pve-field-depot-pending
+  done: pve-field-depot-done
+
+- type: pveQuest
+  id: lv624
+  order: 10
+  quickStart: true
+  category: pve-category-scout
+  risk: pve-risk-low
+  name: pve-log-name
+  title: pve-log-title
+  briefing: cmd-pveraid-lv624
+  objectives: [ArchiveLog]
+  reward: 350
+  bonuses: {EngineerLog: 150, Acid: 150}
+
+- type: pveQuest
+  id: hive
+  order: 20
+  category: pve-category-assault
+  risk: pve-risk-high
+  name: pve-hive-name
+  title: pve-hive-title
+  briefing: cmd-pveraid-strike
+  objectives: [BroodCore]
+  reward: 700
+  bonuses: {DronePair: 200, EngineerLog: 150}
+
+- type: pveQuest
+  id: sweep
+  order: 30
+  category: pve-category-assault
+  risk: pve-risk-high
+  name: pve-sweep-name
+  title: pve-sweep-title
+  briefing: pve-mentor-sweep-briefing
+  requires: [lv624]
+  repeatable: false
+  mentorReward: 250
+  objectives: [RunnerPatrol, BroodCore]
+  reward: 950
+  bonuses: {EngineerLog: 200, Acid: 150}
+
+- type: pveQuest
+  id: tags
+  order: 40
+  category: pve-category-scout
+  risk: pve-risk-medium
+  name: pve-op-tags-name
+  title: pve-op-tags-title
+  briefing: pve-op-tags-briefing
+  objectives: [Tags]
+  reward: 500
+  bonuses: {Acid: 150, DronePair: 200}
+
+- type: pveQuest
+  id: recorder
+  order: 50
+  category: pve-category-scout
+  risk: pve-risk-medium
+  name: pve-op-recorder-name
+  title: pve-op-recorder-title
+  briefing: pve-op-recorder-briefing
+  objectives: [Recorder]
+  reward: 550
+  bonuses: {EngineerLog: 150, Acid: 150}
+
+- type: pveQuest
+  id: hunt
+  order: 60
+  category: pve-category-assault
+  risk: pve-risk-medium
+  name: pve-op-hunt-name
+  title: pve-op-hunt-title
+  briefing: pve-op-hunt-briefing
+  objectives: [PackHunt]
+  reward: 450
+  bonuses: {DronePair: 200, Acid: 150}
+
+- type: pveQuest
+  id: armor
+  order: 70
+  category: pve-category-assault
+  risk: pve-risk-high
+  name: pve-op-armor-name
+  title: pve-op-armor-title
+  briefing: pve-op-armor-briefing
+  objectives: [Guards]
+  reward: 750
+  bonuses: {Acid: 150, EngineerLog: 200}
+
+- type: pveQuest
+  id: power
+  order: 80
+  category: pve-category-engineering
+  risk: pve-risk-medium
+  name: pve-op-power-name
+  title: pve-op-power-title
+  briefing: pve-op-power-briefing
+  objectives: [Grid]
+  reward: 500
+  bonuses: {EngineerLog: 150, Acid: 150}
+
+- type: pveQuest
+  id: relay
+  order: 90
+  category: pve-category-engineering
+  risk: pve-risk-medium
+  name: pve-op-relay-name
+  title: pve-op-relay-title
+  briefing: pve-op-relay-briefing
+  objectives: [Uplink]
+  reward: 650
+  bonuses: {EngineerLog: 200, DronePair: 250}
+
+- type: pveQuest
+  id: broadcast
+  order: 100
+  category: pve-category-engineering
+  risk: pve-risk-high
+  name: pve-op-broadcast-name
+  title: pve-op-broadcast-title
+  briefing: pve-op-broadcast-briefing
+  objectives: [Air]
+  reward: 1000
+  bonuses: {EngineerLog: 200, Acid: 150}
+
+- type: pveQuest
+  id: flora
+  order: 110
+  category: pve-category-science
+  risk: pve-risk-low
+  name: pve-op-flora-name
+  title: pve-op-flora-title
+  briefing: pve-op-flora-briefing
+  objectives: [Plants]
+  reward: 450
+  bonuses: {Acid: 150, EngineerLog: 150}
+
+- type: pveQuest
+  id: tissue
+  order: 120
+  category: pve-category-science
+  risk: pve-risk-medium
+  name: pve-op-tissue-name
+  title: pve-op-tissue-title
+  briefing: pve-op-tissue-briefing
+  objectives: [SampleRunner, SampleDrone]
+  reward: 650
+  bonuses: {EngineerLog: 150, Acid: 150}
+
+- type: pveQuest
+  id: supply
+  order: 130
+  category: pve-category-supply
+  risk: pve-risk-low
+  name: pve-op-supply-name
+  title: pve-op-supply-title
+  briefing: pve-op-supply-briefing
+  objectives: [Depot]
+  reward: 400
+  bonuses: {EngineerLog: 150, DronePair: 200}
+
+# The dispatcher can open either operation at the tactical table during a round.
+- type: pveQuest
+  id: blackout
+  dispatchOnly: true
+  order: 140
+  category: pve-category-dispatch
+  risk: pve-risk-high
+  name: pve-blackout-name
+  title: pve-blackout-title
+  briefing: pve-blackout-brief
+  objectives: [Grid, RunnerPatrol]
+  reward: 950
+  bonuses: {EngineerLog: 200, Acid: 150}
+
+- type: pveQuest
+  id: lifeline
+  dispatchOnly: true
+  order: 150
+  category: pve-category-dispatch
+  risk: pve-risk-high
+  name: pve-lifeline-name
+  title: pve-lifeline-title
+  briefing: pve-lifeline-brief
+  requiresAny: [blackout, power]
+  objectives: [Air, ArchiveLog]
+  reward: 1300
+  bonuses: {DronePair: 200, Acid: 150}
+
+# The integration range is never offered at the briefing table.
+- type: pveObjective
+  id: TrainingLog
+  kind: Extract
+  target: RMCPvEFlightLog
+  position: 2.5, 2.5
+  pending: pve-log-pending
+  done: pve-log-done
+
+- type: pveQuest
+  id: free
+  scenario: Training
+  quickStart: true
+  name: pve-free-name
+  title: pve-free-title
+  briefing: cmd-pveraid-explore
+  objectives: []
+  reward: 0
+
+- type: pveQuest
+  id: disk
+  scenario: Training
+  name: pve-training-name
+  title: pve-training-title
+  briefing: cmd-pveraid-disk
+  objectives: [TrainingLog]
+  reward: 350
+
+- type: pveQuest
+  id: ambush
+  scenario: Ambush
+  name: pve-ambush-name
+  title: pve-ambush-title
+  briefing: cmd-pveraid-ambush
+  objectives: [TrainingLog]
+  reward: 350

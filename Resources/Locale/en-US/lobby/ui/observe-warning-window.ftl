@@ -1,8 +1,8 @@
-observe-nevermind = Nevermind
-observe-confirm = Observe
-observe-warning-1 = Are you sure you want to observe?
-observe-warning-2 = When you observe, you will not be able to join as marine.
-  It might also take some time to become a xenonid or responder!
-observe-warning-window-title = Warning
-observe-as-admin = Admin Observe
-observe-as-player = Player Observe
+observe-nevermind = Отмена
+observe-confirm = Наблюдать
+observe-warning-1 = Перейти в режим наблюдения?
+observe-warning-2 = После этого вы уже не сможете войти в игру за морпеха.
+  Чтобы сыграть за ксеноморфа или оператора факса, возможно, придётся подождать!
+observe-warning-window-title = Предупреждение
+observe-as-admin = Наблюдать как администратор
+observe-as-player = Наблюдать как игрок

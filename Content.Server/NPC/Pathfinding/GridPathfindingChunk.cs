@@ -4,12 +4,6 @@ namespace Content.Server.NPC.Pathfinding;
 
 public sealed class GridPathfindingChunk
 {
-    // TODO: Make this a 1d array
-    [ViewVariables]
-    public readonly PathfindingBreadcrumb[,] Points = new PathfindingBreadcrumb[
-        (SharedPathfindingSystem.ChunkSize) * SharedPathfindingSystem.SubStep,
-        (SharedPathfindingSystem.ChunkSize) * SharedPathfindingSystem.SubStep];
-
     [ViewVariables]
     public Vector2i Origin;
 

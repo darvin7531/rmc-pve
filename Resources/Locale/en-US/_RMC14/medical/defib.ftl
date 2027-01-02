@@ -1,4 +1,4 @@
-cm-defib-take-off-armor = Take off {POSS-ADJ($target)} armor first!
+cm-defib-take-off-armor = Сначала снимите {RU-POSS-ADJ($target)} броню!
 
-rmc-defibrillator-heart-damage = Defibrillation failed. Patient's heart is too damaged. Immediate surgery is advised.
-rmc-defibrillator-unrevivable = Defibrillation failed. Patient's general condition does not allow reviving.
+rmc-defibrillator-heart-damage = Разряд не помог. Сердце сильно повреждено. Срочно нужна операция.
+rmc-defibrillator-unrevivable = Разряд не помог. Состояние пациента не позволяет провести реанимацию.

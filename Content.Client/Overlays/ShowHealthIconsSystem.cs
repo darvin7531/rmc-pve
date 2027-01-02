@@ -57,9 +57,8 @@ public sealed partial class ShowHealthIconsSystem : EquipmentHudSystem<ShowHealt
         if (!IsActive)
             return;
 
-        var healthIcons = _healthIcons.GetIcons(entity);
-
-        args.StatusIcons.AddRange(healthIcons);
+        if (_healthIcons.GetIcon(entity) is { } icon)
+            args.StatusIcons.Add(icon);
     }
 
     private IReadOnlyList<HealthIconPrototype> DecideHealthIcons(Entity<DamageableComponent> entity)

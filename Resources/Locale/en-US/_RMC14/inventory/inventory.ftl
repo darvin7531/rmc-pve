@@ -1,4 +1,4 @@
-cm-inventory-unable-equip = You are unable to equip that.
+cm-inventory-unable-equip = Это не получится надеть.
 
-rmc-too-heavy-to-pickup = {THE($item)} is too heavy to pick up.
-rmc-too-complex-to-pickup = {THE($item)} seems very complex, better not break it.
+rmc-too-heavy-to-pickup = Слишком тяжело! Не получается поднять {RU-THE($item)}.
+rmc-too-complex-to-pickup = {RU-THE($item)}: сложная штука. Лучше не трогать, а то ещё сломаете.

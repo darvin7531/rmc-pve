@@ -44,6 +44,14 @@ public sealed partial class AmbientOcclusionOverlay : Overlay
         ZIndex = AfterLightTargetOverlay.ContentZIndex + 1;
     }
 
+    protected override void DisposeBehavior()
+    {
+        base.DisposeBehavior();
+        _aoTarget?.Dispose();
+        _aoBlurBuffer?.Dispose();
+        _aoStencilTarget?.Dispose();
+    }
+
     protected override void Draw(in OverlayDrawArgs args)
     {
         /*

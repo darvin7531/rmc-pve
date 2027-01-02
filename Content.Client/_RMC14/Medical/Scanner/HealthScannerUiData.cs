@@ -197,18 +197,19 @@ public sealed partial class HealthScannerUiData
         window.ChemicalContentsSeparator.Visible = anyChemicals;
         window.ChemicalsContainer.Visible = anyChemicals;
 
-        window.BloodTypeLabel.Text = "Blood:";
+        window.BloodTypeLabel.Text = Loc.GetString("rmc-health-analyzer-blood");
         var bloodMsg = new FormattedMessage();
         bloodMsg.PushColor(Color.FromHex("#25B732"));
 
         var percentage = uiState.MaxBlood == 0 ? 100 : uiState.Blood.Float() / uiState.MaxBlood.Float() * 100f;
         var percentageString = MathHelper.CloseTo(percentage, 100) ? "100%" : $"{percentage:F1}%";
-        bloodMsg.AddText($"{percentageString}, {uiState.Blood}cl");
+        bloodMsg.AddText(Loc.GetString("rmc-health-analyzer-blood-volume",
+            ("percent", percentageString), ("amount", uiState.Blood.ToString())));
         bloodMsg.Pop();
         window.BloodAmountLabel.SetMessage(bloodMsg);
 
         if (uiState.Bleeding)
-            window.Bleeding.SetMarkup(" [bold][color=#DF3E3E]\\[Bleeding\\][/color][/bold]");
+            window.Bleeding.SetMarkup(" " + Loc.GetString("rmc-health-analyzer-bleeding"));
         else
             window.Bleeding.SetMessage(string.Empty);
 
@@ -217,7 +218,7 @@ public sealed partial class HealthScannerUiData
         {
             if (uiState.UnpredictedTemperature)
             {
-                temperatureMsg.AddText("Measuring...");
+                temperatureMsg.AddText(Loc.GetString("rmc-health-analyzer-measuring"));
             }
             else
             {
@@ -228,7 +229,7 @@ public sealed partial class HealthScannerUiData
         }
         else
         {
-            temperatureMsg.AddText("None");
+            temperatureMsg.AddText(Loc.GetString("rmc-health-analyzer-unavailable"));
         }
 
         window.BodyTemperatureLabel.SetMessage(temperatureMsg);

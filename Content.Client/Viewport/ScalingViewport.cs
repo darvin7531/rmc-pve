@@ -65,6 +65,9 @@ namespace Content.Client.Viewport
             get => _viewportSize;
             set
             {
+                if (_viewportSize == value)
+                    return;
+
                 _viewportSize = value;
                 InvalidateViewport();
             }
@@ -80,6 +83,9 @@ namespace Content.Client.Viewport
             get => _stretchMode;
             set
             {
+                if (_stretchMode == value)
+                    return;
+
                 _stretchMode = value;
                 InvalidateViewport();
             }
@@ -91,6 +97,9 @@ namespace Content.Client.Viewport
             get => _renderScaleMode;
             set
             {
+                if (_renderScaleMode == value)
+                    return;
+
                 _renderScaleMode = value;
                 InvalidateViewport();
             }
@@ -102,6 +111,9 @@ namespace Content.Client.Viewport
             get => _fixedRenderScale;
             set
             {
+                if (_fixedRenderScale == value)
+                    return;
+
                 _fixedRenderScale = value;
                 InvalidateViewport();
             }
@@ -111,11 +123,7 @@ namespace Content.Client.Viewport
         public ScalingViewportIgnoreDimension IgnoreDimension
         {
             get => _ignoreDimension;
-            set
-            {
-                _ignoreDimension = value;
-                InvalidateViewport();
-            }
+            set => _ignoreDimension = value;
         }
 
         public ScalingViewport()
@@ -222,6 +230,22 @@ namespace Content.Client.Viewport
         {
             DebugTools.AssertNull(_viewport);
 
+            var renderScale = GetRenderScale();
+            _curRenderScale = renderScale;
+
+            _viewport = _clyde.CreateViewport(
+                ViewportSize * renderScale,
+                new TextureSampleParameters
+                {
+                    Filter = StretchMode == ScalingViewportStretchMode.Bilinear,
+                });
+
+            _viewport.RenderScale = new Vector2(renderScale, renderScale);
+            _viewport.Eye = _eye;
+        }
+
+        private int GetRenderScale()
+        {
             var vpSizeBase = ViewportSize;
             var ourSize = PixelSize;
             var (ratioX, ratioY) = ourSize / (Vector2) vpSizeBase;
@@ -241,27 +265,22 @@ namespace Content.Client.Viewport
             }
 
             // Always has to be at least one to avoid passing 0,0 to the viewport constructor
-            renderScale = Math.Max(1, renderScale);
-
-            _curRenderScale = renderScale;
-
-            _viewport = _clyde.CreateViewport(
-                ViewportSize * renderScale,
-                new TextureSampleParameters
-                {
-                    Filter = StretchMode == ScalingViewportStretchMode.Bilinear,
-                });
-
-            _viewport.RenderScale = new Vector2(renderScale, renderScale);
-
-            _viewport.Eye = _eye;
+            return Math.Max(1, renderScale);
         }
 
         protected override void Resized()
         {
             base.Resized();
 
+            // The draw box follows the control. Only a different integer scale needs new textures.
+            if (_viewport != null && _curRenderScale != GetRenderScale())
+                InvalidateViewport();
+        }
+
+        protected override void ExitedTree()
+        {
             InvalidateViewport();
+            base.ExitedTree();
         }
 
         private void InvalidateViewport()

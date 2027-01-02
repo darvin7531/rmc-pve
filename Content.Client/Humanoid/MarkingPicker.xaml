@@ -6,7 +6,7 @@
             <!-- Unused markings -->
             <BoxContainer Orientation="Vertical" HorizontalExpand="True">
                 <BoxContainer Orientation="Horizontal" HorizontalExpand="True">
-                    <Label Text="{Loc 'markings-unused'}" HorizontalAlignment="Stretch" HorizontalExpand="True" />
+                    <Label Name="UnusedTitle" Text="{Loc 'markings-unused'}" HorizontalAlignment="Stretch" HorizontalExpand="True" />
                     <Label Name="CMarkingPoints" Text="uwu" HorizontalAlignment="Right" />
                 </BoxContainer>
 
@@ -19,7 +19,7 @@
 
             <!-- Used markings -->
             <BoxContainer Orientation="Vertical" HorizontalExpand="True">
-                <Label Text="{Loc 'markings-used'}" />
+                <Label Name="UsedTitle" Text="{Loc 'markings-used'}" />
 
                 <ItemList Name="CMarkingsUsed" VerticalExpand="True" MinSize="300 250" />
 

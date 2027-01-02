@@ -242,6 +242,15 @@ public sealed partial class TacticalMapSystem
         var target = uid;
         var xform = Transform(uid);
 
+        // The evacuation shuttle is a second grid over the colony landing pad.
+        if (xform.MapUid is { } sector && xform.GridUid != sector && IsPrivateSector(sector) &&
+            TryComp(sector, out TacticalMapComponent? chart) && TryComp(sector, out MapGridComponent? surface))
+        {
+            map = (sector, chart);
+            indices = _map.WorldToTile(sector, surface, _transform.GetWorldPosition(uid));
+            return true;
+        }
+
         // not on a tacmap grid (inside vehicle), let something else supply the position
         if (xform.GridUid is not { } ownGrid || !HasComp<TacticalMapComponent>(ownGrid))
         {

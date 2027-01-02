@@ -39,6 +39,11 @@ public sealed class ChannelSelectorPopup : Popup
         _chatUIController = UserInterfaceManager.GetUIController<ChatUIController>();
         _chatUIController.SelectableChannelsChanged += SetChannels;
         SetChannels(_chatUIController.SelectableChannels);
+        OnVisibilityChanged += _ =>
+        {
+            if (Visible && _chatUIController.PartyRadio != null)
+                SetChannels(_chatUIController.SelectableChannels);
+        };
 
         AddChild(_channelSelectorHBox);
     }
@@ -88,6 +93,8 @@ public sealed class ChannelSelectorPopup : Popup
             }
             else if (selector.IsHidden)
             {
+                if (channel == ChatSelectChannel.Radio)
+                    selector.UpdateLabel(_chatUIController.PartyRadio);
                 _channelSelectorHBox.AddChild(selector);
             }
         }

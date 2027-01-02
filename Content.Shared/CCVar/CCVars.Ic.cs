@@ -11,6 +11,12 @@ public sealed partial class CCVars
         CVarDef.Create("ic.restricted_names", true, CVar.SERVER | CVar.REPLICATED);
 
     /// <summary>
+    ///     Also allow Russian letters when character name restrictions are enabled.
+    /// </summary>
+    public static readonly CVarDef<bool> AllowRussianNames =
+        CVarDef.Create("ic.allow_russian_names", false, CVar.SERVER | CVar.REPLICATED);
+
+    /// <summary>
     ///     Sets the maximum IC name length.
     /// </summary>
     public static readonly CVarDef<int> MaxNameLength =
@@ -51,6 +57,9 @@ public sealed partial class CCVars
     /// </summary>
     public static readonly CVarDef<bool> ICNameCase =
         CVarDef.Create("ic.name_case", true, CVar.SERVER | CVar.REPLICATED);
+
+    public static readonly CVarDef<bool> ICHumansOnly =
+        CVarDef.Create("ic.humans_only", false, CVar.SERVER | CVar.REPLICATED);
 
     /// <summary>
     ///     Whether or not players' characters are randomly generated rather than using their selected characters in the creator.

@@ -1,4 +1,5 @@
 ﻿using Content.Shared._RMC14.Marines.Squads;
+using Content.Shared._RMCPvE;
 using Content.Shared.Inventory.Events;
 using Content.Shared.Radio;
 using Content.Shared.Radio.Components;
@@ -46,7 +47,7 @@ public sealed partial class RMCRadioSystem : EntitySystem
         var user = args.User;
         args.Verbs.Add(new AlternativeVerb
         {
-            Text = "Tune Radio",
+            Text = HasComp<PveClassComponent>(user) ? Loc.GetString("pve-radio-tune") : "Tune Radio",
             Priority = 1,
             IconEntity = GetNetEntity(ent.Owner),
             Act = () =>

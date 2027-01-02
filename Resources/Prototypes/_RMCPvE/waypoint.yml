@@ -1,0 +1,535 @@
+- type: entity
+  parent: RMCTargetXeno
+  id: PveRangeTarget
+  name: мишень тира
+  components:
+  - type: Transform
+    anchored: true
+  - type: Physics
+    bodyType: Static
+
+- type: entity
+  abstract: true
+  parent: BaseStructure
+  id: PveTerminal
+  description: Откройте свободной рукой или через меню взаимодействий.
+  components:
+  - type: InteractionOutline
+  - type: UserInterface
+    interfaces:
+      enum.PveTerminalKey.Main:
+        type: PveTerminalBui
+  - type: ActivatableUI
+    key: enum.PveTerminalKey.Main
+    blockSpectators: true
+  - type: PointLight
+    color: "#68dff4"
+    radius: 2.5
+    energy: 0.7
+
+- type: entity
+  parent: PveTerminal
+  id: PveOps
+  name: Пульт операций
+  components:
+  - type: PveTerminal
+    service: Ops
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: map
+
+# Center the 3x2 footprint on the operator so either side is within reach.
+- type: entity
+  parent: PveTerminal
+  id: PveBriefingTable
+  name: Тактический стол
+  description: Откройте карту LV-624, выберите цель и соберите отряд. На борт «Аламо» ведёт проход на север.
+  components:
+  - type: PveTerminal
+    service: Ops
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/large_map_table.rsi
+    offset: 0, 0.5
+    drawdepth: Objects
+    layers:
+    - state: maptable
+    - state: maptable-on
+      shader: unshaded
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape:
+          !type:PhysShapeAabb
+          bounds: "-1.4,-0.4,1.4,1.4"
+        density: 60
+        mask: [MachineMask]
+        layer: [MidImpassable, LowImpassable]
+  - type: PointLight
+    color: "#60DBDE"
+    radius: 3.5
+    energy: 1.3
+
+- type: entity
+  parent: PveTerminal
+  id: PveLaunch
+  name: Аламо · высадка
+  components:
+  - type: PveTerminal
+    service: Launch
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    layers:
+    - sprite: _RMC14/Structures/Furniture/Tables/black.rsi
+      state: full
+    - state: shuttle
+
+- type: entity
+  parent: PveTerminal
+  id: PveLocker
+  name: Личный шкаф
+  components:
+  - type: PveTerminal
+    service: Locker
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/ColMarTech/gear.rsi
+    state: base
+
+- type: entity
+  parent: RMCShutterBaseIndestructible
+  id: PveHangarDoor
+  name: ворота посадочной полосы
+  description: Откроются после посадки «Аламо». Для вызова используйте маяк.
+  components:
+  - type: ApcPowerReceiver
+    needsPower: false
+    powerLoad: 0
+  - type: RMCPowerReceiver
+    idleLoad: 0
+    activeLoad: 0
+
+- type: entity
+  parent: PveTerminal
+  id: PveCall
+  name: Маяк эвакуации
+  components:
+  - type: PveTerminal
+    service: Call
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: terminal
+
+- type: entity
+  id: PveMedicalBerth
+  name: Место для эвакуации раненого
+  description: Поставьте на зелёную метку носилки или стазисный мешок с бойцом вашего отряда. После посадки пациента примет медблок.
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: _RMC14/Structures/Wallmounts/semiotics.rsi
+    layers:
+    - state: medical
+      shader: unshaded
+
+- type: entity
+  parent: PveTerminal
+  id: PveReturn
+  name: Аламо · возвращение
+  components:
+  - type: PveTerminal
+    service: Return
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/computer.rsi
+    state: shuttle
+
+- type: entity
+  id: PveDeckLight
+  name: палубный светильник
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: _RMC14/Structures/Wallmounts/Lighting/light_tube.rsi
+    state: bslight1
+  - type: PointLight
+    color: "#E2F2FF"
+    radius: 8
+    energy: 1.15
+    softness: 1
+
+- type: entity
+  parent: PveDeckLight
+  id: PveWaypointWallLight
+  name: настенный светильник
+  components:
+  - type: Sprite
+    drawdepth: WallMountedItems
+    layers:
+    - state: bslight1
+      shader: unshaded
+  - type: PointLight
+    # Rotate the emitter with the tube, just beyond the wall occluder.
+    offset: 0, -0.56
+    energy: 0.85
+
+- type: entity
+  parent: PveWaypointWallLight
+  id: PveWaypointWideLight
+  suffix: Зимнее крыло
+  components:
+  - type: PointLight
+    radius: 10
+    falloff: 2.4
+    energy: 1.15
+
+- type: entity
+  abstract: true
+  parent: BaseStructure
+  id: PveTrader
+  components:
+  - type: InteractionOutline
+  - type: UserInterface
+    interfaces:
+      enum.PveTerminalKey.Main:
+        type: PveTerminalBui
+  - type: ActivatableUI
+    key: enum.PveTerminalKey.Main
+    blockSpectators: true
+
+- type: entity
+  parent: PveTrader
+  id: PveArms
+  name: Марк «Седой» Рудин, торговец
+  description: Седой снаряжает наёмников, откликнувшихся на сигнал Waypoint. Покупает добычу с LV-624. Возьмите предмет в активную руку и откройте лавку через меню правой кнопки.
+  components:
+  - type: PveTerminal
+    service: Arms
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#E0AC8A"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#E0AC8A"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/blue_utility.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/OuterClothing/Coats/brown_vest.rsi
+      state: equipped-OUTERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/Hands/Gloves/black.rsi
+      state: equipped-HAND
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: swept
+      color: "#D6D4CA"
+    - sprite: Mobs/Customization/human_facial_hair.rsi
+      state: croppedfullbeard
+      color: "#B2B1AA"
+    - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/aviators.rsi
+      state: equipped-EYES
+
+# Display the stock without spawning free rifles in the hub.
+- type: entity
+  parent: BaseStructure
+  id: PveArmsDisplay
+  name: витрина с винтовками M54C
+  description: За оружием обратитесь к Седому.
+  components:
+  - type: Sprite
+    sprite: _RMC14/Structures/Machines/VendingMachines/GunRacks/m54c_rack.rsi
+    layers:
+    - state: empty
+    - state: fill_1
+    - state: fill_2
+    - state: fill_3
+    - state: fill_4
+    - state: fill_5
+
+- type: entity
+  parent: PveTrader
+  id: PveLiaison
+  name: Ирина Вейл · Ве-Я
+  description: На пропуске Ве-Я под фотографией Вейл написано «Пассажирские перевозки». Она ищет наёмников, которые летят на LV-624. Нажмите на неё свободной рукой, чтобы поговорить.
+  components:
+  - type: PveTerminal
+    service: Liaison
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_f
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_f
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#EBBEA0"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#EBBEA0"
+    - sprite: Mobs/Customization/eyes.rsi
+      state: eyes
+      color: "#466C69"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/liaison_outing_red.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: bobcut
+      color: "#44222A"
+    - sprite: _RMC14/Objects/Clothing/Eyes/Glasses/hipster.rsi
+      state: equipped-EYES
+
+- type: entity
+  parent: PveTrader
+  id: PveDispatcher
+  name: Лев Орлов · диспетчер
+  description: Орлов сдвигает наушник, чтобы вас расслышать. Платит за запчасти с LV-624. Нажмите на него свободной рукой, чтобы поговорить.
+  components:
+  - type: PveTerminal
+    service: Dispatcher
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#966446"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#966446"
+    - sprite: Mobs/Customization/eyes.rsi
+      state: eyes
+      color: "#382419"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Civilian/dispatcher_uniform.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: crewcut
+      color: "#191414"
+    - sprite: _RMC14/Objects/Clothing/Head/Hats/cargo_cap.rsi
+      state: equipped-HELMET
+    - sprite: _RMC14/Objects/Clothing/Ears/headset_onmob.rsi
+      state: equipped-EARS
+
+- type: entity
+  parent: PveTrader
+  id: PveMed
+  name: Медик
+  description: Лечит, выдаёт медикаменты и скупает аптечки.
+  components:
+  - type: PveTerminal
+    service: Med
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#E6B99B"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#E6B99B"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/black_pants_uniform.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/OuterClothing/Labcoats/labcoat.rsi
+      state: equipped-OUTERCLOTHING
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: bun
+      color: "#462819"
+
+- type: entity
+  parent: PveTrader
+  id: PveFood
+  name: Повар
+  description: Выдаёт еду и воду.
+  components:
+  - type: PveTerminal
+    service: Food
+  - type: Sprite
+    drawdepth: Mobs
+    layers:
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: torso_m
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: head_m
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_arm
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_arm
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_hand
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_hand
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_leg
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_leg
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: l_foot
+      color: "#D7A582"
+    - sprite: Mobs/Species/Human/parts.rsi
+      state: r_foot
+      color: "#D7A582"
+    - sprite: _RMC14/Objects/Clothing/Uniforms/Liaison/black_pants_uniform.rsi
+      state: equipped-INNERCLOTHING
+    - sprite: _RMC14/Objects/Clothing/Shoes/Boots/black.rsi
+      state: equipped-FEET
+    - sprite: _RMC14/Objects/Clothing/OuterClothing/Coats/chef.rsi
+      state: equipped-OUTERCLOTHING
+    - sprite: Mobs/Customization/human_hair.rsi
+      state: bald
+      color: "#FFFFFF"
+
+# Decorations never dispense items into the raid economy.
+- type: entity
+  parent: RMCBaseTreeConifer
+  id: PveWinterTree
+  name: Waypoint New Year tree
+  components:
+  - type: Sprite
+    state: treechristmas02
+    offset: 0,1
+  - type: PointLight
+    color: "#FFCA78"
+    radius: 5
+    energy: 1.4
+
+- type: entity
+  id: PveGarland
+  name: festive lights
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: WallMountedItems
+    sprite: _RMCPvE/winter.rsi
+    layers:
+    - state: garland
+      shader: unshaded
+
+- type: entity
+  id: PveTableTree
+  name: miniature fir
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: Items
+    sprite: _RMCPvE/winter.rsi
+    state: fir
+
+- type: entity
+  id: PveParcel
+  name: wrapped decoration
+  components:
+  - type: Transform
+    anchored: true
+  - type: Sprite
+    drawdepth: HighFloorObjects
+    sprite: Objects/Decoration/present.rsi
+    state: present

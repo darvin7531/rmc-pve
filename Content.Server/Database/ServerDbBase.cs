@@ -12,6 +12,7 @@ using Content.Server.Administration.Logs;
 using Content.Server.Administration.Managers;
 using Content.Server.IP;
 using Content.Shared._RMC14.NamedItems;
+using Content.Shared._RMCPvE;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Construction.Prototypes;
 using Content.Shared.Database;
@@ -216,6 +217,17 @@ namespace Content.Server.Database
             prefs.SelectedCharacterSlot = newSlot;
         }
 
+        private static PveTraining ReadTraining(string value)
+        {
+            // Legacy slots stored the weapon specialization alone.
+            if (Enum.TryParse<PveClass>(value, out var role))
+                return new PveTraining(role).Validated();
+            if (value.StartsWith("Specialist:", StringComparison.Ordinal))
+                value = value["Specialist:".Length..];
+            return Enum.TryParse<PveSpecialization>(value, out var spec) && spec != PveSpecialization.None && Enum.IsDefined(spec)
+                ? new PveTraining(PveClass.Specialist, spec) : default;
+        }
+
         private static HumanoidCharacterProfile ConvertProfiles(Profile profile)
         {
             var jobs = profile.Jobs.ToDictionary(j => new ProtoId<JobPrototype>(j.JobName), j => (JobPriority) j.Priority);
@@ -316,7 +328,8 @@ namespace Content.Server.Database
                 },
                 profile.PlaytimePerks,
                 profile.XenoPrefix,
-                profile.XenoPostfix
+                profile.XenoPostfix,
+                ReadTraining(profile.PveClass)
             );
         }
 
@@ -419,6 +432,8 @@ namespace Content.Server.Database
             profile.PlaytimePerks = humanoid.PlaytimePerks;
             profile.XenoPrefix = humanoid.XenoPrefix;
             profile.XenoPostfix = humanoid.XenoPostfix;
+            profile.PveClass = humanoid.Training.Class == PveClass.Specialist
+                ? $"Specialist:{humanoid.Training.Specialization}" : humanoid.Training.Class.ToString();
 
             return profile;
         }

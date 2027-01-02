@@ -1,17 +1,17 @@
-cm-cpr-already-being-performed = CPR is already being performed on {$target}!
-cm-cpr-self-start-perform = You start performing CPR on {$target}!
-cm-cpr-other-start-perform = {$performer} starts performing CPR on {$target}!
-cm-cpr-self-perform = You perform CPR on {$target}. Repeat at least every {$seconds} seconds.
-cm-cpr-other-perform = {$performer} performs CPR on {$target}.
-cm-cpr-self-perform-fail-received-too-recently = You fail to perform CPR on {$target}. Incorrect rhythm. Do it slower.
-cm-cpr-other-perform-fail = {$performer} fails to perform CPR on {$target}!
-rmc-cpr-self-cancel-no-hands = You need a hand free to do CPR!
+cm-cpr-already-being-performed = Реанимация уже идёт. Пациент: {$target}.
+cm-cpr-self-start-perform = Вы начинаете сердечно-лёгочную реанимацию. Пациент: {$target}.
+cm-cpr-other-start-perform = {$performer} начинает реанимацию. Пациент: {$target}.
+cm-cpr-self-perform = Вы проводите реанимацию. Пациент: {$target}. Повторяйте не реже чем раз в {$seconds} с.
+cm-cpr-other-perform = {$performer} проводит реанимацию. Пациент: {$target}.
+cm-cpr-self-perform-fail-received-too-recently = Вы сбились с ритма. Делайте нажатия медленнее. Пациент: {$target}.
+cm-cpr-other-perform-fail = {$performer} сбивается с ритма при реанимации. Пациент: {$target}.
+rmc-cpr-self-cancel-no-hands = Для реанимации освободите руку!
 
-rmc-cpr-dummy-verb-pickup = Pick up
-rmc-cpr-dummy-verb-reset = Reset CPR Counter
-rmc-cpr-dummy-deploy-self = You set up the CPR dummy for use.
-rmc-cpr-dummy-deploy-others = {$user} sets up a CPR dummy for use!
-rmc-cpr-dummy-examine-successful = [color=green]Successful CPRs: {$count}.[/color]
-rmc-cpr-dummy-examine-failed = [color=red]Failed CPRs: {$count}.[/color]
-rmc-cpr-dummy-reset-success = You reset the counter on the CPR dummy.
-rmc-cpr-dummy-reset-denied = Resetting the counter is restricted to: {$jobs}
+rmc-cpr-dummy-verb-pickup = Поднять
+rmc-cpr-dummy-verb-reset = Обнулить счётчик реанимаций
+rmc-cpr-dummy-deploy-self = Вы подготовили манекен к тренировке.
+rmc-cpr-dummy-deploy-others = {$user} готовит манекен к тренировке.
+rmc-cpr-dummy-examine-successful = [color=green]Успешных попыток: {$count}.[/color]
+rmc-cpr-dummy-examine-failed = [color=red]Неудачных попыток: {$count}.[/color]
+rmc-cpr-dummy-reset-success = Вы обнулили счётчик манекена.
+rmc-cpr-dummy-reset-denied = Обнулить счётчик могут только: {$jobs}

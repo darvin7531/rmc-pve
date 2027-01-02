@@ -55,6 +55,7 @@ public abstract partial class SharedRMCFlamerSystem : EntitySystem
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private RMCMapSystem _rmcMap = default!;
+    [Dependency] private SharedMapSystem _maps = default!;
     [Dependency] private RMCReagentSystem _reagent = default!;
     [Dependency] private IPrototypeManager _prototypes = default!;
     [Dependency] private RMCProjectileSystem _projectile = default!;
@@ -815,7 +816,8 @@ public abstract partial class SharedRMCFlamerSystem : EntitySystem
         var chains = EntityQueryEnumerator<RMCFlamerChainComponent>();
         while (chains.MoveNext(out var uid, out var comp))
         {
-            if (comp.Tiles.Count == 0)
+            // The delayed flame chain lives in nullspace and can outlast the raid map.
+            if (comp.Tiles.Count == 0 || !_maps.MapExists(comp.Tiles[0].Coordinates.MapId))
             {
                 QueueDel(uid);
                 continue;

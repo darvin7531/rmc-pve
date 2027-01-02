@@ -38,7 +38,7 @@ public sealed partial class CharacterPickerButton : ContainerButton
         IPrototypeManager prototypeManager,
         ButtonGroup group,
         ICharacterProfile profile,
-        bool isSelected)
+        bool isSelected, bool waypoint)
     {
         RobustXamlLoader.Load(this);
         _entManager = entityManager;
@@ -56,7 +56,7 @@ public sealed partial class CharacterPickerButton : ContainerButton
             _dollPrototype = prototypeManager.Index<SpeciesPrototype>(SharedHumanoidAppearanceSystem.DefaultSpecies).DollPrototype;
             // RMC14
         }
-        else
+        else if (!waypoint)
         {
             var highPriorityJob = humanoid.JobPriorities.SingleOrDefault(p => p.Value == JobPriority.High).Key;
             if (highPriorityJob != default)
@@ -66,6 +66,11 @@ public sealed partial class CharacterPickerButton : ContainerButton
             }
         }
 
+        if (waypoint)
+        {
+            DeleteButton.Text = Loc.GetString("rmc-pve-delete");
+            ConfirmDeleteButton.Text = Loc.GetString("rmc-pve-confirm");
+        }
         Pressed = isSelected;
         DeleteButton.Visible = !isSelected;
 

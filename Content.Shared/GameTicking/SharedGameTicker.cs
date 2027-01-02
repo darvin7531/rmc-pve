@@ -113,9 +113,12 @@ namespace Content.Shared.GameTicking
     {
         public string TextBlob { get; }
 
-        public TickerLobbyInfoEvent(string textBlob)
+        public bool IsWaypoint { get; }
+
+        public TickerLobbyInfoEvent(string textBlob, bool isWaypoint)
         {
             TextBlob = textBlob;
+            IsWaypoint = isWaypoint;
         }
     }
 

@@ -1,1 +1,1 @@
-﻿rmc-wear-scout-armor-required = You must have your M3-S armor equipped to wear this.
+﻿rmc-wear-scout-armor-required = Сначала наденьте броню M3-S.

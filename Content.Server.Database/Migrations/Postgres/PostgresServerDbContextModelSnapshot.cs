@@ -894,6 +894,13 @@ namespace Content.Server.Database.Migrations.Postgres
                         .HasColumnType("integer")
                         .HasColumnName("pref_unavailable");
 
+                    b.Property<string>("PveClass")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Rifleman")
+                        .HasColumnName("pve_class");
+
                     b.Property<string>("Sex")
                         .IsRequired()
                         .HasColumnType("text")

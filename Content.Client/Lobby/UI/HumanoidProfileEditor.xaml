@@ -11,13 +11,13 @@
             <!-- Middle container -->
             <BoxContainer Orientation="Horizontal" SeparationOverride="10" HorizontalExpand="True">
                 <!-- Name box-->
-                <BoxContainer Orientation="Vertical">
+                <BoxContainer Name="Identity" Orientation="Vertical">
                     <ui:HighlightedContainer>
                         <BoxContainer Orientation="Vertical">
                             <ui:HighlightedContainer>
                                 <BoxContainer Orientation="Vertical">
                                     <BoxContainer Orientation="Horizontal" VerticalExpand="True">
-                                        <Label Text="{Loc 'humanoid-profile-editor-name-label'}" />
+                                        <Label Name="NameLabel" Text="{Loc 'humanoid-profile-editor-name-label'}" />
                                         <LineEdit Name="NameEdit" MinSize="270 0" VerticalAlignment="Center" Margin="5 0 0 0" />
                                         <Button Name="NameRandomize" Text="{Loc 'humanoid-profile-editor-name-random-button'}" />
                                     </BoxContainer>
@@ -33,7 +33,7 @@
                     </ui:HighlightedContainer>
                 </BoxContainer>
                 <!-- Import/Export -->
-                <BoxContainer Orientation="Vertical" MinSize="60 0" HorizontalExpand="True" HorizontalAlignment="Right">
+                <BoxContainer Name="ProfileActions" Orientation="Vertical" MinSize="60 0" HorizontalExpand="True" HorizontalAlignment="Right">
                     <ui:HighlightedContainer Name="ProfileHighlight">
                         <BoxContainer Orientation="Vertical">
                             <Button Name="SaveButton" Text="{Loc 'humanoid-profile-editor-save-button'}"/>
@@ -54,19 +54,29 @@
                         <!-- appearanceList -->
                         <BoxContainer Orientation="Vertical">
                             <BoxContainer Margin="10" Orientation="Vertical" HorizontalExpand="True">
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="PveClasses" Orientation="Vertical" Visible="False" SeparationOverride="2" Margin="0 0 0 8">
+                                    <Label Text="{Loc 'rmc-pve-class-heading'}" StyleClasses="LabelKeyText" />
+                                    <BoxContainer Name="PveLineRoles" />
+                                    <BoxContainer Name="PveSupportRoles" />
+                                    <BoxContainer Name="PveSpecializations" Orientation="Vertical" Visible="False" SeparationOverride="2" Margin="0 4 0 0">
+                                        <Label Text="{Loc 'rmc-pve-specialization-heading'}" StyleClasses="LabelKeyText" />
+                                        <BoxContainer Name="PveSpecialists" />
+                                        <BoxContainer Name="PveHeavySpecialists" />
+                                    </BoxContainer>
+                                </BoxContainer>
+                                <BoxContainer Name="SquadRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-preferred-squad-label'}" />
                                     <Control HorizontalExpand="True" />
                                     <OptionButton Name="SquadPreferenceButton" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Armor Preference -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="ArmorRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-preferred-armor-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <OptionButton Name="ArmorPreferenceButton" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Playtime Perks -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="PerksRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-enable-playtime-perks'}" />
                                     <Control HorizontalExpand="True"/>
                                     <Button Name="PlaytimePerksButton" Pressed="True" ToggleMode="True" Text="{Loc 'humanoid-profile-editor-enable'}" HorizontalAlignment="Right" />
@@ -91,9 +101,9 @@
                                                    StyleClasses="SpeciesInfoDefault" />
                                     <LineEdit Name="XenoPostfix" HorizontalAlignment="Right" MinWidth="100" />
                                 </BoxContainer>
-                                <userInterface:BlueHorizontalSeparator Margin="0 5" />
+                                <userInterface:BlueHorizontalSeparator Name="RoleDivider" Margin="0 5" />
                                 <!-- Species -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="SpeciesRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-species-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <TextureButton Name="SpeciesInfoButton" Scale="0.3 0.3"
@@ -103,30 +113,30 @@
                                 </BoxContainer>
                                 <!-- Age -->
                                 <BoxContainer HorizontalExpand="True">
-                                    <Label Text="{Loc 'humanoid-profile-editor-age-label'}" />
+                                    <Label Name="AgeLabel" Text="{Loc 'humanoid-profile-editor-age-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <LineEdit Name="AgeEdit" MinSize="40 0" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Sex -->
                                 <BoxContainer HorizontalExpand="True">
-                                    <Label Text="{Loc 'humanoid-profile-editor-sex-label'}" />
+                                    <Label Name="SexLabel" Text="{Loc 'humanoid-profile-editor-sex-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <OptionButton Name="SexButton" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Pronouns -->
                                 <BoxContainer HorizontalExpand="True">
-                                    <Label Text="{Loc 'humanoid-profile-editor-pronouns-label'}" />
+                                    <Label Name="PronounsLabel" Text="{Loc 'humanoid-profile-editor-pronouns-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <OptionButton Name="PronounsButton" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Show clothing -->
                                 <BoxContainer HorizontalExpand="True">
-                                    <Label Text="{Loc 'humanoid-profile-editor-clothing'}" />
+                                    <Label Name="ClothingLabel" Text="{Loc 'humanoid-profile-editor-clothing'}" />
                                     <Control HorizontalExpand="True"/>
                                     <Button Name="ShowClothes" Pressed="True" ToggleMode="True" Text="{Loc 'humanoid-profile-editor-clothing-show'}" HorizontalAlignment="Right" />
                                 </BoxContainer>
                                 <!-- Spawn Priority -->
-                                <BoxContainer HorizontalExpand="True">
+                                <BoxContainer Name="PriorityRow" HorizontalExpand="True">
                                     <Label Text="{Loc 'humanoid-profile-editor-spawn-priority-label'}" />
                                     <Control HorizontalExpand="True"/>
                                     <OptionButton Name="SpawnPriorityButton" HorizontalAlignment="Right" />
@@ -134,7 +144,7 @@
                             </BoxContainer>
                             <!-- Skin -->
                             <BoxContainer Margin="10" HorizontalExpand="True" Orientation="Vertical">
-                                <Label Text="{Loc 'humanoid-profile-editor-skin-color-label'}" />
+                                <Label Name="SkinLabel" Text="{Loc 'humanoid-profile-editor-skin-color-label'}" />
                                 <Slider HorizontalExpand="True" Name="Skin" MinValue="0" MaxValue="100" Value="20" />
                                 <BoxContainer Name="RgbSkinColorContainer" Visible="False" Orientation="Vertical" HorizontalExpand="True" />
                             </BoxContainer>
@@ -145,7 +155,7 @@
                             </BoxContainer>
                             <!-- Eyes -->
                             <BoxContainer Margin="10" Orientation="Vertical">
-                                <Label Text="{Loc 'humanoid-profile-editor-eyes-label'}" />
+                                <Label Name="EyesLabel" Text="{Loc 'humanoid-profile-editor-eyes-label'}" />
                                 <humanoid:EyeColorPicker Name="EyeColorPicker" />
                             </BoxContainer>
                         </BoxContainer>

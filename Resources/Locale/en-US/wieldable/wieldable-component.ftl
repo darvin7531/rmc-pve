@@ -1,23 +1,23 @@
 ### Locale for wielding items; i.e. two-handing them
 
-wieldable-verb-text-wield = Wield
-wieldable-verb-text-unwield = Unwield
+wieldable-verb-text-wield = Взять обеими руками
+wieldable-verb-text-unwield = Взять одной рукой
 
-wieldable-component-successful-wield = You wield { THE($item) }.
-wieldable-component-failed-wield = You unwield { THE($item) }.
-wieldable-component-successful-wield-other = { CAPITALIZE(THE($user)) } wields { THE($item) }.
-wieldable-component-failed-wield-other = { CAPITALIZE(THE($user)) } unwields { THE($item) }.
-wieldable-component-blocked-wield = { CAPITALIZE(THE($blocker)) } blocks you from wielding { THE($item) }.
+wieldable-component-successful-wield = Вы берёте { RU-THE($item) } обеими руками.
+wieldable-component-failed-wield = Теперь вы держите { RU-THE($item) } одной рукой.
+wieldable-component-successful-wield-other = { CAPITALIZE(RU-THE($user)) } берёт { RU-THE($item) } обеими руками.
+wieldable-component-failed-wield-other = { CAPITALIZE(RU-THE($user)) } теперь держит { RU-THE($item) } одной рукой.
+wieldable-component-blocked-wield = { CAPITALIZE(RU-THE($blocker)) } мешает вам взять { RU-THE($item) } обеими руками.
 
-wieldable-component-no-hands = You don't have enough hands!
+wieldable-component-no-hands = Вам не хватает рук!
 wieldable-component-not-enough-free-hands = {$number ->
-    [one] You need a free hand to wield { THE($item) }.
-    *[other] You need { $number } free hands to wield { THE($item) }.
+    [one] Освободите руку, чтобы взять { RU-THE($item) } обеими руками.
+    *[other] Освободите руки (нужно: { $number }), чтобы взять { RU-THE($item) } обеими руками.
 }
-wieldable-component-not-in-hands = { CAPITALIZE(THE($item)) } isn't in your hands!
+wieldable-component-not-in-hands = { CAPITALIZE(RU-THE($item)) } у вас не в руках!
 
-wieldable-component-requires = { CAPITALIZE(THE($item))} must be wielded!
+wieldable-component-requires = { CAPITALIZE(RU-THE($item))} нужно держать обеими руками!
 
-gunwieldbonus-component-examine = This weapon has improved accuracy when wielded.
+gunwieldbonus-component-examine = Если держать это оружие обеими руками, точность повышается.
 
-gunrequireswield-component-examine = This weapon can only be fired when wielded.
+gunrequireswield-component-examine = Из этого оружия можно стрелять только с двух рук.

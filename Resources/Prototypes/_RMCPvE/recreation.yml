@@ -1,0 +1,54 @@
+- type: entity
+  parent: BaseStructure
+  id: PveArcade
+  name: игровой автомат «Орбитальная дуэль»
+  description: Сразитесь с пиратом один на один. Чередуйте атаки, лечение и подзарядку. Игра бесплатная, без призов.
+  components:
+  - type: InteractionOutline
+  - type: Sprite
+    sprite: Structures/Machines/arcade.rsi
+    layers:
+    - state: arcade
+    - state: screen_spacevillain
+      shader: unshaded
+  - type: PointLight
+    color: "#FFA452"
+    radius: 1.8
+    energy: 0.8
+  - type: ApcPowerReceiver
+    needsPower: false
+    powerLoad: 0
+  - type: SpaceVillainArcade
+    rewardMinAmount: 0
+    rewardMaxAmount: 0
+    possibleRewards: []
+    possibleFightVerbs: ["Орбитальная дуэль:"]
+    possibleFirstEnemyNames: [Капитан, Корсар, Адмирал]
+    possibleLastEnemyNames: [Шрам, Кобальт, Клык]
+  - type: ActivatableUI
+    key: enum.SpaceVillainArcadeUiKey.Key
+    singleUser: true
+    blockSpectators: true
+  - type: UserInterface
+    interfaces:
+      enum.SpaceVillainArcadeUiKey.Key:
+        type: SpaceVillainArcadeBoundUserInterface
+
+- type: entity
+  parent: BaseStructure
+  id: PveChessTable
+  name: шахматный стол
+  description: Откройте доску свободной рукой и перетаскивайте фигуры. Соперник может развернуть доску у себя. За правилами следите сами.
+  components:
+  - type: InteractionOutline
+  - type: Sprite
+    layers:
+    - sprite: _RMC14/Structures/Furniture/Tables/fancy_wood.rsi
+      state: full
+    - sprite: Objects/Fun/Tabletop/chessboard.rsi
+      state: chessboard
+  - type: TabletopGame
+    boardName: rmc-pve-chess
+    size: 338, 274
+    setup: !type:TabletopChessSetup
+      boardPrototype: ChessBoardTabletop

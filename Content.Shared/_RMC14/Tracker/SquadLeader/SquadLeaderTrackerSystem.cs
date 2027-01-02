@@ -4,6 +4,7 @@ using Content.Shared._RMC14.Marines.Skills.Pamphlets;
 using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared._RMC14.Roles;
 using Content.Shared._RMC14.Vendors;
+using Content.Shared._RMCPvE;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Alert;
 using Content.Shared.Database;
@@ -105,9 +106,32 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
         SyncFireteams(ev.Squad.AsNullable());
     }
 
+    // Waypoint parties have no fixed squad channel, job assignment or headset requirement.
+    public void TrackParty(IReadOnlyList<EntityUid> members)
+    {
+        var leader = members[0];
+        var roster = new FireteamData { SquadLeader = Name(leader), SquadLeaderId = GetNetEntity(leader) };
+        var position = _transform.GetMapCoordinates(leader);
+        foreach (var member in members)
+        {
+            var id = GetNetEntity(member);
+            roster.Unassigned[id] = new SquadLeaderTrackerMarine(id, null, Name(member), null);
+        }
+
+        foreach (var member in members)
+        {
+            var tracker = EnsureComp<SquadLeaderTrackerComponent>(member);
+            tracker.Mode = SquadLeaderMode;
+            tracker.Target = leader;
+            tracker.Fireteams = roster;
+            Dirty(member, tracker);
+            UpdateDirection((member, tracker), position);
+        }
+    }
+
     private void OnGotEquipped(Entity<GrantSquadLeaderTrackerComponent> ent, ref GotEquippedEvent args)
     {
-        if (_timing.ApplyingState)
+        if (_timing.ApplyingState || HasComp<PveClassComponent>(args.Equipee))
             return;
 
         if ((ent.Comp.Slots & args.SlotFlags) == 0)
@@ -122,7 +146,7 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private void OnGotUnequipped(Entity<GrantSquadLeaderTrackerComponent> ent, ref GotUnequippedEvent args)
     {
-        if (_timing.ApplyingState)
+        if (_timing.ApplyingState || HasComp<PveClassComponent>(args.Equipee))
             return;
 
         if ((ent.Comp.Slots & args.SlotFlags) == 0)
@@ -134,6 +158,9 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private void OnMapInit(Entity<SquadLeaderTrackerComponent> ent, ref MapInitEvent args)
     {
+        if (HasComp<PveClassComponent>(ent))
+            return;
+
         UpdateDirection(ent);
         if (!_squad.TryGetMemberSquad(ent.Owner, out var squad))
             return;
@@ -161,7 +188,7 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
             return;
 
         Dictionary<SquadObjectiveType, string> objectives = new();
-        if (_squadMemberQuery.TryComp(ent, out var squadMember) &&
+        if (!HasComp<PveClassComponent>(ent) && _squadMemberQuery.TryComp(ent, out var squadMember) &&
             squadMember.Squad != null &&
             TryComp(squadMember.Squad.Value, out SquadTeamComponent? squadTeam))
         {
@@ -173,7 +200,7 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private void OnSquadLeaderTrackerChangeMode(Entity<SquadLeaderTrackerComponent> ent, ref SquadLeaderTrackerChangeModeEvent args)
     {
-        if(!_timing.IsFirstTimePredicted)
+        if (!_timing.IsFirstTimePredicted || HasComp<PveClassComponent>(ent))
             return;
 
         if(!TryFindTargets(args.Mode, out var options, out var trackingOptions))
@@ -240,6 +267,9 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private void OnLeaderTrackerSelectTargetEvent(Entity<SquadLeaderTrackerComponent> ent, ref LeaderTrackerSelectTargetEvent args)
     {
+        if (HasComp<PveClassComponent>(ent))
+            return;
+
         ent.Comp.ManualMode = true;
         SetTarget(ent, GetEntity(args.Target));
         SetMode(ent, args.Mode);
@@ -352,6 +382,9 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private void OnChangeTrackedMsg(Entity<SquadLeaderTrackerComponent> ent, ref SquadLeaderTrackerChangeTrackedMsg args)
     {
+        if (HasComp<PveClassComponent>(ent))
+            return;
+
         var options = new List<DialogOption> { };
 
         foreach (var mode in ent.Comp.TrackerModes)
@@ -372,7 +405,7 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
 
     private bool CanChangeFireteamMember(EntityUid user, EntityUid target, bool add)
     {
-        if (!HasComp<SquadLeaderComponent>(user))
+        if (!HasComp<SquadLeaderComponent>(user) || HasComp<PveClassComponent>(user))
             return false;
 
         if (!_squad.AreInSameSquad(user, target))
@@ -518,7 +551,10 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
         if (coordinates != null)
             severity = _tracker.GetAlertSeverity(ent.Owner, coordinates.Value);
 
-        _alerts.ShowAlert(ent.Owner, alert, severity);
+        var message = HasComp<PvePartyComponent>(ent) && ent.Comp.Fireteams.SquadLeader is { } name
+            ? Loc.GetString("pve-squad-leader", ("leader", FormattedMessage.EscapeText(name)))
+            : null;
+        _alerts.ShowAlert(ent.Owner, alert, severity, dynamicMessage: message);
     }
 
     private void SetTarget(Entity<SquadLeaderTrackerComponent> ent, EntityUid? target)
@@ -643,6 +679,11 @@ public sealed partial class SquadLeaderTrackerSystem : EntitySystem
                 continue;
 
             tracker.UpdateAt = time + tracker.UpdateEvery;
+            if (TryComp(uid, out PvePartyComponent? party))
+            {
+                UpdateDirection((uid, tracker), _transform.GetMapCoordinates(party.Leader));
+                continue;
+            }
             var targetSquadName = "";
 
             // Swap target to the new SquadLeader after it is swapped.

@@ -1,4 +1,5 @@
 using Content.Shared.Administration;
+using Content.Shared._RMCPvE;
 using Robust.Shared.Console;
 
 namespace Content.Server._RMCPvE;
@@ -21,9 +22,10 @@ public sealed class PveRaidCommand : IConsoleCommand
         var raids = IoCManager.Resolve<IEntityManager>().System<PveRaidSystem>();
         var success = args switch
         {
-            ["drop"] => raids.TryDeploy(marine, out _),
-            ["call"] => raids.TryCall(marine),
-            ["return"] => raids.TryReturn(marine),
+            ["drop"] => raids.RequestFlight(marine, PveService.Launch),
+            ["call"] => raids.RequestFlight(marine, PveService.Call),
+            ["return"] => raids.RequestFlight(marine, PveService.Return),
+            ["lobby"] => raids.TryLobby(shell.Player),
             _ => raids.SquadOrder(marine, args),
         };
         if (!success)

@@ -1,5 +1,6 @@
 ﻿using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared._RMC14.Tracker.SquadLeader;
+using Content.Shared._RMCPvE;
 using JetBrains.Annotations;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
@@ -27,6 +28,8 @@ public sealed partial class SquadInfoBui : BoundUserInterface
 
     protected override void Open()
     {
+        if (IsOpened)
+            return;
         base.Open();
         _window = this.CreateWindow<SquadInfoWindow>();
         Refresh();
@@ -45,6 +48,12 @@ public sealed partial class SquadInfoBui : BoundUserInterface
 
         if (!EntMan.TryGetComponent(Owner, out SquadLeaderTrackerComponent? tracker))
             return;
+
+        if (EntMan.HasComponent<PveClassComponent>(Owner))
+        {
+            _window.ShowParty(tracker.Fireteams);
+            return;
+        }
 
         Texture? background = null;
         Color backgroundColor = default;

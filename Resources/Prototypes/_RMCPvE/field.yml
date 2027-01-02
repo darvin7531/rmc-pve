@@ -1,0 +1,118 @@
+- type: entity
+  parent: BaseItem
+  id: PveFieldTag
+  name: lost patrol tag
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/CMIDs/dogtags.rsi
+    state: dogtag
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: PveFieldTag
+  id: PveCasualtyTag
+  name: mercenary dog tag
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldJournal
+  name: maintenance log
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Misc/paper.rsi
+    state: folder
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldProbe
+  name: field sampler
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Devices/atmos_scanner.rsi
+    state: icon
+  - type: Item
+    size: Small
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldDriver
+  name: field repair kit
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Tools/wrench.rsi
+    state: icon
+  - type: Item
+    size: Small
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldTuner
+  name: relay tuner
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Tools/multitool.rsi
+    state: multitool
+  - type: Item
+    size: Small
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldPack
+  name: sealed supply case
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Storage/pdt-case.rsi
+    state: icon
+  - type: Item
+    size: Normal
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldBud
+  name: contaminated cutting
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Chemistry/vials.rsi
+    state: vial
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldRunner
+  name: runner specimen
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Chemistry/vials.rsi
+    state: vial
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: BaseItem
+  id: PveFieldDrone
+  name: drone specimen
+  categories: [HideSpawnMenu]
+  components:
+  - type: Sprite
+    sprite: _RMC14/Objects/Chemistry/vials.rsi
+    state: vial
+  - type: Item
+    size: Tiny
+
+- type: entity
+  parent: RMCFlightRecorderProp
+  id: PveFieldRecorder
+  name: vehicle event recorder
+  categories: [HideSpawnMenu]
