@@ -10,8 +10,8 @@ import tomllib
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-ENGINE = '298.0.5'
-PIN = 'daecc25bd8211c0865179ec345663b036538901e'
+ENGINE = '298.0.8'
+PIN = '28343ae5570005f80e29de875f5e2e06ae3d16f9'
 
 
 def check_engine():
