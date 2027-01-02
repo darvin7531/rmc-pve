@@ -29,7 +29,7 @@ def configure():
     profile = Path('pve.toml').read_text().split('[net]', 1)[1]
     profile = '[net]' + profile.replace('bindto = "127.0.0.1"', 'bindto = "0.0.0.0"\nport = 1212')
     profile = profile.replace('[status]\nenabled = false', '[status]\nenabled = true')
-    profile = profile.replace('[game]', '[game]\nhostname = "RMC PvE | Closed Beta"\nsoft_max_players = 4')
+    profile = profile.replace('[game]', '[game]\nhostname = "RMC PvE | Closed Beta"')
     profile += f'''
 [auth]
 mode = 1
@@ -69,7 +69,7 @@ def smoke(folder):
             else:
                 sys.exit('PvE lobby did not start')
             print('Lobby:', status)
-            assert status['soft_max_players'] == 4
+            assert status['soft_max_players'] == 40
             with urlopen('http://127.0.0.1:1212/info', timeout=90) as reply:
                 info = json.load(reply)
             assert info['auth']['mode'] == 'Required' and info['auth']['public_key']

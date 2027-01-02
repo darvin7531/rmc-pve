@@ -142,6 +142,8 @@ public sealed partial class PveRaidSystem
     {
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ =>
         {
+            _flights.Clear();
+            _lastFlight = null;
             _squads.Clear();
             _dispatches.Clear();
         });
@@ -173,7 +175,10 @@ public sealed partial class PveRaidSystem
             uid = container.Owner;
 
         if (_squads.TryGetValue(uid, out var squad) && !squad.Deployed && squad.Ready.Remove(uid))
+        {
+            CancelLaunch(squad.Members[0]);
             Status(squad);
+        }
     }
 
     private void Notify(IEnumerable<EntityUid> members, string message)
@@ -198,9 +203,12 @@ public sealed partial class PveRaidSystem
 
     private bool Leave(EntityUid uid)
     {
+        if (_flights.Count > 0)
+            _flights.RemoveAll(f => f.Pilot == uid);
         if (!_squads.Remove(uid, out var squad))
             return false;
 
+        CancelLaunch(squad.Members[0]);
         squad.Members.Remove(uid);
         squad.Ready.Clear();
         squad.Invitations.Clear();
@@ -229,6 +237,7 @@ public sealed partial class PveRaidSystem
                 if (!_catalog.TryIndex<PveQuestPrototype>(id, out var quest) || !CanAccept(quest, squad?.Members ?? [uid]))
                     return false;
                 squad ??= _squads[uid] = new Squad(uid, quest);
+                CancelLaunch(uid);
                 squad.Quest = quest;
                 squad.Ready.Clear();
                 break;
@@ -241,6 +250,7 @@ public sealed partial class PveRaidSystem
                     return false;
 
                 squad ??= _squads[uid] = new Squad(uid, QuickQuest);
+                CancelLaunch(uid);
                 squad.Invitations.Add(target);
                 _chat.DispatchServerMessage(guest, IsMentor(squad.Quest, guest.UserId.UserId)
                     ? Loc.GetString("pve-mentor-invite", ("leader", Username(uid)), ("quest", Loc.GetString(squad.Quest.Name)),
@@ -254,6 +264,8 @@ public sealed partial class PveRaidSystem
                     !squad.Invitations.Remove(uid))
                     return false;
 
+                CancelLaunch(uid);
+                CancelLaunch(owner);
                 _squads.Add(uid, squad);
                 squad.Members.Add(uid);
                 squad.Ready.Clear();
@@ -263,6 +275,7 @@ public sealed partial class PveRaidSystem
                 squad.Ready.Add(uid);
                 break;
             case ["unready"] when squad != null:
+                CancelLaunch(squad.Members[0]);
                 squad.Ready.Remove(uid);
                 break;
             case ["status"] when squad != null:

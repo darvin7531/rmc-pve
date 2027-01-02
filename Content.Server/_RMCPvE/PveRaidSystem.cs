@@ -109,10 +109,10 @@ public sealed partial class PveRaidSystem : EntitySystem
         _turf.TryGetTileRef(site, out var tile) && tile.Value.GridUid == site.EntityId &&
         !_turf.IsSpace(tile.Value) && !_turf.IsTileBlocked(tile.Value, CollisionGroup.MobMask);
 
-    public bool TryDeploy(EntityUid marine, out EntityUid raid)
+    public bool TryDeploy(EntityUid marine, out EntityUid raid, bool checkOnly = false)
     {
         raid = default;
-        if (Transform(marine).MapUid is not { } hub)
+        if (Transform(marine).MapUid is not { } hub || !HasComp<PveHubMapComponent>(hub))
             return false;
 
         _squads.TryGetValue(marine, out var squad);
@@ -129,6 +129,8 @@ public sealed partial class PveRaidSystem : EntitySystem
         var quest = squad?.Quest ?? QuickQuest;
         if (!CanAccept(quest, members))
             return false;
+        if (checkOnly)
+            return true;
         var colony = quest.Scenario == PveScenario.Colony;
         if (!TryStart(hub, out var root, colony, stream: true))
             return false;
@@ -203,7 +205,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         return true;
     }
 
-    public bool TryCall(EntityUid marine)
+    public bool TryCall(EntityUid marine, bool checkOnly = false)
     {
         var xform = Transform(marine);
         if (!CanTravel(marine) || xform.MapUid is not { } root || xform.ParentUid != root ||
@@ -211,6 +213,8 @@ public sealed partial class PveRaidSystem : EntitySystem
             Vector2.DistanceSquared(xform.LocalPosition, new Vector2(8.5f, 15.5f)) > 4)
             return false;
 
+        if (checkOnly)
+            return true;
         // The tail fins sit in the two recesses flanking the centre gate.
         if (!LoadShip(xform.MapID, out var ship, raid.HangarDoors.Count > 0))
             return false;
@@ -260,7 +264,7 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
     }
 
-    public bool TryReturn(EntityUid marine)
+    public bool TryReturn(EntityUid marine, bool checkOnly = false)
     {
         if (!CanTravel(marine) || Transform(marine).MapUid is not { } root ||
             !TryComp(root, out PveRaidMapComponent? raid) || !raid.Homes.ContainsKey(marine) ||
@@ -286,6 +290,8 @@ public sealed partial class PveRaidSystem : EntitySystem
         }
         if (HasUnlistedPassenger(raid, ship))
             return false;
+        if (checkOnly)
+            return true;
         foreach (var member in raid.Tags.Keys)
         {
             if (!Exists(member) || !_mobs.IsDead(member) || !BodyInAisle(member, ship))
@@ -417,6 +423,7 @@ public sealed partial class PveRaidSystem : EntitySystem
     public override void Update(float frameTime)
     {
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        ProcessFlight();
         var refresh = _timing.CurTime >= _nextBriefing;
         if (refresh)
         {

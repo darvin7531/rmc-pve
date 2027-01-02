@@ -1963,6 +1963,32 @@ public sealed partial class PveStagingTest
                     Assert.That(fall.OriginalScale, Is.Null, "Do not animate a fall through the deck");
                 });
             }
+            else if (contract == "free")
+            {
+                // A second crew can cancel before dispatch. Ready again is not a new order.
+                await server.WaitAssertion(() =>
+                {
+                    var other = peers[3].AttachedEntity!.Value;
+                    BoardAtHub(other);
+                    Order(3, "contract", "disk");
+                    Order(3, "ready");
+                    host.AvailableCommands["pveraid"].Execute(new ConsoleShell(host, leader, false), "drop", ["drop"]);
+                    Order(3, "drop");
+                    Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.EqualTo(1));
+                    Assert.That(() => Order(3, "drop"), Throws.TypeOf<AssertionException>()
+                        .With.Message.Contains(Loc.GetString("cmd-pveraid-failed")));
+                    Order(3, "unready");
+                    Order(3, "ready");
+                });
+                await pair.RunTicksSync(3);
+                await server.WaitAssertion(() =>
+                {
+                    Assert.That(server.EntMan.Count<PveRaidMapComponent>(), Is.EqualTo(1));
+                    Assert.That(server.EntMan.HasComponent<SkyFallingComponent>(peers[3].AttachedEntity!.Value), Is.False);
+                    Order(3, "leave");
+                    TestContext.Out.WriteLine("PvE flights: rejected duplicate, cancelled before dispatch");
+                });
+            }
             else
                 await pair.WaitClientCommand("pveraid drop");
 

@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parents[1]
 resources = root / 'Resources'
 config = tomllib.loads((root / 'pve.toml').read_text())
 game = config['game']
+assert config['net']['max_connections'] == game['soft_max_players'] == 40
 assert config['net']['bindto'] == '127.0.0.1' and not config['hub']['advertise']
 assert game['lobbyenabled'] and not game['fallbackenabled'] and not game['map_rotation']
 assert not any(config['vote'].values()) and not config['events']['enabled']

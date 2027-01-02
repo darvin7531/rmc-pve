@@ -270,7 +270,8 @@ public sealed partial class PathfindingSystem
 
     private void OnMoveEvent(ref MoveEvent ev)
     {
-        if (!_fixturesQuery.TryGetComponent(ev.Sender, out var fixtures) ||
+        if (HasComp<Content.Server._RMCPvE.PveHunterComponent>(ev.Sender) ||
+            !_fixturesQuery.TryGetComponent(ev.Sender, out var fixtures) ||
             !IsBodyRelevant(fixtures) ||
             _gridQuery.HasComponent(ev.Sender))
         {
@@ -402,7 +403,8 @@ public sealed partial class PathfindingSystem
     {
         var sw = new Stopwatch();
         sw.Start();
-        var points = chunk.Points;
+        // Only this tile is needed to form the polygons; do not retain samples per live grid.
+        Span<PathfindingData> points = stackalloc PathfindingData[SubStep * SubStep];
         var gridOrigin = chunk.Origin * ChunkSize;
         var tileEntities = new ValueList<EntityUid>();
         var chunkPolys = chunk.BufferPolygons;
@@ -434,8 +436,9 @@ public sealed partial class PathfindingSystem
 
                 foreach (var ent in available)
                 {
-                    // Irrelevant for pathfinding
-                    if (!_fixturesQuery.TryGetComponent(ent, out var fixtures) ||
+                    // PvE patrols avoid each other via local steering, not persistent terrain.
+                    if (HasComp<Content.Server._RMCPvE.PveHunterComponent>(ent) ||
+                        !_fixturesQuery.TryGetComponent(ent, out var fixtures) ||
                         !IsBodyRelevant(fixtures))
                     {
                         continue;
@@ -456,9 +459,6 @@ public sealed partial class PathfindingSystem
                 {
                     for (var subY = 0; subY < SubStep; subY++)
                     {
-                        var xOffset = x * SubStep + subX;
-                        var yOffset = y * SubStep + subY;
-
                         // Subtile
                         var localPos = new Vector2(StepOffset + gridOrigin.X + x + (float) subX / SubStep, StepOffset + gridOrigin.Y + y + (float) subY / SubStep);
                         var collisionMask = 0x0;
@@ -542,18 +542,12 @@ public sealed partial class PathfindingSystem
                         }
                         */
 
-                        var crumb = new PathfindingBreadcrumb()
-                        {
-                            Coordinates = new Vector2i(xOffset, yOffset),
-                            Data = new PathfindingData(flags, collisionLayer, collisionMask, damage),
-                        };
-
-                        points[xOffset, yOffset] = crumb;
+                        points[subX * SubStep + subY] = new PathfindingData(flags, collisionLayer, collisionMask, damage);
                     }
                 }
 
                 // Now we got tile data and we can get the polys
-                var data = points[x * SubStep, y * SubStep].Data;
+                var data = points[0];
                 var start = Vector2i.Zero;
 
                 for (var i = 0; i < SubStep * SubStep; i++)
@@ -566,14 +560,14 @@ public sealed partial class PathfindingSystem
 
                     // End point
                     if (iy == SubStep - 1 ||
-                        !points[x * SubStep + nextX, y * SubStep + nextY].Data.Equals(data))
+                        !points[i + 1].Equals(data))
                     {
                         tilePolys.Add(new Box2i(start, new Vector2i(ix, iy)));
 
                         if (i < (SubStep * SubStep) - 1)
                         {
                             start = new Vector2i(nextX, nextY);
-                            data = points[x * SubStep + nextX, y * SubStep + nextY].Data;
+                            data = points[i + 1];
                         }
                     }
                 }
@@ -588,12 +582,12 @@ public sealed partial class PathfindingSystem
                     for (var i = 0; i < tilePolys.Count; i++)
                     {
                         var poly = tilePolys[i];
-                        data = points[x * SubStep + poly.Left, y * SubStep + poly.Bottom].Data;
+                        data = points[poly.Left * SubStep + poly.Bottom];
 
                         for (var j = i + 1; j < tilePolys.Count; j++)
                         {
                             var nextPoly = tilePolys[j];
-                            var nextData = points[x * SubStep + nextPoly.Left, y * SubStep + nextPoly.Bottom].Data;
+                            var nextData = points[nextPoly.Left * SubStep + nextPoly.Bottom];
 
                             // Oh no, Combine
                             if (poly.Bottom == nextPoly.Bottom &&
@@ -620,7 +614,7 @@ public sealed partial class PathfindingSystem
                 {
                     var box = new Box2((Vector2) poly.BottomLeft / SubStep + polyOffset,
                         (Vector2) (poly.TopRight + Vector2i.One) / SubStep + polyOffset);
-                    var polyData = points[x * SubStep + poly.Left, y * SubStep + poly.Bottom].Data;
+                    var polyData = points[poly.Left * SubStep + poly.Bottom];
 
                     var neighbors = new HashSet<PathPoly>();
                     tilePoly.Add(new PathPoly(grid, chunk.Origin, GetIndex(x, y), box, polyData, neighbors));
@@ -629,7 +623,7 @@ public sealed partial class PathfindingSystem
         }
 
         // Log.Debug($"Built breadcrumbs in {sw.Elapsed.TotalMilliseconds}ms");
-        SendBreadcrumbs(chunk, grid);
+        SendBreadcrumbs(chunk, grid, chunkPolys);
     }
 
     /// <summary>
@@ -695,11 +689,15 @@ public sealed partial class PathfindingSystem
                     }
 
                     if (isEquivalent)
+                    {
+                        polys.Clear();
                         continue;
+                    }
                 }
 
                 ClearTilePolys(existing);
                 existing.AddRange(polys);
+                polys.Clear();
             }
         }
     }

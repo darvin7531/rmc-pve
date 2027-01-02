@@ -1,5 +1,6 @@
 # From repository root: dotnet run --project Content.Server -- --config-file "$PWD/pve.toml"
 [net]
+max_connections = 40
 bindto = "127.0.0.1"
 
 [hub]
@@ -15,6 +16,7 @@ preset_development = false
 lobby_name = "RMC PvE  /  WAYPOINT"
 
 [game]
+soft_max_players = 40
 lobbyenabled = true
 lobbyduration = 30
 defaultpreset = "RMCPvE"

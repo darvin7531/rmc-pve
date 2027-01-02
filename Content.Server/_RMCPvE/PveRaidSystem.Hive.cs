@@ -22,6 +22,7 @@ public sealed partial class PveHunterComponent : Component
     public EntityUid? Ability;
     public Vector2? Post;
     public bool Aiming;
+    public TimeSpan PatrolUntil;
 
     public bool InTerritory(Vector2 point) => Post is not { } home || Vector2.DistanceSquared(home, point) <= 8 * 8;
     public EntityCoordinates? Ambush;
@@ -205,6 +206,17 @@ public sealed partial class PveRaidSystem
         raid.Patrols.Clear();
     }
 
+    private bool NearCrew(EntityUid root, PveRaidMapComponent raid, Vector2 here)
+    {
+        foreach (var member in raid.Accounts.Keys)
+        {
+            if (TryComp(member, out TransformComponent? xf) && xf.MapUid == root && !_mobs.IsDead(member) &&
+                Vector2.DistanceSquared(here, _transform.GetWorldPosition(member)) <= 24 * 24)
+                return true;
+        }
+        return false;
+    }
+
     private void UpdatePatrols(EntityUid root, PveRaidMapComponent raid)
     {
         var now = _timing.CurTime;
@@ -237,6 +249,8 @@ public sealed partial class PveRaidSystem
             hunter.Aiming = false;
             hunter.Maneuvering = false;
             hunter.Screening = false;
+            if (raid.Contact != null)
+                hunter.PatrolUntil = now + TimeSpan.FromSeconds(5);
             var target = PickPrey(root, raid, mob, hunter, here, out var distance);
             if (TryComp(mob, out NPCSteeringComponent? steering) && steering.Status == SteeringStatus.NoPath)
                 _steering.Unregister(mob, steering);
@@ -351,6 +365,12 @@ public sealed partial class PveRaidSystem
             }
             if (hunter.Caste == "RMCPvEDrone" && TryRepairResin(root, raid, mob, hunter, here, now))
                 continue;
+            // Only idle patrol movement sleeps. Contact, sound, rescues and repairs take precedence.
+            if (raid.Quest.Scenario == PveScenario.Colony && now >= hunter.PatrolUntil && !NearCrew(root, raid, here))
+            {
+                _steering.Unregister(mob);
+                continue;
+            }
             if (Vector2.DistanceSquared(here, end) < 1)
             {
                 (start, end) = (end, start);

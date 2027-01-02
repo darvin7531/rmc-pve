@@ -168,13 +168,10 @@ public sealed partial class PveRaidSystem
         var terminals = EntityQueryEnumerator<PveTerminalComponent>();
         while (terminals.MoveNext(out var uid, out var terminal))
         {
-            if (terminal.Service is PveService.Locker or PveService.Call)
+            if (terminal.Service is PveService.Locker or PveService.Call || !_ui.IsUiOpen(uid, PveTerminalKey.Main))
                 continue;
-            foreach (var player in _players.Sessions)
-            {
-                if (player.AttachedEntity is { } user && _ui.IsUiOpen(uid, PveTerminalKey.Main, user))
-                    ShowPanel((uid, terminal), user, "", "");
-            }
+            foreach (var user in _ui.GetActors(uid, PveTerminalKey.Main))
+                ShowPanel((uid, terminal), user, "", "");
         }
     }
 
@@ -442,7 +439,7 @@ public sealed partial class PveRaidSystem
                 }
                 if (action == "flight")
                 {
-                    if (call ? TryCall(user) : TryReturn(user))
+                    if (RequestFlight(user, service, ent.Owner))
                     {
                         _ui.CloseUi(ent.Owner, PveTerminalKey.Main, user);
                         return;
@@ -482,7 +479,7 @@ public sealed partial class PveRaidSystem
                 var leader = squad == null || squad.Members[0] == user;
                 if (aboard && action == "launch" && squad != null && leader)
                 {
-                    if (TryDeploy(user, out _))
+                    if (RequestFlight(user, service, ent.Owner))
                     {
                         _ui.CloseUi(ent.Owner, PveTerminalKey.Main, user);
                         return;

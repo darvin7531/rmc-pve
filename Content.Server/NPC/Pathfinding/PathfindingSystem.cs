@@ -609,7 +609,7 @@ namespace Content.Server.NPC.Pathfinding
 
                 foreach (var chunk in comp.Chunks)
                 {
-                    var data = GetCrumbs(chunk.Value);
+                    var data = GetCrumbs(chunk.Value, chunk.Value.Polygons);
                     msg.Breadcrumbs[netGrid].Add(chunk.Key, data);
                 }
             }
@@ -667,7 +667,7 @@ namespace Content.Server.NPC.Pathfinding
             RaiseNetworkEvent(msg, pSession.Channel);
         }
 
-        private void SendBreadcrumbs(GridPathfindingChunk chunk, EntityUid gridUid)
+        private void SendBreadcrumbs(GridPathfindingChunk chunk, EntityUid gridUid, List<PathPoly>[] polygons)
         {
             if (_subscribedSessions.Count == 0)
                 return;
@@ -676,7 +676,7 @@ namespace Content.Server.NPC.Pathfinding
             {
                 Origin = chunk.Origin,
                 GridUid = GetNetEntity(gridUid),
-                Data = GetCrumbs(chunk),
+                Data = GetCrumbs(chunk, polygons),
             };
 
             foreach (var session in _subscribedSessions)
@@ -722,19 +722,19 @@ namespace Content.Server.NPC.Pathfinding
             }
         }
 
-        private List<PathfindingBreadcrumb> GetCrumbs(GridPathfindingChunk chunk)
+        // Recreate debug samples from the exact sub-tile rectangles only for subscribers.
+        private List<PathfindingBreadcrumb> GetCrumbs(GridPathfindingChunk chunk, List<PathPoly>[] polygons)
         {
-            var crumbs = new List<PathfindingBreadcrumb>(chunk.Points.Length);
             const int extent = ChunkSize * SubStep;
-
+            var crumbs = new List<PathfindingBreadcrumb>(extent * extent);
             for (var x = 0; x < extent; x++)
+            for (var y = 0; y < extent; y++)
             {
-                for (var y = 0; y < extent; y++)
-                {
-                    crumbs.Add(chunk.Points[x, y]);
-                }
+                var index = new Vector2i(x, y);
+                var point = GetCoordinate(chunk.Origin, index);
+                var data = polygons[GetIndex(x / SubStep, y / SubStep)].Find(p => p.Box.Contains(point))?.Data ?? default;
+                crumbs.Add(new PathfindingBreadcrumb { Coordinates = index, Data = data });
             }
-
             return crumbs;
         }
 
