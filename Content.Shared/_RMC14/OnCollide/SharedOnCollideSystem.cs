@@ -19,6 +19,7 @@ namespace Content.Shared._RMC14.OnCollide;
 
 public abstract partial class SharedOnCollideSystem : EntitySystem
 {
+    [Dependency] private Robust.Shared.Network.INetManager _net = default!;
     [Dependency] private DamageableSystem _damageable = default!;
     [Dependency] private MobStateSystem _mobState = default!;
     [Dependency] private SharedPhysicsSystem _physics = default!;
@@ -36,6 +37,9 @@ public abstract partial class SharedOnCollideSystem : EntitySystem
 
     private readonly List<Entity<DamageOnCollideComponent>> _damageOnCollide = new();
 
+    // Only track actual contacts. Scanning every burning tile on every deletion is quadratic.
+    private readonly Dictionary<EntityUid, HashSet<EntityUid>> _hitBy = new();
+
     public override void Initialize()
     {
         _collideChainQuery = GetEntityQuery<CollideChainComponent>();
@@ -44,6 +48,56 @@ public abstract partial class SharedOnCollideSystem : EntitySystem
         SubscribeLocalEvent<DamageOnCollideComponent, StartCollideEvent>(OnStartCollide);
         SubscribeLocalEvent<DamageOnCollideComponent, EndCollideEvent>(OnEndCollide);
         SubscribeLocalEvent<DamageOnCollideComponent, ComponentShutdown>(OnShutdown);
+        if (_net.IsServer)
+        {
+            EntityManager.EntityDeleted += ForgetTarget;
+            SubscribeLocalEvent<CollideChainComponent, ComponentShutdown>(OnChainShutdown);
+        }
+    }
+
+    public override void Shutdown()
+    {
+        EntityManager.EntityDeleted -= ForgetTarget;
+        _hitBy.Clear();
+    }
+
+    private void Track(EntityUid target, EntityUid source)
+    {
+        if (!_net.IsServer)
+            return;
+
+        if (!_hitBy.TryGetValue(target, out var sources))
+            _hitBy.Add(target, sources = new());
+        sources.Add(source);
+    }
+
+    private void Untrack(EntityUid target, EntityUid source)
+    {
+        if (_hitBy.TryGetValue(target, out var sources) && sources.Remove(source) && sources.Count == 0)
+            _hitBy.Remove(target);
+    }
+
+    private void ForgetTarget(Entity<MetaDataComponent> target)
+    {
+        if (!_hitBy.Remove(target.Owner, out var sources))
+            return;
+
+        // Neither networked hit set may serialize a deleted entity. Keep live hits until rehit or shutdown.
+        foreach (var source in sources)
+        {
+            if (TerminatingOrDeleted(source))
+                continue;
+            if (_damageOnCollideQuery.TryComp(source, out var damage) && damage.Damaged.Remove(target.Owner))
+                Dirty(source, damage);
+            if (_collideChainQuery.TryComp(source, out var chain) && chain.Hit.Remove(target.Owner))
+                Dirty(source, chain);
+        }
+    }
+
+    private void OnChainShutdown(Entity<CollideChainComponent> ent, ref ComponentShutdown args)
+    {
+        foreach (var target in ent.Comp.Hit)
+            Untrack(target, ent.Owner);
     }
 
     private void OnStartCollide(Entity<DamageOnCollideComponent> ent, ref StartCollideEvent args)
@@ -57,11 +111,16 @@ public abstract partial class SharedOnCollideSystem : EntitySystem
             return;
 
         if (ent.Comp.Damaged.Remove(args.OtherEntity))
+        {
+            Untrack(args.OtherEntity, ent.Owner);
             Dirty(ent);
+        }
     }
 
     private void OnShutdown(Entity<DamageOnCollideComponent> ent, ref ComponentShutdown args)
     {
+        foreach (var target in ent.Comp.Damaged)
+            Untrack(target, ent.Owner);
         if (ent.Comp.Chain is not { } chain)
             return;
 
@@ -92,6 +151,7 @@ public abstract partial class SharedOnCollideSystem : EntitySystem
             _cloak.TrySetInvisibility(other, false, true);
 
         ent.Comp.Damaged.Add(other);
+        Track(other, ent.Owner);
         Dirty(ent);
 
         var bonusDamage = false;
@@ -152,6 +212,7 @@ public abstract partial class SharedOnCollideSystem : EntitySystem
 
         if (chain.Comp.Hit.Add(add))
         {
+            Track(add, chain.Owner);
             Dirty(chain);
             return true;
         }

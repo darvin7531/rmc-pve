@@ -87,6 +87,9 @@ public sealed partial class PveRaidSystem
             Spawn("RMCPvEDefender", site);
             Spawn("RMCCrateAmmo", site);
             Spawn("RMCCrateGreen", site);
+            // Pay prototype and scorch decal initialization costs on the disposable map, not on first contact.
+            Del(Spawn("CMGrenadeHighExplosive", site));
+            _fire.SpawnFireDiamond("RMCTileFireNapalmBase", site, 1);
         }
         finally
         {

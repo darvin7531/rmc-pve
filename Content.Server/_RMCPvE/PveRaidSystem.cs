@@ -625,7 +625,11 @@ public sealed partial class PveRaidSystem : EntitySystem
         if (Occupied(raid))
             return false;
 
+        var closed = state.Closed;
         Del(raid);
+        // Give background GC a head start only after the last large raid wave has departed.
+        if (closed && Count<PveRaidMapComponent>() == 0 && GC.GetTotalMemory(false) > 1536L * 1024 * 1024)
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Default, blocking: false, compacting: false);
         return true;
     }
 

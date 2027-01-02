@@ -258,8 +258,17 @@ public sealed partial class PathfindingSystem
         return false;
     }
 
+    // Tile fires are soft sensors. Hunters already avoid them via live steering;
+    // they never contribute a hard fixture to the terrain graph.
+    private bool IsFireSensor(EntityUid uid) =>
+        HasComp<Content.Shared._RMC14.Atmos.TileFireComponent>(uid) &&
+        _fixturesQuery.TryGetComponent(uid, out var fixtures) && !IsBodyRelevant(fixtures);
+
     private void OnCollisionChange(ref CollisionChangeEvent ev)
     {
+        if (IsFireSensor(ev.BodyUid))
+            return;
+
         var xform = Transform(ev.BodyUid);
 
         if (xform.GridUid == null)
@@ -283,7 +292,7 @@ public sealed partial class PathfindingSystem
 
     private void OnBodyTypeChange(ref PhysicsBodyTypeChangedEvent ev)
     {
-        if (TryComp(ev.Entity, out TransformComponent? xform) &&
+        if (!IsFireSensor(ev.Entity) && TryComp(ev.Entity, out TransformComponent? xform) &&
             xform.GridUid != null)
         {
             var aabb = _lookup.GetAABBNoContainer(ev.Entity, xform.Coordinates.Position, xform.LocalRotation);

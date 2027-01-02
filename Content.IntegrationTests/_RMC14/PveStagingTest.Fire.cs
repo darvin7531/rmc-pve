@@ -5,6 +5,7 @@ using Content.Server._RMC14.Atmos;
 using Content.Server._RMCPvE;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.Systems;
+using Content.Shared._RMC14.OnCollide;
 using Content.Shared._RMC14.Xenonids.Leap;
 using Content.Shared.Damage;
 using Content.Shared.Mobs;
@@ -154,6 +155,31 @@ public sealed partial class PveStagingTest
             raid.Patrols.Clear();
             raid.Patrols.AddRange(patrols);
             raid.NextScan = default;
+        });
+
+        // A fire and its shared hit chain can outlive a destroyed target. Serialize both after deletion.
+        EntityUid target = default;
+        EntityUid chain = default;
+        await server.WaitAssertion(() =>
+        {
+            var collide = server.System<SharedOnCollideSystem>();
+            target = em.SpawnEntity("RMCPvEDrone", Road(19));
+            server.System<Content.Server.NPC.HTN.HTNSystem>().SetHTNEnabled((target,
+                em.GetComponent<Content.Server.NPC.HTN.HTNComponent>(target)), false);
+            napalm = em.SpawnEntity("RMCTileFireNapalmBase", Road(19));
+            chain = collide.SpawnChain().Owner;
+            collide.SetChain((napalm, em.GetComponent<DamageOnCollideComponent>(napalm)), chain);
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(em.GetComponent<DamageableComponent>(target).TotalDamage > 0, Is.True);
+            em.DeleteEntity(target);
+            foreach (var component in new IComponent[]
+                     { em.GetComponent<DamageOnCollideComponent>(napalm), em.GetComponent<CollideChainComponent>(chain) })
+                Assert.That(em.GetComponentState(em.EventBus, component, null, default), Is.Not.Null);
+            em.DeleteEntity(napalm);
+            Assert.That(em.EntityExists(chain), Is.False);
         });
     }
 }
