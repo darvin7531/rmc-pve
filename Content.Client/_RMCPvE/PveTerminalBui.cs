@@ -81,7 +81,8 @@ public sealed class PveTerminalWindow : DefaultWindow
     };
     private readonly BoxContainer _choices = Column();
     private readonly BoxContainer _actions = Column();
-    private readonly List<(string[] Row, string SearchText, Control Line)> _items = [];
+    private readonly List<(string[] Row, string Name, string? Details, string SearchText, Control? Line)> _items = [];
+    private int _firstItem;
 
     private static BoxContainer Column() => new()
     {
@@ -614,36 +615,40 @@ public sealed class PveTerminalWindow : DefaultWindow
         var entries = rows.Where(r => r.Length >= 4);
         if (_panel.Service == PveService.Locker)
             entries = entries.OrderBy(r => r[0]);
+        _firstItem = _choices.ChildCount;
         foreach (var row in entries)
         {
-            var caption = row.Length == 4 ? "Забрать" : row[4] == "0" ? "Взять" : $"Купить  ${row[4]}";
-            var button = Order(row, caption);
-            if (_panel.Service == PveService.Arms && !button.Disabled && row[4] != "0")
-                button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
-            button.ToolTip = row.Length == 4 ? "Освободите активную руку" :
-                row[1] == "full" ? "Освободите руку" : button.Disabled ? "Недостаточно наличных" :
-                row[4] == "0" ? Loc.GetString("rmc-pve-armory-free") : "Нужна свободная рука";
             var name = row.Length == 6 ? Loc.GetString($"pve-stock-{row[3]}") :
                 Loc.TryGetString($"pve-stock-{row[3]}", out var translated) ? translated : row[0];
-            Control offer = button;
-            if (row.Length == 6 && row[1] == "")
-            {
-                var price = int.Parse(row[4]);
-                var stack = Column();
-                stack.SeparationOverride = 0;
-                stack.AddChild(button);
-                stack.AddChild(Status($"Не хватает ${price - _panel.Balance}", false));
-                offer = stack;
-            }
             var details = row.Length == 6 ? Loc.GetString($"pve-stock-{row[3]}.details") : null;
-            var line = Line(name, offer, row[3], row.Length == 6 ? 158 : 134, details);
-            _items.Add((row, details == null ? name : $"{name} {details}", line));
-            _choices.AddChild(line);
+            _items.Add((row, name, details, details == null ? name : $"{name} {details}", null));
         }
         _available.Visible = rows.Any(r => r.Length == 6 && r[4] != "0");
-        _scroll.Visible = _choices.ChildCount > 0;
+        _scroll.Visible = _choices.ChildCount > 0 || _items.Count > 0;
         _actions.Visible = _actions.ChildCount > 0;
         FilterItems(resetScroll: false);
+    }
+
+    private Control ItemLine(string[] row, string name, string? details)
+    {
+        var caption = row.Length == 4 ? "Забрать" : row[4] == "0" ? "Взять" : $"Купить  ${row[4]}";
+        var button = Order(row, caption);
+        if (_panel!.Service == PveService.Arms && !button.Disabled && row[4] != "0")
+            button.AddStyleClass(StyleNano.StyleClassButtonColorGreen);
+        button.ToolTip = row.Length == 4 ? "Освободите активную руку" :
+            row[1] == "full" ? "Освободите руку" : button.Disabled ? "Недостаточно наличных" :
+            row[4] == "0" ? Loc.GetString("rmc-pve-armory-free") : "Нужна свободная рука";
+        Control offer = button;
+        if (row.Length == 6 && row[1] == "")
+        {
+            var price = int.Parse(row[4]);
+            var stack = Column();
+            stack.SeparationOverride = 0;
+            stack.AddChild(button);
+            stack.AddChild(Status($"Не хватает ${price - _panel!.Balance}", false));
+            offer = stack;
+        }
+        return Line(name, offer, row[3], row.Length == 6 ? 158 : 134, details);
     }
 
     private void ShowKits(string[][] rows)
@@ -743,16 +748,33 @@ public sealed class PveTerminalWindow : DefaultWindow
         _departments.Visible = query.Length == 0;
         _tabs.Visible = !kits && (_tabs.ChildCount > 1 || _departments.ChildCount > 0) && query.Length == 0;
         var count = 0;
-        foreach (var (row, searchText, line) in _items)
+        for (var i = 0; i < _items.Count; i++)
         {
-            line.Visible = (!_available.Pressed || row[1].Length > 0) && (query.Length == 0
+            var (row, name, details, searchText, line) = _items[i];
+            var visible = !kits && (!_available.Pressed || row[1].Length > 0) && (query.Length == 0
                 ? row.Length == 4 || row[5] == _category
                 : searchText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row[0].Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row[3].Contains(query, StringComparison.OrdinalIgnoreCase) ||
                   row.Length == 6 && row[5].Contains(query, StringComparison.OrdinalIgnoreCase));
-            if (line.Visible)
-                count++;
+            // EntityPrototypeView spawns a client entity when it enters the UI tree, even when hidden.
+            if (!visible)
+            {
+                if (line != null)
+                {
+                    line.Orphan();
+                    _items[i] = (row, name, details, searchText, null);
+                }
+                continue;
+            }
+            if (line == null)
+            {
+                line = ItemLine(row, name, details);
+                _items[i] = (row, name, details, searchText, line);
+                _choices.AddChild(line);
+                line.SetPositionInParent(_firstItem + count);
+            }
+            count++;
         }
         _matches.Visible = (_available.Pressed || query.Length > 0) && _items.Count > 0;
         _matches.Text = count > 0 ? $"Найдено: {count}" : _available.Pressed ? "Нет товаров по бюджету" : "Ничего не найдено";

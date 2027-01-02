@@ -42,6 +42,7 @@ namespace Content.Client.Gameplay
         [Dependency] private IConsoleHost _conHost = default!;
 
         private ClickableEntityComparer _comparer = default!;
+        private readonly HashSet<Entity<SpriteComponent, TransformComponent>> _candidates = new();
 
         private (ViewVariablesPath? path, string[] segments) ResolveVvHoverObject(string path)
         {
@@ -109,8 +110,7 @@ namespace Content.Client.Gameplay
             if (eye == null)
                 return null;
 
-            var first = GetClickableEntities(coordinates, eye).FirstOrDefault();
-            return first.IsValid() ? first : null;
+            return CollectHits(coordinates, eye, excludeFaded: true, ignoreInteractionTransparency: false, hits: null);
         }
 
         public IEnumerable<EntityUid> GetClickableEntities(EntityCoordinates coordinates, bool excludeFaded = true)
@@ -126,44 +126,66 @@ namespace Content.Client.Gameplay
 
         public IEnumerable<EntityUid> GetClickableEntities(MapCoordinates coordinates, IEye? eye, bool excludeFaded = true, bool ignoreInteractionTransparency = false)
         {
-            /*
-             * TODO:
-             * 1. Stuff like MeleeWeaponSystem need an easy way to hook into viewport specific entities / entities under mouse
-             * 2. Cleanup the mess around InteractionOutlineSystem + below the keybind click detection.
-             */
-
             if (eye == null)
                 return Array.Empty<EntityUid>();
 
-            // Find all the entities intersecting our click
-            var spriteTree = _entityManager.EntitySysManager.GetEntitySystem<SpriteTreeSystem>();
-            var entities = spriteTree.QueryAabb(coordinates.MapId, Box2.CenteredAround(coordinates.Position, new Vector2(1, 1)));
+            // Gun and interaction handlers can issue another query while enumerating these results.
+            var hits = new List<(EntityUid, int, uint, float)>();
+            CollectHits(coordinates, eye, excludeFaded, ignoreInteractionTransparency, hits);
+            hits.Sort(_comparer);
+            return hits.Select(hit => hit.Item1);
+        }
 
-            // Check the entities against whether or not we can click them
-            var foundEntities = new List<(EntityUid, int, uint, float)>(entities.Count);
-            var clickQuery = _entityManager.GetEntityQuery<ClickableComponent>();
-            var clickables = _entityManager.System<ClickableSystem>();
+        internal void GetFadeTargets<T>(MapCoordinates coordinates, EntityQuery<T> fade, List<EntityUid> targets,
+            bool ignoreInteractionTransparency = false) where T : Component
+        {
+            targets.Clear();
+            if (_eyeManager.CurrentEye is not { } eye)
+                return;
 
-            foreach (var entity in entities)
+            // Every matching sprite fades independently. Reject non-fading sprites before pixel tests.
+            var clicks = _entityManager.System<ClickableSystem>();
+            var interaction = _entityManager.System<RMCClientInteractionSystem>();
+            foreach (var (uid, sprite, xform) in QuerySprites(coordinates))
             {
-                // RMC14: Filter by InteractionTransparencyComponent (if not ignored)
-                if (!ignoreInteractionTransparency && _entitySystemManager.GetEntitySystem<RMCClientInteractionSystem>().IsInteractionTransparency(entity.Uid, _playerManager.LocalEntity, eye))
+                if (fade.HasComponent(uid) &&
+                    (ignoreInteractionTransparency || !interaction.IsInteractionTransparency(uid, _playerManager.LocalEntity, eye)) &&
+                    clicks.CheckClick((uid, null, sprite, xform), coordinates.Position, eye, false, out _, out _, out _))
+                    targets.Add(uid);
+            }
+            _candidates.Clear();
+        }
+
+        private HashSet<Entity<SpriteComponent, TransformComponent>> QuerySprites(MapCoordinates coordinates)
+        {
+            _candidates.Clear();
+            _entityManager.System<SpriteTreeSystem>().QueryAabb(_candidates, coordinates.MapId,
+                Box2.CenteredAround(coordinates.Position, Vector2.One));
+            return _candidates;
+        }
+
+        private EntityUid? CollectHits(MapCoordinates coordinates, IEye eye, bool excludeFaded,
+            bool ignoreInteractionTransparency, List<(EntityUid, int, uint, float)>? hits)
+        {
+            var clicks = _entityManager.System<ClickableSystem>();
+            var interaction = _entityManager.System<RMCClientInteractionSystem>();
+            (EntityUid Id, int Depth, uint Order, float Bottom) best = default;
+            foreach (var (uid, sprite, xform) in QuerySprites(coordinates))
+            {
+                if (!ignoreInteractionTransparency && interaction.IsInteractionTransparency(uid, _playerManager.LocalEntity, eye))
+                    continue;
+                if (!clicks.CheckClick((uid, null, sprite, xform), coordinates.Position, eye, excludeFaded,
+                        out var depth, out var order, out var bottom))
                     continue;
 
-                if (clickQuery.TryGetComponent(entity.Uid, out var component) &&
-                    clickables.CheckClick((entity.Uid, component, entity.Component, entity.Transform), coordinates.Position, eye, excludeFaded, out var drawDepthClicked, out var renderOrder, out var bottom))
-                {
-                    foundEntities.Add((entity.Uid, drawDepthClicked, renderOrder, bottom));
-                }
+                var hit = (uid, depth, order, bottom);
+                if (hits != null)
+                    hits.Add(hit);
+                else if (!best.Id.IsValid() || _comparer.Compare(hit, best) < 0)
+                    best = hit;
             }
-
-            if (foundEntities.Count == 0)
-                return Array.Empty<EntityUid>();
-
-            // Do drawdepth & y-sorting. First index is the top-most sprite (opposite of normal render order).
-            foundEntities.Sort(_comparer);
-
-            return foundEntities.Select(a => a.Item1);
+            _candidates.Clear();
+            return best.Id.IsValid() ? best.Id : null;
         }
 
         private sealed class ClickableEntityComparer : IComparer<(EntityUid clicked, int depth, uint renderOrder, float bottom)>

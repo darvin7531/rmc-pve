@@ -63,6 +63,11 @@ public sealed partial class StencilOverlay : Overlay
     protected override void Draw(in OverlayDrawArgs args)
     {
         var mapUid = _map.GetMapOrInvalid(args.MapId);
+        _entManager.TryGetComponent<WeatherComponent>(mapUid, out var comp);
+        _entManager.TryGetComponent<RestrictedRangeComponent>(mapUid, out var restrictedRangeComponent);
+        if (comp is not { Weather.Count: > 0 } && restrictedRangeComponent == null)
+            return;
+
         var invMatrix = args.Viewport.GetWorldToLocalMatrix();
 
         if (_blep?.Texture.Size != args.Viewport.Size)
@@ -71,7 +76,7 @@ public sealed partial class StencilOverlay : Overlay
             _blep = _clyde.CreateRenderTarget(args.Viewport.Size, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb), name: "weather-stencil");
         }
 
-        if (_entManager.TryGetComponent<WeatherComponent>(mapUid, out var comp))
+        if (comp != null)
         {
             foreach (var (proto, weather) in comp.Weather)
             {
@@ -83,7 +88,7 @@ public sealed partial class StencilOverlay : Overlay
             }
         }
 
-        if (_entManager.TryGetComponent<RestrictedRangeComponent>(mapUid, out var restrictedRangeComponent))
+        if (restrictedRangeComponent != null)
         {
             DrawRestrictedRange(args, restrictedRangeComponent, invMatrix);
         }

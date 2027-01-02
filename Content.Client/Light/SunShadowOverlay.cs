@@ -54,24 +54,6 @@ public sealed partial class SunShadowOverlay : Overlay
         var worldHandle = args.WorldHandle;
         var mapId = args.MapId;
         var worldBounds = args.WorldBounds;
-        var targetSize = viewport.LightRenderTarget.Size;
-
-        if (_target?.Size != targetSize)
-        {
-            _target = _clyde
-                .CreateRenderTarget(targetSize,
-                    new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb),
-                    name: "sun-shadow-target");
-
-            if (_blurTarget?.Size != targetSize)
-            {
-                _blurTarget = _clyde
-                    .CreateRenderTarget(targetSize, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb), name: "sun-shadow-blur");
-            }
-        }
-
-        var lightScale = viewport.LightRenderTarget.Size / (Vector2)viewport.Size;
-        var scale = viewport.RenderScale / (Vector2.One / lightScale);
 
         foreach (var grid in _grids)
         {
@@ -86,6 +68,19 @@ public sealed partial class SunShadowOverlay : Overlay
             // Nowhere to cast to so ignore it.
             if (direction.Equals(Vector2.Zero) || alpha == 0f)
                 continue;
+
+            var targetSize = viewport.LightRenderTarget.Size;
+            if (_target?.Size != targetSize)
+            {
+                _target?.Dispose();
+                _blurTarget?.Dispose();
+                var format = new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb);
+                _target = _clyde.CreateRenderTarget(targetSize, format, name: "sun-shadow-target");
+                _blurTarget = _clyde.CreateRenderTarget(targetSize, format, name: "sun-shadow-blur");
+            }
+
+            var lightScale = targetSize / (Vector2) viewport.Size;
+            var scale = viewport.RenderScale / (Vector2.One / lightScale);
 
             // Feature todo: dynamic shadows for mobs and trees. Also ideally remove the fake tree shadows.
             // TODO: Jittering still not quite perfect

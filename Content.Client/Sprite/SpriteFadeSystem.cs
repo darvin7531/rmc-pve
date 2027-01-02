@@ -28,7 +28,8 @@ public sealed partial class SpriteFadeSystem : EntitySystem
     [Dependency] private SharedPhysicsSystem _physics = default!;
     [Dependency] private SpriteSystem _sprite = default!;
 
-    private List<(MapCoordinates Point, bool ExcludeBoundingBox)> _points = new();
+    private readonly List<(MapCoordinates Point, bool ExcludeBoundingBox)> _points = new();
+    private readonly List<EntityUid> _targets = new();
 
     private readonly HashSet<FadingSpriteComponent> _comps = new();
 
@@ -85,10 +86,10 @@ public sealed partial class SpriteFadeSystem : EntitySystem
             foreach (var (mapPos, excludeBB) in _points)
             {
                 // Also want to handle large entities even if they may not be clickable.
-                foreach (var ent in state.GetClickableEntities(mapPos, excludeFaded: false))
+                state.GetFadeTargets(mapPos, _fadeQuery, _targets);
+                foreach (var ent in _targets)
                 {
                     if (ent == player ||
-                        !_fadeQuery.HasComponent(ent) ||
                         !_spriteQuery.TryGetComponent(ent, out var sprite) ||
                         sprite.DrawDepth < playerSprite.DrawDepth)
                     {

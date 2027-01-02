@@ -41,13 +41,14 @@ jobs:
           grep 'PvE localization:' results/hive.trx
       - name: Check character profiles, class purchases, refueling and locker contents
         run: |
-          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClass|FullyQualifiedName~PveFuelTest|FullyQualifiedName~EntityPrototypeLocalizationTest' --logger 'trx;LogFileName=classes.trx' --results-directory results -- NUnit.ConsoleOut=0
+          dotnet test Content.IntegrationTests --no-build -c DebugOpt --filter 'FullyQualifiedName~PveClientPickingTest|FullyQualifiedName~PveClass|FullyQualifiedName~PveFuelTest|FullyQualifiedName~EntityPrototypeLocalizationTest' --logger 'trx;LogFileName=classes.trx' --results-directory results -- NUnit.ConsoleOut=0
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           results = ET.parse('results/classes.trx')
           counts = results.find('.//{*}Counters').attrib
           assert int(counts['total']) >= 21 and counts['passed'] == counts['total'], counts
           assert any(r.get('testName') == 'TestNoManualEntityLocStrings' for r in results.findall('.//{*}UnitTestResult'))
+          assert any(r.get('testName') == 'PickingPreservesOrderAndFadeThroughOverlappingSprites' for r in results.findall('.//{*}UnitTestResult'))
           for scenario in ('LockerReturnsWornBroilerWithUsableSlots', 'PyroCanReinsertBroilerTanks'):
               cases = [r.get('testName') for r in results.findall('.//{*}UnitTestResult') if r.get('testName').startswith(scenario)]
               assert len(cases) >= 3, cases

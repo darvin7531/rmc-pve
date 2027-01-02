@@ -1263,7 +1263,7 @@ public sealed partial class PveStagingTest
                         await pair.RunTicksSync(3);
                         await pair.Client.WaitAssertion(() =>
                         {
-                            var controls = Controls(PanelWindow().Contents).ToArray();
+                            var controls = Controls(PanelWindow().Contents);
                             var tabs = controls.OfType<Button>().Where(b => b.VisibleInTree).ToArray();
                             foreach (var spec in Enum.GetValues<PveSpecialization>().Where(s => s != PveSpecialization.None))
                             {
@@ -1386,10 +1386,13 @@ public sealed partial class PveStagingTest
                         await pair.RunTicksSync(3);
                         await pair.Client.WaitAssertion(() =>
                         {
-                            var controls = Controls(PanelWindow().Contents).ToArray();
+                            // Filtering attaches only matching previews. Enumerate the live tree after each change.
+                            var controls = Controls(PanelWindow().Contents);
                             var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
                             int Offers() => controls.OfType<Button>().Count(b => b.VisibleInTree && b.Text == "Взять");
                             var initial = Offers();
+                            Assert.That(controls.OfType<EntityPrototypeView>().Count(v => !v.VisibleInTree), Is.AtMost(1),
+                                "Only the starter kit may have a hidden preview");
                             Assert.That(initial, Is.Positive);
                             search.SetText("рюкзак", invokeEvent: true);
                             Assert.That(Offers(), Is.EqualTo(1));
@@ -1523,7 +1526,7 @@ public sealed partial class PveStagingTest
                 await pair.RunTicksSync(4);
                 await pair.Client.WaitAssertion(() =>
                 {
-                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    var controls = Controls(PanelWindow().Contents);
                     Assert.That(controls.OfType<EntityPrototypeView>().Any(c => c.VisibleInTree), Is.False);
                     Assert.That(controls.OfType<Label>().Any(l => l.VisibleInTree && l.Text == "Нет товаров по бюджету"), Is.True);
                     Click("Сбросить");
@@ -1573,7 +1576,7 @@ public sealed partial class PveStagingTest
                 await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() =>
                 {
-                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    var controls = Controls(PanelWindow().Contents);
                     var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
                     search.SetText("Прицелы", invokeEvent: true);
                     Assert.That(controls.OfType<EntityPrototypeView>().Count(c => c.VisibleInTree), Is.EqualTo(7));
@@ -1640,7 +1643,7 @@ public sealed partial class PveStagingTest
                 await pair.RunTicksSync(3);
                 await pair.Client.WaitAssertion(() =>
                 {
-                    var controls = Controls(PanelWindow().Contents).ToArray();
+                    var controls = Controls(PanelWindow().Contents);
                     var search = controls.OfType<LineEdit>().Single(c => c.VisibleInTree);
                     var pouches = PveRaidSystem.Supplies[PveService.Gear].Count(s => s.Category == "Подсумки" &&
                         PveClassEquipment.RequiredTraining(s.Id) is null or { Class: PveClass.Rifleman });
