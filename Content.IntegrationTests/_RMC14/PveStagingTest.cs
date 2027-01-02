@@ -2174,6 +2174,16 @@ public sealed partial class PveStagingTest
                     Assert.That(FindItems("CMWallReinforced", root), Has.Length.EqualTo(450));
                     Assert.That(FindItems("CMWallReinforced", parallel), Has.Length.EqualTo(450));
                     Assert.That(hive.Patrols.Count, Is.EqualTo(34));
+                    var navigation = server.System<Content.Server.NPC.Pathfinding.PathfindingSystem>();
+                    foreach (var sector in new[] { root, parallel })
+                    {
+                        var left = navigation.GetPoly(new EntityCoordinates(sector, 7.5f, 10.5f));
+                        var right = navigation.GetPoly(new EntityCoordinates(sector, 8.5f, 10.5f));
+                        Assert.That(left, Is.Not.Null);
+                        Assert.That(right, Is.Not.Null);
+                        Assert.That(left!.Neighbors, Does.Contain(right), "Landing route crosses a navigation chunk boundary");
+                        Assert.That(right!.Neighbors, Does.Contain(left));
+                    }
                     Assert.That(FindItems("RMCPvERunner", root), Has.Length.EqualTo(18));
                     foreach (var (caste, squadCount, soloCount) in new[]
                              {

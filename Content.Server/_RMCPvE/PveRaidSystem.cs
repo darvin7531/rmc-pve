@@ -41,6 +41,7 @@ public sealed partial class PveRaidMapComponent : Component
     public readonly Dictionary<EntityUid, TimeSpan> Disconnected = new();
     public bool Closed;
     public int Placement = -1;
+    public bool PreparingNavigation;
     public PveQuestPrototype Quest = default!;
     public readonly List<PveObjectiveProgress> Objectives = new();
     public readonly Dictionary<(string Prototype, Vector2 Position), PveObjectiveProgress> FieldSites = new();

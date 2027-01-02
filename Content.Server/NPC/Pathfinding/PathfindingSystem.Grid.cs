@@ -89,14 +89,24 @@ public sealed partial class PathfindingSystem
         // We defer chunk updates because rebuilding a navmesh is hella costly
         // Still run even when paused.
         var query = AllEntityQuery<GridPathfindingComponent>();
+        var loadingBudget = 12;
 
         while (query.MoveNext(out var uid, out var comp))
         {
             var pathfinding = new Entity<GridPathfindingComponent>(uid, comp);
-            // TODO: Dump all this shit and just do it live it's probably fast enough.
-            if (comp.DirtyChunks.Count == 0 ||
-                curTime < comp.NextUpdate ||
-                !_gridQuery.TryGetComponent(uid, out var mapGridComp))
+            // Only slice unfinished colonies. Live grids still process door and terrain changes normally.
+            TryComp(uid, out Content.Server._RMCPvE.PveRaidMapComponent? raid);
+            if (raid is { Placement: >= 0 })
+            {
+                if (raid.Closed || !raid.PreparingNavigation || loadingBudget == 0)
+                    continue;
+                if (comp.DirtyChunks.Count == 0)
+                    raid.PreparingNavigation = false;
+            }
+            else if (curTime < comp.NextUpdate)
+                continue;
+
+            if (comp.DirtyChunks.Count == 0 || !_gridQuery.TryGetComponent(uid, out var mapGridComp))
             {
                 continue;
             }
@@ -104,16 +114,18 @@ public sealed partial class PathfindingSystem
             var dirtyPortals = comp.DirtyPortals;
             dirtyPortals.Clear();
 
-            // TODO: Often we invalidate the entire chunk when it might be something as simple as an airlock change
-            // Would be better to handle that though this was safer and max it's taking is like 1-2ms every half-second.
-            var dirt = new GridPathfindingChunk[comp.DirtyChunks.Count];
+            var count = raid is { PreparingNavigation: true }
+                ? Math.Min(loadingBudget, comp.DirtyChunks.Count)
+                : comp.DirtyChunks.Count;
+            var dirt = new GridPathfindingChunk[count];
             var idx = 0;
 
             foreach (var origin in comp.DirtyChunks)
             {
                 var chunk = GetChunk(origin, uid, pathfinding);
-                dirt[idx] = chunk;
-                idx++;
+                dirt[idx++] = chunk;
+                if (idx == count)
+                    break;
             }
 
             // We force clear portals in a single-threaded context to be safe
@@ -214,7 +226,15 @@ public sealed partial class PathfindingSystem
                 AddNeighbors(polyA, polyB);
             }
 
-            comp.DirtyChunks.Clear();
+            if (raid is { PreparingNavigation: true })
+            {
+                loadingBudget -= count;
+                foreach (var chunk in dirt)
+                    comp.DirtyChunks.Remove(chunk.Origin);
+                raid.PreparingNavigation = comp.DirtyChunks.Count > 0;
+            }
+            else
+                comp.DirtyChunks.Clear();
         }
     }
 

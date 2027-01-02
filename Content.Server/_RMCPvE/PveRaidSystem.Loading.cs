@@ -165,6 +165,11 @@ public sealed partial class PveRaidSystem
         }
         if (raid.Placement == _placements.Count + 2 && WithinBudget(start) && StartPatrols(root, raid, start))
         {
+            raid.PreparingNavigation = true;
+            raid.Placement++;
+        }
+        if (raid.Placement == _placements.Count + 3 && !raid.PreparingNavigation)
+        {
             raid.Placement = -1;
             return;
         }

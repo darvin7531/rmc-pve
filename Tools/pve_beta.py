@@ -92,6 +92,13 @@ if __name__ == '__main__':
     with ZipFile('release/SS14.Server_linux-x64.zip') as archive, tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         archive.extractall(folder)
+        # Bound young-generation pauses while large colonies are being populated.
+        runtime = folder / 'Robust.Server.runtimeconfig.json'
+        settings = json.loads(runtime.read_text(encoding='utf-8-sig'))
+        options = settings['runtimeOptions']['configProperties']
+        assert options['System.GC.Server'] is True
+        options['System.GC.Gen0MaxBudget'] = 16 * 1024 * 1024
+        runtime.write_text(json.dumps(settings, indent=2) + '\n')
         (folder / 'server_config.toml').write_text(configure())
         shutil.copy('PVE_BETA.md', folder)
         # Package before boot: never distribute smoke-test databases or credentials.
@@ -99,4 +106,7 @@ if __name__ == '__main__':
             for file in folder.rglob('*'):
                 if file.is_file():
                     package.write(file, file.relative_to(folder))
+        with ZipFile(target) as packed:
+            assert json.loads(packed.read(runtime.name)) == settings
+            print('PvE Server GC: Gen0MaxBudget =', options['System.GC.Gen0MaxBudget'])
         smoke(folder)
